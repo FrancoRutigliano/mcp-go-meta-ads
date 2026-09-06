@@ -181,3 +181,48 @@ func TestOAuthConfig_MetadataURL(t *testing.T) {
 		t.Errorf("MetadataURL() = %q, quiero %q", got, want)
 	}
 }
+
+func TestLoad_ScopesSupportedIsIndependentOfRequired(t *testing.T) {
+	// Anunciar y exigir son cosas distintas. El authorization server puede
+	// necesitar `openid` para el flujo OIDC sin que este recurso exija ningún
+	// permiso: acá alcanza con estar autenticado. Acoplarlos obligaría a
+	// rechazar tokens por no traer un scope que sólo le importa al IdP.
+	cfg, err := Load(oauthEnv(map[string]string{
+		"OAUTH_ISSUER":           "https://tenant.authkit.app",
+		"PUBLIC_URL":             "https://mcp.example.com",
+		"OAUTH_SCOPES_SUPPORTED": "openid profile email",
+	}))
+	if err != nil {
+		t.Fatalf("no esperaba error: %v", err)
+	}
+
+	if len(cfg.OAuth.ScopesSupported) != 3 {
+		t.Errorf("ScopesSupported = %v, quiero 3 scopes anunciados", cfg.OAuth.ScopesSupported)
+	}
+	if len(cfg.OAuth.RequiredScopes) != 0 {
+		t.Errorf("RequiredScopes = %v, quiero ninguno exigido", cfg.OAuth.RequiredScopes)
+	}
+}
+
+func TestLoad_RequiredScopesAreAlwaysAdvertised(t *testing.T) {
+	// Un scope exigido pero no anunciado es una puerta cerrada sin cartel: el
+	// cliente no tiene cómo saber que debe pedirlo.
+	cfg, err := Load(oauthEnv(map[string]string{
+		"OAUTH_ISSUER":          "https://tenant.authkit.app",
+		"PUBLIC_URL":            "https://mcp.example.com",
+		"OAUTH_REQUIRED_SCOPES": "ads:read",
+	}))
+	if err != nil {
+		t.Fatalf("no esperaba error: %v", err)
+	}
+
+	var found bool
+	for _, s := range cfg.OAuth.ScopesSupported {
+		if s == "ads:read" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("ScopesSupported = %v, debe incluir los exigidos", cfg.OAuth.ScopesSupported)
+	}
+}
