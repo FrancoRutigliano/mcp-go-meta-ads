@@ -52,7 +52,8 @@ cabecera `WWW-Authenticate` que le permite al cliente encontrar todo eso solo.
 |----------|:-----------:|---------|-------------|
 | `OAUTH_ISSUER` | no | — | Issuer del authorization server (ej. `https://tu-tenant.authkit.app`). Vacío deshabilita OAuth. |
 | `PUBLIC_URL` | sí, si hay OAuth | — | URL pública del servidor (ej. `https://tu-app.up.railway.app`). De acá sale el resource identifier `PUBLIC_URL + /mcp`, que es el `aud` que deben traer los tokens. |
-| `OAUTH_REQUIRED_SCOPES` | no | — | Scopes exigidos, separados por espacios o comas. Vacío: alcanza con estar autenticado. |
+| `OAUTH_REQUIRED_SCOPES` | no | — | Scopes **exigidos** a cada token, separados por espacios o comas. Vacío: alcanza con estar autenticado. |
+| `OAUTH_SCOPES_SUPPORTED` | no | — | Scopes **anunciados** en el metadata, para que el cliente sepa qué pedir. Distinto de los exigidos: el IdP puede necesitar `openid` para su flujo OIDC sin que este recurso exija permiso alguno. Los exigidos se anuncian siempre. |
 
 Ambas URLs deben usar `https`. Si `OAUTH_ISSUER` está presente y falta `PUBLIC_URL`, el arranque
 falla: sin resource identifier no se puede verificar que un token haya sido emitido para este
