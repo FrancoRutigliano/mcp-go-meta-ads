@@ -194,7 +194,7 @@ func metadataConfig(cfg config.OAuthConfig) *mcpadapter.MetadataConfig {
 		Path:                 cfg.MetadataPath(),
 		Resource:             cfg.Resource,
 		AuthorizationServers: []string{cfg.Issuer},
-		ScopesSupported:      cfg.RequiredScopes,
+		ScopesSupported:      cfg.ScopesSupported,
 		ResourceName:         serverName,
 	}
 }
