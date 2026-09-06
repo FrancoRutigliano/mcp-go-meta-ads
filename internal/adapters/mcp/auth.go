@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -48,6 +49,12 @@ type AuthConfig struct {
 
 	// StaticToken es el bearer compartido heredado. Vacío lo deshabilita.
 	StaticToken string
+
+	// Logger registra los rechazos. Nil usa slog.Default().
+	//
+	// Sin esto un conector que falla es invisible: el operador ve un servidor
+	// sano y un cliente que no entra, sin nada que conecte ambas cosas.
+	Logger *slog.Logger
 }
 
 // NewAuthMiddleware construye el middleware de autenticación del endpoint MCP.
@@ -61,7 +68,7 @@ func NewAuthMiddleware(cfg AuthConfig) func(http.Handler) http.Handler {
 
 			presented := bearerToken(r.Header.Get("Authorization"))
 			if presented == "" {
-				cfg.challenge(w, http.StatusUnauthorized, "")
+				cfg.reject(w, r, http.StatusUnauthorized, "", "sin credenciales")
 				return
 			}
 
@@ -71,7 +78,7 @@ func NewAuthMiddleware(cfg AuthConfig) func(http.Handler) http.Handler {
 			}
 
 			if cfg.Verifier == nil {
-				cfg.challenge(w, http.StatusUnauthorized, "")
+				cfg.reject(w, r, http.StatusUnauthorized, "", "bearer estático incorrecto")
 				return
 			}
 
@@ -80,12 +87,12 @@ func NewAuthMiddleware(cfg AuthConfig) func(http.Handler) http.Handler {
 				// cliente reintentaría autenticarse en loop sin llegar nunca a
 				// pedir los scopes que le faltan.
 				if errors.Is(err, oauth.ErrInsufficientScope) {
-					cfg.challenge(w, http.StatusForbidden, "insufficient_scope")
+					cfg.reject(w, r, http.StatusForbidden, "insufficient_scope", err.Error())
 					return
 				}
 				// Cualquier otro error —incluido uno inesperado— es rechazo.
 				// Fallar cerrado: nunca interpretar una falla como permiso.
-				cfg.challenge(w, http.StatusUnauthorized, "")
+				cfg.reject(w, r, http.StatusUnauthorized, "", err.Error())
 				return
 			}
 
@@ -106,6 +113,28 @@ func (cfg AuthConfig) matchesStaticToken(presented string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(presented), []byte(cfg.StaticToken)) == 1
+}
+
+// reject registra el motivo del rechazo y responde con el challenge.
+//
+// El motivo se loguea y el token no. Los errores del verificador nombran el
+// claim que falló ("aud" not satisfied, "exp" not satisfied) sin incluir nada
+// del token, así que dicen exactamente qué está mal configurado sin convertir
+// los logs en un depósito de credenciales.
+//
+// Sólo se registran los rechazos. Un request aceptado por cada mensaje del
+// cliente ahogaría la señal que importa.
+func (cfg AuthConfig) reject(w http.ResponseWriter, r *http.Request, status int, errCode, reason string) {
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.Warn("request rechazado en el endpoint MCP",
+		"motivo", reason,
+		"status", status,
+		"path", r.URL.Path,
+	)
+	cfg.challenge(w, status, errCode)
 }
 
 // challenge responde con el error y la cabecera WWW-Authenticate que el cliente
