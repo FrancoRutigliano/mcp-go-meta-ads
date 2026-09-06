@@ -31,6 +31,16 @@ type OAuthConfig struct {
 	// RequiredScopes son los permisos exigidos. Vacío significa que alcanza con
 	// estar autenticado.
 	RequiredScopes []string
+
+	// ScopesSupported son los que el servidor anuncia en su metadata, para que
+	// el cliente sepa qué pedir cuando el challenge no se los dice.
+	//
+	// Es distinto de RequiredScopes: el authorization server puede necesitar
+	// `openid` para su flujo OIDC sin que este recurso exija ningún permiso.
+	// Acoplarlos obligaría a rechazar tokens por no traer un scope que sólo le
+	// importa al IdP. Siempre incluye a los exigidos: un permiso exigido y no
+	// anunciado es una puerta cerrada sin cartel.
+	ScopesSupported []string
 }
 
 // Enabled indica si el servidor debe exigir access tokens OAuth.
@@ -87,11 +97,30 @@ func loadOAuth(getenv func(string) string, endpoint string) (OAuthConfig, error)
 		return OAuthConfig{}, err
 	}
 
+	required := parseScopes(getenv("OAUTH_REQUIRED_SCOPES"))
+
 	return OAuthConfig{
-		Issuer:         strings.TrimSuffix(issuer, "/"),
-		Resource:       strings.TrimSuffix(publicURL, "/") + endpoint,
-		RequiredScopes: parseScopes(getenv("OAUTH_REQUIRED_SCOPES")),
+		Issuer:          strings.TrimSuffix(issuer, "/"),
+		Resource:        strings.TrimSuffix(publicURL, "/") + endpoint,
+		RequiredScopes:  required,
+		ScopesSupported: union(parseScopes(getenv("OAUTH_SCOPES_SUPPORTED")), required),
 	}, nil
+}
+
+// union junta ambas listas sin repetir, preservando el orden de aparición.
+func union(a, b []string) []string {
+	seen := make(map[string]struct{}, len(a)+len(b))
+	var out []string
+	for _, list := range [][]string{a, b} {
+		for _, s := range list {
+			if _, ok := seen[s]; ok {
+				continue
+			}
+			seen[s] = struct{}{}
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // requireHTTPS valida que un valor de configuración sea una URL absoluta con
