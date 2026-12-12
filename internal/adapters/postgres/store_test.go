@@ -1,0 +1,316 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/registry"
+	"github.com/mashats/meta-ads-manager/internal/ports"
+)
+
+func migratedStore(t *testing.T) *Store {
+	t.Helper()
+	db := testDB(t)
+	if err := Migrate(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
+	return NewStore(db)
+}
+
+func sampleRec(t *testing.T) registry.Recommendation {
+	t.Helper()
+	cost := domain.MoneyFromPesos(1500.5)
+	r, err := registry.NewRecommendation(registry.NewRecommendationInput{
+		TargetType: registry.TargetAdSet, TargetID: "as1", Type: registry.TypeBudgetUp,
+		Variable: registry.VariableBudget, MainValue: "12000", Hypothesis: "h", ExpectedEffect: "CPA -10 %",
+		Baseline: registry.Metrics{"cpa": 9000.5, "ctr": 1.2}, CostEstimate: &cost,
+	}, time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestRecommendationRoundTripAndLifecycle(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+
+	created, err := s.CreateRecommendation(ctx, sampleRec(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.ID == 0 || created.CostEstimate == nil || created.CostEstimate.Cents != 150050 || created.Baseline["cpa"] != 9000.5 {
+		t.Fatalf("ida y vuelta: %+v", created)
+	}
+
+	approved, _ := created.Approve("franco", time.Now())
+	if err := s.UpdateRecommendationStatus(ctx, approved, registry.StatusProposed); err != nil {
+		t.Fatal(err)
+	}
+	// Una segunda aprobación concurrente ya no encuentra el estado proposed.
+	if err := s.UpdateRecommendationStatus(ctx, approved, registry.StatusProposed); !errors.Is(err, registry.ErrConflict) {
+		t.Errorf("doble actualización: %v", err)
+	}
+	got, err := s.GetRecommendation(ctx, created.ID)
+	if err != nil || got.Status != registry.StatusApproved || got.ApprovedBy != "franco" || got.ApprovedAt == nil {
+		t.Errorf("leída: %+v %v", got, err)
+	}
+
+	if _, err := s.GetRecommendation(ctx, 9999); domain.KindOf(err) != domain.KindNotFound {
+		t.Errorf("inexistente: %v", err)
+	}
+}
+
+func TestListRecommendationsFilters(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	a, _ := s.CreateRecommendation(ctx, sampleRec(t))
+	b := sampleRec(t)
+	b.TargetID = "as2"
+	_, _ = s.CreateRecommendation(ctx, b)
+
+	all, err := s.ListRecommendations(ctx, ports.RecommendationFilter{})
+	if err != nil || len(all) != 2 || all[0].TargetID != "as2" {
+		t.Fatalf("todas: %d %v", len(all), err)
+	}
+	dec1 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	only, _ := s.ListRecommendations(ctx, ports.RecommendationFilter{TargetID: "as1", Status: registry.StatusProposed, Variable: registry.VariableBudget, Since: &dec1})
+	if len(only) != 1 || only[0].ID != a.ID {
+		t.Errorf("filtradas: %+v", only)
+	}
+	jan := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	none, _ := s.ListRecommendations(ctx, ports.RecommendationFilter{Since: &jan})
+	if len(none) != 0 {
+		t.Errorf("desde 2027: %d", len(none))
+	}
+}
+
+func TestFailedFingerprintAndOutcomes(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	rec := approvedRec(t, s)
+
+	if failed, err := s.HasFailedFingerprint(ctx, rec.Fingerprint); err != nil || failed {
+		t.Fatalf("sin medir: %v %v", failed, err)
+	}
+	out := registry.Outcome{RecommendationID: rec.ID, MeasuredAt: time.Now(), WindowDays: 7,
+		MetricsAfter: registry.Metrics{"cpa": 9500}, DeltaPct: registry.Metrics{"cpa": 5.55}, Verdict: registry.VerdictSame, Confidence: 0.5}
+	if _, err := s.RecordOutcome(ctx, out); !errors.Is(err, registry.ErrConflict) {
+		t.Fatalf("medir sin ejecutar: %v", err)
+	}
+	if err := s.ClaimExecution(ctx, rec.ID, "2026-12-12", domain.Money{}); err != nil {
+		t.Fatal(err)
+	}
+	o, err := s.RecordOutcome(ctx, out)
+	if err != nil || o.ID == 0 {
+		t.Fatalf("medición: %v", err)
+	}
+	if got, _ := s.GetRecommendation(ctx, rec.ID); got.Status != registry.StatusMeasured {
+		t.Errorf("estado = %s", got.Status)
+	}
+	if _, err := s.RecordOutcome(ctx, out); !errors.Is(err, registry.ErrConflict) {
+		t.Errorf("medir dos veces: %v", err)
+	}
+	if failed, _ := s.HasFailedFingerprint(ctx, rec.Fingerprint); !failed {
+		t.Error("una idea medida como same cuenta como fallida")
+	}
+}
+
+// approvedRec crea una recomendación aprobada y un tope de 15000 para el 12/12.
+func approvedRec(t *testing.T, s *Store) registry.Recommendation {
+	t.Helper()
+	ctx := context.Background()
+	rec, err := s.CreateRecommendation(ctx, sampleRec(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	approved, _ := rec.Approve("franco", time.Now())
+	if err := s.UpdateRecommendationStatus(ctx, approved, registry.StatusProposed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetDailyCap(ctx, "2026-12-12", domain.MoneyFromPesos(15000)); err != nil {
+		t.Fatal(err)
+	}
+	return approved
+}
+
+func TestClaimExecutionIsAtomic(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	rec := approvedRec(t, s)
+
+	if err := s.ClaimExecution(ctx, rec.ID, "2026-12-12", domain.MoneyFromPesos(20000)); !errors.Is(err, registry.ErrDailyCapExceeded) {
+		t.Fatalf("supera el tope: %v", err)
+	}
+	if got, _ := s.GetRecommendation(ctx, rec.ID); got.Status != registry.StatusApproved {
+		t.Fatalf("un rechazo deshace todo: quedó %s", got.Status)
+	}
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	wins := 0
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := s.ClaimExecution(ctx, rec.ID, "2026-12-12", domain.MoneyFromPesos(1000)); err == nil {
+				mu.Lock()
+				wins++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	g, _, _ := s.GetSpendGuard(ctx, "2026-12-12")
+	if wins != 1 || g.SpentToday != domain.MoneyFromPesos(1000) {
+		t.Fatalf("ganaron %d, gasto %v: tiene que ser 1 y 1000", wins, g.SpentToday.Pesos())
+	}
+
+	if err := s.ReleaseExecution(ctx, rec.ID, "2026-12-12", domain.MoneyFromPesos(1000)); err != nil {
+		t.Fatal(err)
+	}
+	g, _, _ = s.GetSpendGuard(ctx, "2026-12-12")
+	got, _ := s.GetRecommendation(ctx, rec.ID)
+	if g.SpentToday.Cents != 0 || got.Status != registry.StatusFailed {
+		t.Errorf("tras liberar: gasto %v, estado %s", g.SpentToday.Pesos(), got.Status)
+	}
+	if err := s.ReleaseExecution(ctx, rec.ID, "2026-12-12", domain.Money{}); !errors.Is(err, registry.ErrConflict) {
+		t.Errorf("liberar dos veces: %v", err)
+	}
+}
+
+func TestClaimExecutionRespectsBrakeAndMissingCap(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	rec := approvedRec(t, s)
+
+	if err := s.ClaimExecution(ctx, rec.ID, "2026-12-20", domain.Money{}); !errors.Is(err, registry.ErrDailyCapMissing) {
+		t.Errorf("día sin fila: %v", err)
+	}
+	if err := s.SetBrake(ctx, "2026-12-12", true, "gasto sin ventas"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ClaimExecution(ctx, rec.ID, "2026-12-12", domain.Money{}); !errors.Is(err, registry.ErrBrakeActive) {
+		t.Errorf("freno: %v", err)
+	}
+	if err := s.SetBrake(ctx, "2030-01-01", true, "x"); domain.KindOf(err) != domain.KindNotFound {
+		t.Errorf("freno en día sin fila: %v", err)
+	}
+}
+
+func TestExecutionsAndSpendGuard(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	rec, _ := s.CreateRecommendation(ctx, sampleRec(t))
+
+	params, _ := json.Marshal(map[string]string{"proposal_id": "p1"})
+	if err := s.LogExecution(ctx, registry.Execution{RecommendationID: &rec.ID, ExecutedAt: time.Now(), Tool: "confirm_action", Params: params}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.LogExecution(ctx, registry.Execution{ExecutedAt: time.Now(), Tool: "confirm_action", Error: "not_approved"}); err != nil {
+		t.Fatalf("sin recomendación ni params: %v", err)
+	}
+
+	if _, found, err := s.EnsureSpendGuard(ctx, "2026-12-12"); err != nil || found {
+		t.Fatalf("sin tope nunca fijado: %v %v", found, err)
+	}
+	if _, err := s.SetDailyCap(ctx, "2026-12-12", domain.MoneyFromPesos(15000)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetBrake(ctx, "2026-12-12", true, "gasto sin ventas"); err != nil {
+		t.Fatal(err)
+	}
+
+	// El día siguiente hereda tope y freno, con gasto en cero.
+	next, found, err := s.EnsureSpendGuard(ctx, "2026-12-14")
+	if err != nil || !found || next.DailyCap.Cents != 1500000 || !next.BrakeTriggered || next.SpentToday.Cents != 0 {
+		t.Fatalf("arrastre: %+v %v %v", next, found, err)
+	}
+	// Cambiar el tope no libera el freno.
+	capped, err := s.SetDailyCap(ctx, "2026-12-14", domain.MoneyFromPesos(9000))
+	if err != nil || !capped.BrakeTriggered || capped.DailyCap.Cents != 900000 {
+		t.Errorf("tope nuevo: %+v %v", capped, err)
+	}
+	if prev, found, _ := s.LatestSpendGuardBefore(ctx, "2026-12-14"); !found || prev.Date != "2026-12-12" {
+		t.Errorf("anterior al 14: %+v %v", prev, found)
+	}
+	if err := s.SetBrake(ctx, "2026-12-14", false, "liberado"); err != nil {
+		t.Fatal(err)
+	}
+	released, _, _ := s.GetSpendGuard(ctx, "2026-12-14")
+	if released.BrakeTriggered || released.BrakeReason != "" {
+		t.Errorf("liberado: %+v", released)
+	}
+}
+
+func TestLearningsRoundTrip(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	l, _ := registry.NewLearning(registry.VariableCreative, "Playa rinde más", []int64{1, 2}, 35.5, 0.6, time.Now())
+
+	created, err := s.CreateLearning(ctx, l)
+	if err != nil || created.ID == 0 || len(created.EvidenceIDs) != 2 || created.EffectPctAvg != 35.5 {
+		t.Fatalf("crear: %+v %v", created, err)
+	}
+	updated, _ := created.AddEvidence([]int64{3}, -10, 0.4, time.Now())
+	if err := s.UpdateLearning(ctx, updated, created.NTests); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateLearning(ctx, updated, created.NTests); !errors.Is(err, registry.ErrConflict) {
+		t.Errorf("actualización con versión vieja: %v", err)
+	}
+	got, err := s.GetLearning(ctx, created.ID)
+	if err != nil || got.NTests != 3 || got.Contradictions != 1 || len(got.EvidenceIDs) != 3 {
+		t.Errorf("leída: %+v %v", got, err)
+	}
+
+	list, _ := s.ListLearnings(ctx, registry.VariableCreative, 0.3)
+	if len(list) != 1 {
+		t.Errorf("lista: %d", len(list))
+	}
+	if high, _ := s.ListLearnings(ctx, "", 0.9); len(high) != 0 {
+		t.Errorf("confianza mínima 0,9: %d", len(high))
+	}
+	if _, err := s.GetLearning(ctx, 999); domain.KindOf(err) != domain.KindNotFound {
+		t.Errorf("inexistente: %v", err)
+	}
+	missing := got
+	missing.ID = 999
+	if err := s.UpdateLearning(ctx, missing, missing.NTests); domain.KindOf(err) != domain.KindNotFound {
+		t.Errorf("actualizar inexistente: %v", err)
+	}
+}
+
+func TestAdStatesWithHistory(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+
+	if _, found, err := s.GetAdState(ctx, "ad1"); err != nil || found {
+		t.Fatalf("sin estado: %v %v", found, err)
+	}
+	first, c1, _ := registry.ChangeAdState(nil, "ad1", registry.AdLearning, "nuevo", time.Now())
+	if err := s.SaveAdState(ctx, first, c1); err != nil {
+		t.Fatal(err)
+	}
+	next, c2, _ := registry.ChangeAdState(&first, "ad1", registry.AdWinner, "CPA bajo", time.Now())
+	if err := s.SaveAdState(ctx, next, c2); err != nil {
+		t.Fatal(err)
+	}
+
+	got, found, _ := s.GetAdState(ctx, "ad1")
+	if !found || got.State != registry.AdWinner {
+		t.Errorf("estado: %+v", got)
+	}
+	// Un cambio calculado sobre un estado viejo no pisa al nuevo.
+	if err := s.SaveAdState(ctx, next, c2); !errors.Is(err, registry.ErrConflict) {
+		t.Errorf("estado viejo: %v", err)
+	}
+	if err := s.SaveAdState(ctx, first, c1); !errors.Is(err, registry.ErrConflict) {
+		t.Errorf("primer estado repetido: %v", err)
+	}
+	var history int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM ad_state_history WHERE ad_id = 'ad1'`).Scan(&history); err != nil || history != 2 {
+		t.Errorf("historial: %d %v", history, err)
+	}
+	list, _ := s.ListAdStates(ctx)
+	if len(list) != 1 {
+		t.Errorf("lista: %d", len(list))
+	}
+}
