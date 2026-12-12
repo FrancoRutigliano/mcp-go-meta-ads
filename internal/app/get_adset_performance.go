@@ -70,17 +70,20 @@ func (uc *GetAdSetPerformance) Execute(ctx context.Context, campaignID string, r
 			"kind", domain.KindOf(configErr), "error", configErr.Error())
 	}
 
+	objectives := objectivesFor(ctx, uc.reader, campaignID, op)
 	days := applied.Days()
 	reports := make([]AdSetReport, 0, len(insights))
 	for _, in := range insights {
 		reports = append(reports, AdSetReport{
 			Insight: in,
-			Eval:    Evaluate(in.Metrics, days, uc.th, uc.su),
+			Eval:    EvaluateFor(in.Metrics, days, objectives[in.CampaignID], uc.th, uc.su),
 			AdSet:   byID[in.AdSetID],
 		})
 	}
 	sort.SliceStable(reports, func(i, j int) bool {
-		return winsOver(reports[i].Insight.Metrics, reports[j].Insight.Metrics)
+		a, b := reports[i], reports[j]
+		return winsOver(rankingMetrics(a.Insight.Metrics, a.Eval.Objective),
+			rankingMetrics(b.Insight.Metrics, b.Eval.Objective))
 	})
 
 	return AdSetPerformance{Reports: reports, Range: applied, ConfigUnavailable: configErr != nil}, nil
