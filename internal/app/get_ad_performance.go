@@ -67,20 +67,25 @@ func (uc *GetAdPerformance) Execute(ctx context.Context, campaignID string, rng 
 	return reports, applied, nil
 }
 
-// sortByWinners ordena los anuncios: primero los que tienen ROAS (de mayor a
-// menor), y al final los que no lo tienen (por gasto descendente).
+// sortByWinners ordena los anuncios de mejor a peor (ver winsOver).
 func sortByWinners(reports []AdReport) {
 	sort.SliceStable(reports, func(i, j int) bool {
-		a, b := reports[i].Ad.Metrics, reports[j].Ad.Metrics
-		switch {
-		case a.ROAS != nil && b.ROAS != nil:
-			return *a.ROAS > *b.ROAS
-		case a.ROAS != nil:
-			return true // los que tienen ROAS van primero
-		case b.ROAS != nil:
-			return false
-		default:
-			return a.Spend > b.Spend
-		}
+		return winsOver(reports[i].Ad.Metrics, reports[j].Ad.Metrics)
 	})
+}
+
+// winsOver define el orden de mejor a peor que comparten los rankings: primero
+// lo que tiene ROAS (de mayor a menor) y al final lo que no lo tiene, por gasto
+// descendente.
+func winsOver(a, b domain.Metrics) bool {
+	switch {
+	case a.ROAS != nil && b.ROAS != nil:
+		return *a.ROAS > *b.ROAS
+	case a.ROAS != nil:
+		return true // los que tienen ROAS van primero
+	case b.ROAS != nil:
+		return false
+	default:
+		return a.Spend > b.Spend
+	}
 }
