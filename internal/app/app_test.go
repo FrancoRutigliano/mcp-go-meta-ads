@@ -22,6 +22,10 @@ type fakeReader struct {
 	listedAdSets   []domain.AdSet
 	listErr        error
 	campaignsErr   error
+	recs           []domain.Recommendation
+	recsErr        error
+	score          *float64
+	scoreErr       error
 	adSetIns       []domain.AdSetInsight
 	daily          []domain.DailyPoint
 	dailyTruncated bool
@@ -83,6 +87,16 @@ func (f *fakeReader) GetAdSetInsights(_ context.Context, q domain.AdSetInsightQu
 	f.called = true
 	f.gotAdSetInsQ = q
 	return f.adSetIns, f.err
+}
+
+func (f *fakeReader) GetRecommendations(context.Context) ([]domain.Recommendation, error) {
+	f.called = true
+	return f.recs, f.recsErr
+}
+
+func (f *fakeReader) GetOpportunityScore(context.Context) (*float64, error) {
+	f.called = true
+	return f.score, f.scoreErr
 }
 
 func (f *fakeReader) GetDailyInsights(_ context.Context, q domain.DailyQuery) (domain.DailySeries, error) {
