@@ -365,7 +365,7 @@ func confirmActionTool() mcp.Tool {
 // adPerformanceTool define el esquema de la tool get_ad_performance.
 func adPerformanceTool() mcp.Tool {
 	return mcp.NewTool("get_ad_performance",
-		mcp.WithDescription("Lista el rendimiento por anuncio (creativo), ordenado de mejor a peor por ROAS, con ROAS, CPA, compras, facturación, CTR de enlace y frecuencia. Sirve para ver qué anuncio funciona y cuál no. Si no se indica período, usa los últimos 30 días."),
+		mcp.WithDescription("Lista el rendimiento por anuncio (creativo), ordenado de mejor a peor por ROAS, con ROAS, CPA, compras, facturación, CTR de enlace, frecuencia y los diagnósticos de relevancia de Meta (calidad, interacción y conversión frente a la competencia). Sirve para ver qué anuncio funciona y cuál no. Si no se indica período, usa los últimos 30 días."),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithDestructiveHintAnnotation(false),
 		mcp.WithIdempotentHintAnnotation(true),
