@@ -217,6 +217,11 @@ type rawInsight struct {
 	OutboundClicks []actionValue `json:"outbound_clicks"`
 	ThruPlays      []actionValue `json:"video_thruplay_watched_actions"`
 
+	// Diagnósticos de relevancia (sólo a nivel anuncio).
+	QualityRanking        string `json:"quality_ranking"`
+	EngagementRateRanking string `json:"engagement_rate_ranking"`
+	ConversionRateRanking string `json:"conversion_rate_ranking"`
+
 	// Claves de segmento (presentes según el breakdown pedido).
 	Age               string `json:"age"`
 	Gender            string `json:"gender"`
@@ -323,6 +328,11 @@ func parseAdInsights(body []byte) ([]domain.AdInsight, error) {
 				Until: parseDate(ri.DateStop),
 			},
 			Metrics: metricsFrom(ri),
+			Rankings: domain.AdRankings{
+				Quality:    domain.Ranking(ri.QualityRanking),
+				Engagement: domain.Ranking(ri.EngagementRateRanking),
+				Conversion: domain.Ranking(ri.ConversionRateRanking),
+			},
 		})
 	}
 	return out, nil
