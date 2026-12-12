@@ -50,7 +50,17 @@ type fakeReader struct {
 	listed    []domain.AdSet
 	adSetIns  []domain.AdSetInsight
 	daily     []domain.DailyPoint
+	recs      []domain.Recommendation
+	score     *float64
 	err       error
+}
+
+func (f *fakeReader) GetRecommendations(context.Context) ([]domain.Recommendation, error) {
+	return f.recs, f.err
+}
+
+func (f *fakeReader) GetOpportunityScore(context.Context) (*float64, error) {
+	return f.score, f.err
 }
 
 func (f *fakeReader) ListAdSets(context.Context, domain.AdSetQuery) ([]domain.AdSet, error) {
@@ -308,6 +318,7 @@ func TestToolBuilders_HaveExpectedNames(t *testing.T) {
 		"get_budgets":             budgetsTool().Name,
 		"get_adset_performance":   adSetPerformanceTool().Name,
 		"get_daily_trend":         dailyTrendTool().Name,
+		"get_recommendations":     recommendationsTool().Name,
 		"propose_campaign_status": proposeCampaignStatusTool().Name,
 		"propose_budget":          proposeBudgetTool().Name,
 		"confirm_action":          confirmActionTool().Name,
@@ -330,6 +341,7 @@ func TestNewServer_BuildsWithAllUseCases(t *testing.T) {
 		AdPerformance: app.NewGetAdPerformance(fake, th(), su()),
 		AdSetPerf:     app.NewGetAdSetPerformance(fake, th(), su()),
 		DailyTrend:    app.NewGetDailyTrend(fake),
+		Recommend:     app.NewGetRecommendations(fake),
 		Budgets:       app.NewGetBudgets(fake),
 		ProposeStatus: app.NewProposeCampaignStatus(fake, store),
 		ProposeBudget: app.NewProposeBudget(fake, store, domain.DefaultGuardrails(), th(), su()),
