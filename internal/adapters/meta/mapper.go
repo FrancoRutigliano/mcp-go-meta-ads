@@ -2,6 +2,7 @@ package meta
 
 import (
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +51,44 @@ type rawAdSet struct {
 	CampaignID     string `json:"campaign_id"`
 	DailyBudget    string `json:"daily_budget"`
 	LifetimeBudget string `json:"lifetime_budget"`
+
+	// Entrega y aprendizaje (sólo vienen si se piden en fields).
+	EffectiveStatus   string            `json:"effective_status"`
+	BidStrategy       string            `json:"bid_strategy"`
+	OptimizationGoal  string            `json:"optimization_goal"`
+	BillingEvent      string            `json:"billing_event"`
+	LearningStageInfo *rawLearningStage `json:"learning_stage_info"`
+}
+
+// rawLearningStage es learning_stage_info. Meta omite status en conjuntos
+// pausados y en muchos viejos: ausente es "sin dato", no "salió".
+type rawLearningStage struct {
+	Status        string  `json:"status"`
+	Conversions   flexInt `json:"conversions"`
+	LastSigEditTS flexInt `json:"last_sig_edit_ts"`
+}
+
+// flexInt acepta un entero que la Graph API a veces manda como número, como
+// string o con notación decimal. Un valor ilegible es error, no un cero silencioso.
+type flexInt int64
+
+func (f *flexInt) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `"`)
+	if s == "" || s == "null" {
+		*f = 0
+		return nil
+	}
+	if v, err := strconv.ParseInt(s, 10, 64); err == nil {
+		*f = flexInt(v)
+		return nil
+	}
+	// Meta a veces serializa enteros como "12.0" o 1.7e9.
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return fmt.Errorf("entero ilegible: %q", s)
+	}
+	*f = flexInt(int64(v))
+	return nil
 }
 
 func (ra rawAdSet) toAdSet() (domain.AdSet, error) {
@@ -58,12 +97,33 @@ func (ra rawAdSet) toAdSet() (domain.AdSet, error) {
 		return domain.AdSet{}, err
 	}
 	return domain.AdSet{
-		ID:         ra.ID,
-		Name:       ra.Name,
-		Status:     domain.AdSetStatus(ra.Status),
-		CampaignID: ra.CampaignID,
-		Budget:     budget,
+		ID:              ra.ID,
+		Name:            ra.Name,
+		Status:          domain.AdSetStatus(ra.Status),
+		CampaignID:      ra.CampaignID,
+		Budget:          budget,
+		EffectiveStatus: ra.EffectiveStatus,
+		Learning:        ra.LearningStageInfo.toLearning(),
+		Delivery: domain.DeliveryConfig{
+			BidStrategy:      ra.BidStrategy,
+			OptimizationGoal: ra.OptimizationGoal,
+			BillingEvent:     ra.BillingEvent,
+		},
 	}, nil
+}
+
+func (rl *rawLearningStage) toLearning() domain.LearningInfo {
+	if rl == nil {
+		return domain.LearningInfo{}
+	}
+	info := domain.LearningInfo{
+		Status:      domain.LearningStatus(rl.Status),
+		Conversions: int64(rl.Conversions),
+	}
+	if rl.LastSigEditTS > 0 {
+		info.LastSignificantEdit = time.Unix(int64(rl.LastSigEditTS), 0).UTC()
+	}
+	return info
 }
 
 // parseAdSets convierte el JSON de conjuntos de anuncios en entidades del dominio.
@@ -131,6 +191,8 @@ type actionValue struct {
 type rawInsight struct {
 	AdID         string `json:"ad_id"`
 	AdName       string `json:"ad_name"`
+	AdSetID      string `json:"adset_id"`
+	AdSetName    string `json:"adset_name"`
 	CampaignID   string `json:"campaign_id"`
 	CampaignName string `json:"campaign_name"`
 	Spend        string `json:"spend"`
@@ -354,6 +416,11 @@ func segmentLabel(ri rawInsight, dim domain.BreakdownDimension) string {
 	default:
 		return ""
 	}
+}
+
+// rangeOf devuelve el período informado por una fila de insights.
+func rangeOf(ri rawInsight) domain.DateRange {
+	return domain.DateRange{Since: parseDate(ri.DateStart), Until: parseDate(ri.DateStop)}
 }
 
 func atof(s string) float64 {
