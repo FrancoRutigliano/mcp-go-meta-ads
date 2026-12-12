@@ -568,3 +568,24 @@ func (c *countingReader) GetDailyInsights(context.Context, domain.DailyQuery) (d
 	c.calls++
 	return domain.DailySeries{}, nil
 }
+
+// La propuesta de presupuesto evalúa según el objetivo de la campaña que ya leyó,
+// sin otra llamada a Meta.
+func TestProposeBudget_EvaluatesByCampaignObjective(t *testing.T) {
+	c := campaignWithBudget(3000)
+	c.Objective = "OUTCOME_TRAFFIC"
+	reader := &countingReader{campaign: c}
+	uc := NewProposeBudget(reader, memstore.New(), testGuardrails(),
+		domain.DefaultThresholds(), domain.DefaultSufficiency())
+
+	out, err := uc.Execute(context.Background(), BudgetRequest{CampaignID: "c1", Change: amountChange(5000)})
+	if err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	if out.Objective != domain.ObjectiveTraffic {
+		t.Errorf("Objective = %q, want trafico", out.Objective)
+	}
+	if reader.calls > 3 {
+		t.Errorf("hizo %d llamadas a Meta, el máximo aceptable es 3", reader.calls)
+	}
+}
