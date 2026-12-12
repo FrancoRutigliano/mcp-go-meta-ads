@@ -314,3 +314,17 @@ func TestAdStatesWithHistory(t *testing.T) {
 		t.Errorf("lista: %d", len(list))
 	}
 }
+
+func TestConsumeApprovalStepIsSingleUse(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+
+	for _, tc := range []struct {
+		step int64
+		want bool
+	}{{100, true}, {100, false}, {99, false}, {101, true}} {
+		got, err := s.ConsumeApprovalStep(ctx, tc.step)
+		if err != nil || got != tc.want {
+			t.Errorf("paso %d: %v %v, quería %v", tc.step, got, err, tc.want)
+		}
+	}
+}
