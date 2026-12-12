@@ -213,6 +213,10 @@ type rawInsight struct {
 	ActionValues       []actionValue `json:"action_values"`
 	CostPerActionType  []actionValue `json:"cost_per_action_type"`
 
+	// Métricas extra: arrays con un único action_type cada uno.
+	OutboundClicks []actionValue `json:"outbound_clicks"`
+	ThruPlays      []actionValue `json:"video_thruplay_watched_actions"`
+
 	// Claves de segmento (presentes según el breakdown pedido).
 	Age               string `json:"age"`
 	Gender            string `json:"gender"`
@@ -249,6 +253,8 @@ var (
 		"offsite_conversion.fb_pixel_initiate_checkout",
 		"onsite_web_initiate_checkout",
 	}
+	outboundClickTypes = []string{"outbound_click"}
+	thruPlayTypes      = []string{"video_view"}
 )
 
 // parseCampaigns convierte el JSON de campañas en entidades del dominio.
@@ -376,11 +382,21 @@ func metricsFrom(ri rawInsight) domain.Metrics {
 		n := int64(v)
 		m.AddToCart = &n
 	}
-	if v, ok := findAction(ri.Actions, initiateCheckoutTypes); ok {
-		n := int64(v)
-		m.InitiateCheckout = &n
-	}
+	m.InitiateCheckout = countOf(ri.Actions, initiateCheckoutTypes)
+	m.OutboundClicks = countOf(ri.OutboundClicks, outboundClickTypes)
+	m.ThruPlays = countOf(ri.ThruPlays, thruPlayTypes)
 	return m
+}
+
+// countOf devuelve el conteo del primer action_type presente, o nil si Meta no
+// lo informó (Principio IX: ausente no es cero).
+func countOf(list []actionValue, types []string) *int64 {
+	v, ok := findAction(list, types)
+	if !ok {
+		return nil
+	}
+	n := int64(v)
+	return &n
 }
 
 // findAction devuelve el valor del primer action_type presente según la lista de
