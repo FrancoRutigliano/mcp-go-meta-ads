@@ -26,4 +26,5 @@ func TestTools_AreAnnotatedReadOnly(t *testing.T) {
 	assertReadOnly(t, campaignsTool())
 	assertReadOnly(t, insightsTool())
 	assertReadOnly(t, recommendationsTool())
+	assertReadOnly(t, diagnosisTool())
 }
