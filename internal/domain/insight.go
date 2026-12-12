@@ -65,6 +65,10 @@ type Metrics struct {
 	LandingPageViews *int64 // vistas de la página de destino
 	AddToCart        *int64 // agregar al carrito
 	InitiateCheckout *int64 // inicio de pago
+
+	// Métricas extra (nullable: nil = Meta no las devolvió).
+	OutboundClicks *int64 // clics que salen de Meta hacia el sitio
+	ThruPlays      *int64 // reproducciones completas o de 15 s (ThruPlay)
 }
 
 // Insight es el rendimiento de una campaña en un período dado.
