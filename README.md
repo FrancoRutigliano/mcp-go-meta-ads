@@ -34,7 +34,7 @@ Variables de entorno (ver `.env.example`):
 |----------|:-----------:|---------|-------------|
 | `META_TOKEN` | sí | — | Token de acceso de Meta. Necesita `ads_management` para las operaciones de escritura. |
 | `META_AD_ACCOUNT_ID` | sí | — | Cuenta objetivo con prefijo `act_`. |
-| `META_API_VERSION` | no | `v21.0` | Versión de la Graph API. |
+| `META_API_VERSION` | no | `v25.0` | Versión de la Graph API. |
 | `PORT` | no | `8080` | Puerto del transporte Streamable HTTP. |
 | `MCP_AUTH_TOKEN` | no | — | Bearer estático heredado. Sirve para acceso máquina a máquina, pero **el conector de Claude no puede autenticarse así**: usá OAuth. |
 
