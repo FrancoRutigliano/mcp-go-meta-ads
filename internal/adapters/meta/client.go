@@ -31,7 +31,10 @@ const (
 
 	campaignFields = "id,name,status,objective,daily_budget,lifetime_budget"
 	adSetFields    = "id,name,status,campaign_id,daily_budget,lifetime_budget"
-	insightFields  = "campaign_id,campaign_name,spend,impressions,clicks,reach,ctr,cpc,date_start,date_stop," +
+	// adInsightFields suma la identidad del anuncio y los diagnósticos de
+	// relevancia, que Meta sólo calcula a nivel anuncio.
+	adInsightFields = "ad_id,ad_name,quality_ranking,engagement_rate_ranking,conversion_rate_ranking," + insightFields
+	insightFields   = "campaign_id,campaign_name,spend,impressions,clicks,reach,ctr,cpc,date_start,date_stop," +
 		"frequency,inline_link_clicks,inline_link_click_ctr,purchase_roas,actions,action_values,cost_per_action_type," +
 		"outbound_clicks,video_thruplay_watched_actions"
 )
@@ -312,7 +315,7 @@ func (c *Client) GetAdInsights(ctx context.Context, q domain.AdQuery) ([]domain.
 
 	params := url.Values{}
 	params.Set("level", "ad")
-	params.Set("fields", "ad_id,ad_name,"+insightFields)
+	params.Set("fields", adInsightFields)
 	params.Set("time_range", string(timeRange))
 	if q.Limit > 0 {
 		params.Set("limit", strconv.Itoa(q.Limit))
