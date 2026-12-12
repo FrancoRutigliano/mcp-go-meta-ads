@@ -63,7 +63,7 @@ func dailyTrendHandler(uc *app.GetDailyTrend) server.ToolHandlerFunc {
 // adSetPerformanceTool define el esquema de get_adset_performance.
 func adSetPerformanceTool() mcp.Tool {
 	return mcp.NewTool("get_adset_performance",
-		mcp.WithDescription("Lista el rendimiento por conjunto de anuncios (público), de mejor a peor, con su estado de entrega, su fase de aprendizaje y su configuración de puja y optimización. Es el nivel correcto para evaluar cuando el presupuesto vive en los conjuntos. Si un conjunto está en aprendizaje, sus resultados son preliminares. Si no se indica período, usa los últimos 30 días."),
+		mcp.WithDescription("Lista el rendimiento por conjunto de anuncios (público), de mejor a peor, con su estado de entrega, su fase de aprendizaje y su configuración de puja y optimización. Es el nivel correcto para evaluar cuando el presupuesto vive en los conjuntos. Cada conjunto se evalúa según el objetivo de su campaña (ventas, tráfico, reconocimiento, etc.). Si un conjunto está en aprendizaje, sus resultados son preliminares. Si no se indica período, usa los últimos 30 días."),
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithDestructiveHintAnnotation(false),
 		mcp.WithIdempotentHintAnnotation(true),
