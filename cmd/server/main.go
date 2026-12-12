@@ -72,6 +72,9 @@ func main() {
 	proposeBudget := app.NewProposeBudget(reader, proposals, cfg.Guardrails, cfg.Thresholds, cfg.Sufficiency)
 	confirm := app.NewConfirmProposal(proposals, reader, reader, slog.Default())
 
+	registrySvc, closeRegistry := buildRegistry(cfg)
+	defer closeRegistry()
+
 	// Adaptador de entrada: tools MCP.
 	mcpServer := mcpadapter.NewServer(serverName, serverVersion, mcpadapter.Deps{
 		ListCampaigns: listCampaigns,
@@ -87,6 +90,7 @@ func main() {
 		ProposeStatus: proposeStatus,
 		ProposeBudget: proposeBudget,
 		Confirm:       confirm,
+		Registry:      registrySvc,
 	})
 
 	// Transporte Streamable HTTP sobre $PORT (apto para contenedor/Railway).

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain"
 )
@@ -41,6 +42,8 @@ type Config struct {
 	Thresholds  domain.Thresholds        // umbrales de negocio (Principio VIII)
 	Sufficiency domain.SufficiencyPolicy // mínimos de muestra (Principio IX)
 	Guardrails  domain.Guardrails        // límites de seguridad de escritura de presupuesto
+	DatabaseURL string                   // secreto — registro compartido; vacío = registro apagado
+	Timezone    *time.Location           // zona horaria de la cuenta: define el "día" del tope de gasto
 }
 
 // Load lee la configuración usando la función getenv provista (normalmente
@@ -85,6 +88,11 @@ func Load(getenv func(string) string) (*Config, error) {
 		return nil, err
 	}
 
+	tz, err := loadTimezone(getenv)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Config{
 		AccessToken: token,
 		AccountID:   account,
@@ -96,7 +104,27 @@ func Load(getenv func(string) string) (*Config, error) {
 		Thresholds:  thresholds,
 		Sufficiency: sufficiency,
 		Guardrails:  guardrails,
+		DatabaseURL: strings.TrimSpace(getenv("DATABASE_URL")),
+		Timezone:    tz,
 	}, nil
+}
+
+// defaultTimezone es la zona horaria de la cuenta de Meta (DECISIONES.md #9).
+const defaultTimezone = "America/Argentina/Buenos_Aires"
+
+// ErrInvalidTimezone: ACCOUNT_TIMEZONE no es una zona horaria IANA válida.
+var ErrInvalidTimezone = errors.New("config: ACCOUNT_TIMEZONE no es una zona horaria válida")
+
+func loadTimezone(getenv func(string) string) (*time.Location, error) {
+	name := strings.TrimSpace(getenv("ACCOUNT_TIMEZONE"))
+	if name == "" {
+		name = defaultTimezone
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, fmt.Errorf("%w (recibido: %q): %v", ErrInvalidTimezone, name, err)
+	}
+	return loc, nil
 }
 
 // loadGuardrails carga los límites de seguridad de escritura de presupuesto
@@ -197,8 +225,8 @@ func intEnv(getenv func(string) string, key string, def int64) (int64, error) {
 // secreto (Constitución, Principio I).
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"Config{AccountID:%s APIVersion:%s Port:%s Endpoint:%s AccessToken:%s}",
-		c.AccountID, c.APIVersion, c.Port, c.Endpoint, redact(c.AccessToken),
+		"Config{AccountID:%s APIVersion:%s Port:%s Endpoint:%s AccessToken:%s Registry:%s}",
+		c.AccountID, c.APIVersion, c.Port, c.Endpoint, redact(c.AccessToken), registryState(c.DatabaseURL),
 	)
 }
 
@@ -211,4 +239,13 @@ func redact(secret string) string {
 		return "***"
 	}
 	return secret[:4] + "…***"
+}
+
+// registryState dice si el registro está configurado sin mostrar la URL, que
+// lleva la contraseña de la base.
+func registryState(url string) string {
+	if url == "" {
+		return "apagado"
+	}
+	return "postgres"
 }
