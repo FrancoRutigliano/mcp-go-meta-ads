@@ -3,6 +3,9 @@ package mcp
 import (
 	"context"
 	"errors"
+	"fmt"
+	"github.com/mashats/meta-ads-manager/internal/app/guards"
+	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 	"strings"
 	"testing"
 	"time"
@@ -293,7 +296,7 @@ func TestProposeThenConfirm_Flow(t *testing.T) {
 	writer := &noopWriter{}
 
 	propose := proposeCampaignStatusHandler(app.NewProposeCampaignStatus(fake, store))
-	confirm := confirmActionHandler(app.NewConfirmProposal(store, fake, writer, nil))
+	confirm := confirmActionHandler(app.NewConfirmProposal(store, fake, writer, passGate{}, nil))
 
 	// 1) propose: no debe escribir, y devuelve un proposal_id.
 	res, _ := propose(context.Background(), newRequest(map[string]any{"campaign_id": "1", "action": "pause"}))
@@ -312,7 +315,7 @@ func TestProposeThenConfirm_Flow(t *testing.T) {
 	id := strings.Fields(out[idx:])[0]
 
 	// 2) confirm: aplica el cambio.
-	res2, _ := confirm(context.Background(), newRequest(map[string]any{"proposal_id": id, "confirmed_by": "Mariana"}))
+	res2, _ := confirm(context.Background(), newRequest(map[string]any{"proposal_id": id, "recommendation_id": 1, "confirmed_by": "Mariana"}))
 	if res2.IsError {
 		t.Fatalf("confirm falló: %q", resultText(res2))
 	}
@@ -326,7 +329,7 @@ func TestProposeThenConfirm_Flow(t *testing.T) {
 
 // Principio II: confirmar sin un propose previo válido debe fallar.
 func TestConfirm_WithoutProposeRejected(t *testing.T) {
-	confirm := confirmActionHandler(app.NewConfirmProposal(memstore.New(), &fakeReader{}, &noopWriter{}, nil))
+	confirm := confirmActionHandler(app.NewConfirmProposal(memstore.New(), &fakeReader{}, &noopWriter{}, passGate{}, nil))
 	res, _ := confirm(context.Background(), newRequest(map[string]any{"proposal_id": "prop_inventado"}))
 	if !res.IsError {
 		t.Fatal("confirmar un id inexistente debe dar error")
@@ -372,7 +375,7 @@ func TestNewServer_BuildsWithAllUseCases(t *testing.T) {
 		Budgets:       app.NewGetBudgets(fake),
 		ProposeStatus: app.NewProposeCampaignStatus(fake, store),
 		ProposeBudget: app.NewProposeBudget(fake, store, domain.DefaultGuardrails(), th(), su()),
-		Confirm:       app.NewConfirmProposal(store, fake, &noopWriter{}, nil),
+		Confirm:       app.NewConfirmProposal(store, fake, &noopWriter{}, passGate{}, nil),
 	})
 	if srv == nil {
 		t.Fatal("NewServer devolvió nil")
@@ -649,5 +652,44 @@ func TestProposeBudgetHandler_WarnsOnInsufficientData(t *testing.T) {
 	}
 	if text := resultText(res); !strings.Contains(text, "Sin actividad registrada") {
 		t.Errorf("debería declarar que no hay datos, vino: %s", text)
+	}
+}
+
+// passGate deja pasar todo: estos tests prueban la mecánica propose/confirm.
+type passGate struct{}
+
+func (passGate) Authorize(_ context.Context, id int64, _ guards.Change) (registry.Recommendation, error) {
+	return registry.Recommendation{ID: id}, nil
+}
+func (passGate) Release(context.Context, registry.Recommendation, domain.Money) error { return nil }
+func (passGate) LogExecution(context.Context, *int64, string, any, any, error)        {}
+
+func TestConfirmErrorMessageShowsGuardCode(t *testing.T) {
+	cases := map[error]string{
+		fmt.Errorf("x: %w", registry.ErrDailyCapMissing): "daily_cap_missing",
+		registry.ErrNotApproved:                          "not_approved",
+		app.ErrRegistryOff:                               "DATABASE_URL",
+		registry.ErrConflict:                             "al mismo tiempo",
+	}
+	for err, want := range cases {
+		if got := confirmErrorMessage(err); !strings.Contains(got, want) {
+			t.Errorf("%v → %q, quería %q", err, got, want)
+		}
+	}
+}
+
+func TestConfirmRequiresRecommendationIDParam(t *testing.T) {
+	fake := &fakeReader{campaign: domain.Campaign{ID: "1", Name: "Ventas", Status: domain.CampaignActive}}
+	store := memstore.New()
+	propose := proposeCampaignStatusHandler(app.NewProposeCampaignStatus(fake, store))
+	confirm := confirmActionHandler(app.NewConfirmProposal(store, fake, &noopWriter{}, passGate{}, nil))
+	res, _ := propose(context.Background(), newRequest(map[string]any{"campaign_id": "1", "action": "pause"}))
+	out := resultText(res)
+	id := strings.Fields(out[strings.Index(out, "prop_"):])[0]
+
+	res2, _ := confirm(context.Background(), newRequest(map[string]any{"proposal_id": id}))
+
+	if !res2.IsError {
+		t.Fatal("sin recommendation_id no se ejecuta")
 	}
 }

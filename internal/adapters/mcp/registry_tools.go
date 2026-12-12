@@ -52,7 +52,7 @@ func logRecommendationTool() mcp.Tool {
 		mcp.WithString("target_id", mcp.Required(), mcp.Description("Id del objeto en Meta.")),
 		mcp.WithString("type", mcp.Required(), mcp.Enum("pause", "activate", "budget_up", "budget_down", "new_campaign", "new_ad", "new_variant", "audience_change", "copy_change", "keep")),
 		mcp.WithString("variable_changed", mcp.Required(), mcp.Enum("audience", "copy", "creative", "voice", "budget", "status"), mcp.Description("La única variable que cambia.")),
-		mcp.WithString("main_value", mcp.Description("El parámetro que cambia (presupuesto nuevo, id del público, texto). Se usa para no repetir ideas.")),
+		mcp.WithString("main_value", mcp.Description("El parámetro que cambia. Para budget_up y budget_down es el presupuesto nuevo en pesos, sin separadores de miles (ej. 12000): confirm_action sólo ejecuta ese monto exacto. Para pause y activate se ignora. En el resto, el id del público, el texto, etc. Se usa también para no repetir ideas.")),
 		mcp.WithString("hypothesis", mcp.Required(), mcp.Description("Por qué se cree que va a funcionar.")),
 		mcp.WithString("expected_effect", mcp.Required(), mcp.Description("Métrica y mejora esperada, ej. CPA -20 %.")),
 		mcp.WithObject("baseline_metrics", mcp.Required(), mcp.Description("Métricas antes del cambio, ej. {\"cpa\": 9000, \"ctr\": 1.2}.")),
