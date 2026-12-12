@@ -83,15 +83,15 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "12/12/2026, elegiste el código de 6 dígitos para aprobar";
-const NOW = "Bloqueante 1 resuelto: aprobás con un código de 6 dígitos. Armando el verificador y el comando que te genera el QR; después sigue el Paso 3.";
+const UPDATED = "12/12/2026, código de 6 dígitos listo y confirm_action con frenos";
+const NOW = "Te toca: correr go run ./cmd/totp-setup, escanear el QR y cargar APPROVAL_TOTP_SECRET en Railway. Listo de mi lado: frenos en confirm_action y freno de emergencia de cada hora. Sigue: las propose_* nuevas.";
 
 // s: done | doing | todo | blocked
 const STEPS = [
  {n:"0", name:"Preparación", tasks:[
   {t:"Plan v2 guardado en docs/ORQUESTACION.md y CLAUDE.md al día", s:"done"},
   {t:"Tablero de progreso", s:"done"},
-  {t:"DECISIONES.md con las decisiones de diseño tomadas (23 hasta ahora)", s:"done"}]},
+  {t:"DECISIONES.md con las decisiones de diseño tomadas (30 hasta ahora)", s:"done"}]},
  {n:"1", name:"Base de datos Postgres", tasks:[
   {t:"Migración versionada y reversible con el esquema de la sección 14", s:"done"},
   {t:"Test de la migración desde cero contra un Postgres local en Docker", s:"done"},
@@ -103,7 +103,9 @@ const STEPS = [
   {t:"require_stock con tests (con un doble de Tiendanube)", s:"done"},
   {t:"log_execution siempre, con éxito o con error", s:"done"}]},
  {n:"3", name:"Herramientas de Meta", tasks:[
-  {t:"confirm_action exige recommendation_id aprobado y aplica los frenos en orden", s:"todo"},
+  {t:"confirm_action exige recommendation_id aprobado y aplica los frenos en orden", s:"done"},
+  {t:"Sin aprobación no ejecuta y queda en executions con error (criterio de aceptación)", s:"done"},
+  {t:"El monto ejecutado tiene que ser el aprobado; activar cuenta el presupuesto diario", s:"done"},
   {t:"propose_ad_status, propose_audience_change, propose_copy_change", s:"todo"},
   {t:"get_audiences (públicos guardados y personalizados)", s:"todo"},
   {t:"propose_new_campaign", s:"todo"},
@@ -127,9 +129,9 @@ const STEPS = [
   {t:"Revisión de código: 11 hallazgos corregidos (aprobación de un solo uso que vence a las 48 h, reserva atómica de gasto, valor y costo atados a lo aprobado)", s:"done"},
   {t:"Commit de los Pasos 1, 2 y 5 en la rama feat/orquestacion-fase1", s:"done"},
   {t:"Decidido: aprobás con un código de 6 dígitos de una app de autenticación", s:"done"},
-  {t:"Verificador del código: cada código sirve una sola vez", s:"doing"},
-  {t:"Comando que genera la clave y te muestra el QR en la terminal", s:"todo"},
-  {t:"Escanear el QR y cargar APPROVAL_TOTP_SECRET en Railway", s:"blocked", b:"Cuando el comando esté listo te paso la línea exacta para correrlo."},
+  {t:"Verificador del código: cada código sirve una sola vez; 5 errores bloquean 15 min", s:"done"},
+  {t:"Comando que genera la clave y te muestra el QR en la terminal", s:"done"},
+  {t:"Escanear el QR y cargar APPROVAL_TOTP_SECRET en Railway", s:"blocked", b:"Corrés go run ./cmd/totp-setup en la carpeta del repo, escaneás el QR y pegás la clave en Railway."},
   {t:"Prueba juntos: un código bueno aprueba; uno viejo o repetido no", s:"todo"},
   {t:"Monto del tope de gasto diario", s:"blocked", b:"No frena el código; hace falta antes de operar."}]},
  {n:"6", name:"Higgsfield y voz", tasks:[
@@ -138,7 +140,8 @@ const STEPS = [
   {t:"generate_voiceover (Higgsfield o ElevenLabs)", s:"blocked", b:"API key de ElevenLabs y muestra de la voz, si Higgsfield no clona."},
   {t:"Prompt base en prompts/higgsfield_base.md", s:"blocked", b:"Me pasás tu prompt base."}]},
  {n:"7", name:"Trabajos fijos", tasks:[
-  {t:"Freno de emergencia cada hora (tope y gasto sin ventas)", s:"todo"},
+  {t:"Freno de emergencia cada hora (tope y gasto sin ventas)", s:"done"},
+  {t:"Con gasto por encima del tope, confirm_action rechaza todo (criterio de aceptación)", s:"done"},
   {t:"Unión de voz y video con FFmpeg, probado con archivos locales", s:"todo"},
   {t:"Seguimiento de video_jobs cada 5 minutos", s:"todo"},
   {t:"Dónde se guardan los videos finales", s:"blocked", b:"Decisión tuya: ver el recuadro de decisiones."}]},
@@ -149,6 +152,7 @@ const STEPS = [
 
 const DECISIONS = [
  {t:"¿Dónde se guardan los videos finales?", d:"Un bucket (Cloudflare R2 o el de Railway) o un volumen de Railway. Meta necesita una URL o subir el archivo."},
+ {t:"¿El freno de emergencia bloquea también las pausas?", d:"Hoy, como dice el plan, con el freno activo no se ejecuta nada desde Duet, ni siquiera pausar. Pausar o bajar presupuesto reduce el gasto: se podría dejar pasar. Está anotado como decisión 27."},
  {t:"¿Formato de respuesta de las tools viejas?", d:"El plan pide JSON con ok, data y error. Las tools nuevas van así; las de lectura que ya existen hoy responden texto en español. ¿Las paso a JSON también?"}
 ];
 
