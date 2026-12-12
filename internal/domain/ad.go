@@ -9,6 +9,8 @@ type AdInsight struct {
 	CampaignName string
 	Range        DateRange
 	Metrics      Metrics
+	// Rankings son los diagnósticos de relevancia; sólo existen por anuncio.
+	Rankings AdRankings
 }
 
 // AdQuery parametriza la lectura de rendimiento por anuncio. CampaignID vacío
