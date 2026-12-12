@@ -63,6 +63,7 @@ func main() {
 	getAdSetPerformance := app.NewGetAdSetPerformance(reader, cfg.Thresholds, cfg.Sufficiency)
 	getDailyTrend := app.NewGetDailyTrend(reader)
 	getRecommendations := app.NewGetRecommendations(reader)
+	getAccountDiagnosis := app.NewGetAccountDiagnosis(reader)
 
 	// Escritura: store de propuestas en memoria + par propose/confirm. El mismo
 	// cliente Meta implementa lectura y escritura; el confirm audita vía slog.
@@ -81,6 +82,7 @@ func main() {
 		AdSetPerf:     getAdSetPerformance,
 		DailyTrend:    getDailyTrend,
 		Recommend:     getRecommendations,
+		Diagnosis:     getAccountDiagnosis,
 		Budgets:       getBudgets,
 		ProposeStatus: proposeStatus,
 		ProposeBudget: proposeBudget,
