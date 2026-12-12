@@ -38,6 +38,16 @@ type MetaReader interface {
 
 	// GetAdSet devuelve un conjunto de anuncios puntual.
 	GetAdSet(ctx context.Context, id string) (domain.AdSet, error)
+
+	// ListAdSets lista los conjuntos de una campaña (o de la cuenta) con su
+	// estado de entrega, fase de aprendizaje y configuración de puja.
+	ListAdSets(ctx context.Context, q domain.AdSetQuery) ([]domain.AdSet, error)
+
+	// GetAdSetInsights devuelve el rendimiento por conjunto de anuncios.
+	GetAdSetInsights(ctx context.Context, q domain.AdSetInsightQuery) ([]domain.AdSetInsight, error)
+
+	// GetDailyInsights devuelve el rendimiento día por día del nivel pedido.
+	GetDailyInsights(ctx context.Context, q domain.DailyQuery) (domain.DailySeries, error)
 }
 
 // MetaWriter expone las operaciones de ESCRITURA contra Meta. Está separado de
