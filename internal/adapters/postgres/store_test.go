@@ -328,3 +328,17 @@ func TestConsumeApprovalStepIsSingleUse(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordSpendNeverLowers(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	if _, found, err := s.RecordSpend(ctx, "2026-12-12", domain.MoneyFromPesos(1)); err != nil || found {
+		t.Fatalf("sin tope: %v %v", found, err)
+	}
+	_, _ = s.SetDailyCap(ctx, "2026-12-12", domain.MoneyFromPesos(10000))
+	if g, _, _ := s.RecordSpend(ctx, "2026-12-12", domain.MoneyFromPesos(3000)); g.SpentToday != domain.MoneyFromPesos(3000) {
+		t.Fatalf("gasto %v", g.SpentToday.Pesos())
+	}
+	if g, _, _ := s.RecordSpend(ctx, "2026-12-12", domain.MoneyFromPesos(1000)); g.SpentToday != domain.MoneyFromPesos(3000) {
+		t.Fatalf("no baja: %v", g.SpentToday.Pesos())
+	}
+}
