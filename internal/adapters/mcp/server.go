@@ -18,6 +18,7 @@ type Deps struct {
 	AdSetPerf     *app.GetAdSetPerformance
 	DailyTrend    *app.GetDailyTrend
 	Recommend     *app.GetRecommendations
+	Diagnosis     *app.GetAccountDiagnosis
 	Budgets       *app.GetBudgets
 	ProposeStatus *app.ProposeCampaignStatus
 	ProposeBudget *app.ProposeBudget
@@ -43,6 +44,7 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	s.AddTool(adSetPerformanceTool(), adSetPerformanceHandler(d.AdSetPerf))
 	s.AddTool(dailyTrendTool(), dailyTrendHandler(d.DailyTrend))
 	s.AddTool(recommendationsTool(), recommendationsHandler(d.Recommend))
+	s.AddTool(diagnosisTool(), diagnosisHandler(d.Diagnosis))
 	s.AddTool(budgetsTool(), budgetsHandler(d.Budgets))
 
 	// Escritura: dos pasos (propose sin efecto → confirm aplica).
