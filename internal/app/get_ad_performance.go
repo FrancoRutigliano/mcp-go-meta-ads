@@ -58,10 +58,12 @@ func (uc *GetAdPerformance) Execute(ctx context.Context, campaignID string, rng 
 		return nil, domain.DateRange{}, err
 	}
 
+	objectives := objectivesFor(ctx, uc.reader, campaignID, "app.GetAdPerformance")
 	days := applied.Days()
 	reports := make([]AdReport, 0, len(ads))
 	for _, ad := range ads {
-		reports = append(reports, AdReport{Ad: ad, Eval: Evaluate(ad.Metrics, days, uc.th, uc.su)})
+		eval := EvaluateFor(ad.Metrics, days, objectives[ad.CampaignID], uc.th, uc.su)
+		reports = append(reports, AdReport{Ad: ad, Eval: eval})
 	}
 	sortByWinners(reports)
 	return reports, applied, nil
@@ -70,13 +72,16 @@ func (uc *GetAdPerformance) Execute(ctx context.Context, campaignID string, rng 
 // sortByWinners ordena los anuncios de mejor a peor (ver winsOver).
 func sortByWinners(reports []AdReport) {
 	sort.SliceStable(reports, func(i, j int) bool {
-		return winsOver(reports[i].Ad.Metrics, reports[j].Ad.Metrics)
+		a, b := reports[i], reports[j]
+		return winsOver(rankingMetrics(a.Ad.Metrics, a.Eval.Objective),
+			rankingMetrics(b.Ad.Metrics, b.Eval.Objective))
 	})
 }
 
 // winsOver define el orden de mejor a peor que comparten los rankings: primero
 // lo que tiene ROAS (de mayor a menor) y al final lo que no lo tiene, por gasto
-// descendente.
+// descendente. Los llamadores pasan rankingMetrics para que el ROAS de una
+// campaña que no busca ventas no cuente.
 func winsOver(a, b domain.Metrics) bool {
 	switch {
 	case a.ROAS != nil && b.ROAS != nil:
