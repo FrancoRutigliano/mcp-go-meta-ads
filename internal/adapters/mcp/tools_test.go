@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
 
@@ -52,7 +53,22 @@ type fakeReader struct {
 	daily     []domain.DailyPoint
 	recs      []domain.Recommendation
 	score     *float64
+	account   domain.AccountInfo
+	adIssues  []domain.AdIssue
+	acts      []domain.Activity
 	err       error
+}
+
+func (f *fakeReader) GetAccountInfo(context.Context) (domain.AccountInfo, error) {
+	return f.account, f.err
+}
+
+func (f *fakeReader) ListAdIssues(context.Context) ([]domain.AdIssue, error) {
+	return f.adIssues, f.err
+}
+
+func (f *fakeReader) ListActivities(context.Context, time.Time) ([]domain.Activity, error) {
+	return f.acts, f.err
 }
 
 func (f *fakeReader) GetRecommendations(context.Context) ([]domain.Recommendation, error) {
@@ -75,8 +91,17 @@ func (f *fakeReader) GetDailyInsights(context.Context, domain.DailyQuery) (domai
 	return domain.DailySeries{Points: f.daily}, f.err
 }
 
-func (f *fakeReader) ListCampaigns(context.Context, domain.CampaignQuery) ([]domain.Campaign, error) {
-	return f.campaigns, f.err
+func (f *fakeReader) ListCampaigns(_ context.Context, q domain.CampaignQuery) ([]domain.Campaign, error) {
+	if !q.OnlyActive {
+		return f.campaigns, f.err
+	}
+	var out []domain.Campaign
+	for _, c := range f.campaigns {
+		if c.Status == domain.CampaignActive {
+			out = append(out, c)
+		}
+	}
+	return out, f.err
 }
 func (f *fakeReader) GetInsights(context.Context, domain.InsightQuery) ([]domain.Insight, error) {
 	return f.insights, f.err
@@ -319,6 +344,7 @@ func TestToolBuilders_HaveExpectedNames(t *testing.T) {
 		"get_adset_performance":   adSetPerformanceTool().Name,
 		"get_daily_trend":         dailyTrendTool().Name,
 		"get_recommendations":     recommendationsTool().Name,
+		"get_account_diagnosis":   diagnosisTool().Name,
 		"propose_campaign_status": proposeCampaignStatusTool().Name,
 		"propose_budget":          proposeBudgetTool().Name,
 		"confirm_action":          confirmActionTool().Name,
@@ -342,6 +368,7 @@ func TestNewServer_BuildsWithAllUseCases(t *testing.T) {
 		AdSetPerf:     app.NewGetAdSetPerformance(fake, th(), su()),
 		DailyTrend:    app.NewGetDailyTrend(fake),
 		Recommend:     app.NewGetRecommendations(fake),
+		Diagnosis:     app.NewGetAccountDiagnosis(fake),
 		Budgets:       app.NewGetBudgets(fake),
 		ProposeStatus: app.NewProposeCampaignStatus(fake, store),
 		ProposeBudget: app.NewProposeBudget(fake, store, domain.DefaultGuardrails(), th(), su()),
