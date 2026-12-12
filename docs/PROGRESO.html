@@ -83,8 +83,8 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "12/12/2026, base de datos creada y migrada en Railway";
-const NOW = "Bloqueante 1 (base de datos) resuelto. Te toca: correr go run ./cmd/totp-setup, escanear el QR y cargar APPROVAL_TOTP_SECRET en Railway. Listo de mi lado: frenos en confirm_action y freno de emergencia de cada hora. Sigue: las propose_* nuevas.";
+const UPDATED = "12/12/2026, base de datos y código de aprobación listos";
+const NOW = "Base de datos y código de aprobación listos. Ahora: credenciales de Tiendanube. El tope diario espera a la dueña.";
 
 // s: done | doing | todo | blocked
 const STEPS = [
@@ -117,7 +117,7 @@ const STEPS = [
   {t:"tn_get_products, tn_get_product, tn_get_orders, tn_get_sales_summary", s:"todo"},
   {t:"Ver si la API expone visitas y carritos (tn_get_store_analytics)", s:"todo"},
   {t:"Plantilla de archivo de costos y tn_get_product_costs", s:"todo"},
-  {t:"Credenciales de la API de Tiendanube", s:"blocked", b:"Access token y store id de una app de Tiendanube. Sin esto no se valida con datos reales."},
+  {t:"Credenciales de la API de Tiendanube", s:"blocked", b:"Creás una app en el portal de partners, la instalás en la tienda y cargás TIENDANUBE_ACCESS_TOKEN y TIENDANUBE_STORE_ID en Railway."},
   {t:"Costo de cada producto", s:"blocked", b:"Completás la plantilla de costos que te paso."}]},
  {n:"5", name:"Registro y aprendizaje", tasks:[
   {t:"log_recommendation con aviso repeated_failed_fingerprint", s:"done"},
@@ -131,9 +131,9 @@ const STEPS = [
   {t:"Decidido: aprobás con un código de 6 dígitos de una app de autenticación", s:"done"},
   {t:"Verificador del código: cada código sirve una sola vez; 5 errores bloquean 15 min", s:"done"},
   {t:"Comando que genera la clave y te muestra el QR en la terminal", s:"done"},
-  {t:"Escanear el QR y cargar APPROVAL_TOTP_SECRET en Railway", s:"blocked", b:"Corrés go run ./cmd/totp-setup en la carpeta del repo, escaneás el QR y pegás la clave en Railway."},
+  {t:"Escanear el QR y cargar APPROVAL_TOTP_SECRET en Railway", s:"done"},
   {t:"Prueba juntos: un código bueno aprueba; uno viejo o repetido no", s:"todo"},
-  {t:"Monto del tope de gasto diario", s:"blocked", b:"No frena el código; hace falta antes de operar."}]},
+  {t:"Monto del tope de gasto diario", s:"blocked", b:"Lo consultás con la dueña. Sin tope, Duet sólo puede pausar y bajar presupuesto."}]},
  {n:"6", name:"Higgsfield y voz", tasks:[
   {t:"Investigar la API de Higgsfield: generar por código y clonar voz", s:"todo"},
   {t:"generate_video y get_video_status con frenos", s:"blocked", b:"Suscripción y API key de Higgsfield."},
