@@ -47,7 +47,22 @@ type fakeReader struct {
 	ads       []domain.AdInsight
 	adSets    []domain.AdSet
 	adSet     domain.AdSet
+	listed    []domain.AdSet
+	adSetIns  []domain.AdSetInsight
+	daily     []domain.DailyPoint
 	err       error
+}
+
+func (f *fakeReader) ListAdSets(context.Context, domain.AdSetQuery) ([]domain.AdSet, error) {
+	return f.listed, f.err
+}
+
+func (f *fakeReader) GetAdSetInsights(context.Context, domain.AdSetInsightQuery) ([]domain.AdSetInsight, error) {
+	return f.adSetIns, f.err
+}
+
+func (f *fakeReader) GetDailyInsights(context.Context, domain.DailyQuery) (domain.DailySeries, error) {
+	return domain.DailySeries{Points: f.daily}, f.err
 }
 
 func (f *fakeReader) ListCampaigns(context.Context, domain.CampaignQuery) ([]domain.Campaign, error) {
@@ -291,6 +306,8 @@ func TestToolBuilders_HaveExpectedNames(t *testing.T) {
 		"get_conversion_funnel":   funnelTool().Name,
 		"get_ad_performance":      adPerformanceTool().Name,
 		"get_budgets":             budgetsTool().Name,
+		"get_adset_performance":   adSetPerformanceTool().Name,
+		"get_daily_trend":         dailyTrendTool().Name,
 		"propose_campaign_status": proposeCampaignStatusTool().Name,
 		"propose_budget":          proposeBudgetTool().Name,
 		"confirm_action":          confirmActionTool().Name,
@@ -311,6 +328,8 @@ func TestNewServer_BuildsWithAllUseCases(t *testing.T) {
 		Audience:      app.NewGetAudienceBreakdown(fake, th(), su()),
 		Funnel:        app.NewGetFunnel(fake),
 		AdPerformance: app.NewGetAdPerformance(fake, th(), su()),
+		AdSetPerf:     app.NewGetAdSetPerformance(fake, th(), su()),
+		DailyTrend:    app.NewGetDailyTrend(fake),
 		Budgets:       app.NewGetBudgets(fake),
 		ProposeStatus: app.NewProposeCampaignStatus(fake, store),
 		ProposeBudget: app.NewProposeBudget(fake, store, domain.DefaultGuardrails(), th(), su()),
