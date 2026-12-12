@@ -9,6 +9,9 @@ const (
 	StatusWarn   MetricStatus = "atencion"  // fuera de rango, requiere revisión
 	StatusBad    MetricStatus = "no_cumple" // por debajo del umbral (candidata a apagar)
 	StatusNoData MetricStatus = "sin_datos" // muestra insuficiente / no calculable
+	// StatusNotApplicable marca una métrica que no mide el objetivo de la
+	// campaña (por ejemplo, ROAS en una campaña de tráfico).
+	StatusNotApplicable MetricStatus = "no_aplica"
 )
 
 // Thresholds reúne los umbrales de negocio (Principio VIII). Todos ajustables
