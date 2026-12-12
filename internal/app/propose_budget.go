@@ -27,6 +27,8 @@ type BudgetProposal struct {
 	Eval     Evaluation
 	Period   domain.DateRange
 	PerfErr  bool // no se pudo leer el rendimiento; se dice, no se oculta
+	// Objective es el objetivo de la campaña, con el que se evalúa el rendimiento.
+	Objective domain.ObjectiveKind
 }
 
 // ProposeBudget calcula (sin aplicar) un cambio de presupuesto y devuelve la
@@ -103,7 +105,7 @@ func (uc *ProposeBudget) Execute(ctx context.Context, req BudgetRequest) (Budget
 	}
 	uc.store.Save(p)
 
-	out := BudgetProposal{Proposal: p}
+	out := BudgetProposal{Proposal: p, Objective: target.objective}
 	uc.attachPerformance(ctx, &out)
 	return out, nil
 }
@@ -133,7 +135,7 @@ func (uc *ProposeBudget) attachPerformance(ctx context.Context, out *BudgetPropo
 	// primera es la de la campaña pedida.
 	m := insights[0].Metrics
 	out.Metrics = &m
-	out.Eval = Evaluate(m, period.Days(), uc.th, uc.su)
+	out.Eval = EvaluateFor(m, period.Days(), out.Objective, uc.th, uc.su)
 }
 
 // budgetTarget es la entidad resuelta sobre la que se aplicará el cambio.
@@ -145,6 +147,7 @@ type budgetTarget struct {
 	campaignName string
 	budget       domain.Budget
 	active       bool
+	objective    domain.ObjectiveKind
 }
 
 // resolveTarget determina sobre qué entidad se aplica el cambio y verifica que
@@ -181,6 +184,7 @@ func (uc *ProposeBudget) resolveTarget(ctx context.Context, req BudgetRequest) (
 		campaignName: campaign.Name,
 		budget:       *campaign.Budget,
 		active:       campaign.Status == domain.CampaignActive,
+		objective:    domain.ObjectiveKindOf(campaign.Objective),
 	}, nil
 }
 
@@ -223,6 +227,7 @@ func (uc *ProposeBudget) resolveAdSet(ctx context.Context, campaign domain.Campa
 		campaignName: campaign.Name,
 		budget:       *set.Budget,
 		active:       set.Status == domain.CampaignActive && campaign.Status == domain.CampaignActive,
+		objective:    domain.ObjectiveKindOf(campaign.Objective),
 	}, nil
 }
 
