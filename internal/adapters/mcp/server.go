@@ -6,6 +6,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 
 	"github.com/mashats/meta-ads-manager/internal/app"
+	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 )
 
 // Deps reúne los casos de uso que el servidor MCP expone como tools.
@@ -23,6 +24,9 @@ type Deps struct {
 	ProposeStatus *app.ProposeCampaignStatus
 	ProposeBudget *app.ProposeBudget
 	Confirm       *app.ConfirmProposal
+	// Registry es el registro compartido (sección 5.5). nil = sin base: sus
+	// herramientas no se publican.
+	Registry *registryapp.Service
 }
 
 // NewServer construye el servidor MCP con las tools registradas: lectura y el
@@ -51,6 +55,11 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	s.AddTool(proposeCampaignStatusTool(), proposeCampaignStatusHandler(d.ProposeStatus))
 	s.AddTool(proposeBudgetTool(), proposeBudgetHandler(d.ProposeBudget))
 	s.AddTool(confirmActionTool(), confirmActionHandler(d.Confirm))
+
+	// Registro compartido: memoria común de Duet (escribe sólo en la base).
+	if d.Registry != nil {
+		s.AddTools(registryTools(d.Registry)...)
+	}
 
 	return s
 }
