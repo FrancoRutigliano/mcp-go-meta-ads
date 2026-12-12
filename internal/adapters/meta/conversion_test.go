@@ -256,3 +256,46 @@ func TestGetAudienceBreakdown_InvalidComboMapsToInvalidInput(t *testing.T) {
 		t.Errorf("expected invalid_input from breakdown error, got kind=%q err=%v", domain.KindOf(err), err)
 	}
 }
+
+func TestParseInsights_ExtraMetrics(t *testing.T) {
+	body := []byte(`{"data":[{
+		"campaign_id":"3","campaign_name":"Video",
+		"spend":"1000","impressions":"5000",
+		"outbound_clicks":[{"action_type":"outbound_click","value":"140"}],
+		"video_thruplay_watched_actions":[{"action_type":"video_view","value":"920"}],
+		"date_start":"2026-06-01","date_stop":"2026-06-24"
+	}]}`)
+
+	out, err := parseInsights(body)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	m := out[0].Metrics
+	if m.OutboundClicks == nil || *m.OutboundClicks != 140 {
+		t.Errorf("OutboundClicks = %v, want 140", m.OutboundClicks)
+	}
+	if m.ThruPlays == nil || *m.ThruPlays != 920 {
+		t.Errorf("ThruPlays = %v, want 920", m.ThruPlays)
+	}
+}
+
+// Principio IX: si Meta no devuelve las métricas extra, quedan nil (no 0).
+func TestParseInsights_ExtraMetricsAbsent_Nil(t *testing.T) {
+	body := []byte(`{"data":[{"campaign_id":"4","spend":"10","date_start":"2026-06-01","date_stop":"2026-06-02"}]}`)
+
+	out, err := parseInsights(body)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out[0].Metrics.OutboundClicks != nil || out[0].Metrics.ThruPlays != nil {
+		t.Errorf("métricas extra ausentes deben ser nil, got %+v", out[0].Metrics)
+	}
+}
+
+func TestInsightFields_RequestExtraMetrics(t *testing.T) {
+	for _, f := range []string{"outbound_clicks", "video_thruplay_watched_actions"} {
+		if !strings.Contains(insightFields, f) {
+			t.Errorf("insightFields no pide %q", f)
+		}
+	}
+}
