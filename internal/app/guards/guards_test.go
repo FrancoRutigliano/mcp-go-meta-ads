@@ -262,3 +262,55 @@ func TestLogExecutionRecordsSuccessAndError(t *testing.T) {
 		t.Errorf("registro con error = %+v", failed)
 	}
 }
+
+func TestSpendReducingChangesPassBrakeAndMissingCap(t *testing.T) {
+	ctx := context.Background()
+	pause := func(t *testing.T, store *memregistry.Store) int64 {
+		rec, _ := registry.NewRecommendation(registry.NewRecommendationInput{
+			TargetType: registry.TargetCampaign, TargetID: "c1", Type: registry.TypePause, Variable: registry.VariableStatus,
+			Hypothesis: "h", ExpectedEffect: "e", Baseline: registry.Metrics{},
+		}, fixedNow)
+		saved, _ := store.CreateRecommendation(ctx, rec)
+		ok, _ := saved.Approve("franco", fixedNow)
+		if err := store.UpdateRecommendationStatus(ctx, ok, registry.StatusProposed); err != nil {
+			t.Fatal(err)
+		}
+		return saved.ID
+	}
+	pauseChange := Change{TargetID: "c1", Type: registry.TypePause, Variables: []registry.Variable{registry.VariableStatus}, ReducesSpend: true}
+
+	t.Run("con freno activo pausar pasa y subir no", func(t *testing.T) {
+		e := setup(t, fakeStock{})
+		_ = e.store.SetBrake(ctx, today, true, "gasto sin ventas")
+		id := pause(t, e.store)
+		if _, err := e.g.Authorize(ctx, id, pauseChange); err != nil {
+			t.Fatalf("pausar con freno: %v", err)
+		}
+		if _, err := e.g.Authorize(ctx, e.recID, change()); !errors.Is(err, registry.ErrBrakeActive) {
+			t.Fatalf("subir con freno: %v", err)
+		}
+	})
+	t.Run("sin tope pausar pasa", func(t *testing.T) {
+		store := memregistry.New()
+		g := New(Deps{Recs: store, Spend: store, Claimer: store, Stock: fakeStock{}, Log: store}, mustLoc(t), func() time.Time { return fixedNow })
+		id := pause(t, store)
+		if _, err := g.Authorize(ctx, id, pauseChange); err != nil {
+			t.Fatalf("pausar sin tope: %v", err)
+		}
+		if rec, _ := store.GetRecommendation(ctx, id); rec.Status != registry.StatusExecuted {
+			t.Fatalf("estado %s", rec.Status)
+		}
+		if _, err := g.Authorize(ctx, id, pauseChange); !errors.Is(err, registry.ErrNotApproved) {
+			t.Fatalf("una sola vez: %v", err)
+		}
+	})
+	t.Run("un cambio que baja no puede tener costo", func(t *testing.T) {
+		e := setup(t, fakeStock{})
+		c := pauseChange
+		c.Cost = domain.MoneyFromPesos(1)
+		id := pause(t, e.store)
+		if _, err := e.g.Authorize(ctx, id, c); !errors.Is(err, registry.ErrInvalidCost) {
+			t.Fatalf("error = %v", err)
+		}
+	})
+}

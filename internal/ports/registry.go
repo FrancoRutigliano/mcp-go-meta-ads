@@ -66,6 +66,10 @@ type ExecutionClaimer interface {
 	// ReleaseExecution deshace una reserva cuando Meta rechazó el cambio: pasa la
 	// recomendación de executed a failed y descuenta el costo.
 	ReleaseExecution(ctx context.Context, recommendationID int64, date string, cost domain.Money) error
+	// ClaimReduction reserva un cambio que baja el gasto (pausar, bajar
+	// presupuesto): sólo pasa la recomendación de approved a executed, sin
+	// mirar tope ni freno (DECISIONES.md #27).
+	ClaimReduction(ctx context.Context, recID int64) error
 }
 
 // OutcomeStore guarda las mediciones (tabla outcomes).

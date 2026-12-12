@@ -46,6 +46,9 @@ type Change struct {
 	Variables []registry.Variable // variables que modifica el cambio
 	Cost      domain.Money        // gasto adicional del día; no puede superar lo estimado
 	ProductID string              // producto de Tiendanube; vacío si no aplica
+	// ReducesSpend: pausar o bajar presupuesto. Pasa aunque el freno esté
+	// activo o no haya tope, y no puede tener costo (DECISIONES.md #27).
+	ReducesSpend bool
 }
 
 // Guards agrupa los frenos con sus dependencias.
@@ -69,6 +72,9 @@ func (g *Guards) Authorize(ctx context.Context, recommendationID int64, c Change
 	if c.Cost.Cents < 0 {
 		return registry.Recommendation{}, registry.ErrInvalidCost
 	}
+	if c.ReducesSpend && c.Cost.Cents != 0 {
+		return registry.Recommendation{}, fmt.Errorf("%w: un cambio que baja el gasto no puede sumar costo", registry.ErrInvalidCost)
+	}
 	rec, err := g.RequireApproved(ctx, recommendationID)
 	if err != nil {
 		return registry.Recommendation{}, err
@@ -78,6 +84,12 @@ func (g *Guards) Authorize(ctx context.Context, recommendationID int64, c Change
 	}
 	if err := g.RequireSingleVariable(rec, c); err != nil {
 		return registry.Recommendation{}, err
+	}
+	if c.ReducesSpend {
+		if err := g.d.Claimer.ClaimReduction(ctx, rec.ID); err != nil {
+			return registry.Recommendation{}, err
+		}
+		return rec, nil
 	}
 	if err := g.RequireUnderCap(ctx, c.Cost); err != nil {
 		return registry.Recommendation{}, err

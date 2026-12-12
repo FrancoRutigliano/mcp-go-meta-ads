@@ -342,3 +342,19 @@ func TestRecordSpendNeverLowers(t *testing.T) {
 		t.Fatalf("no baja: %v", g.SpentToday.Pesos())
 	}
 }
+
+func TestClaimReductionIgnoresCapButIsSingleUse(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	rec := approvedRec(t, s)
+	_ = s.SetBrake(ctx, "2026-12-12", true, "freno")
+
+	if err := s.ClaimReduction(ctx, rec.ID); err != nil {
+		t.Fatalf("con freno: %v", err)
+	}
+	if err := s.ClaimReduction(ctx, rec.ID); !errors.Is(err, registry.ErrAlreadyExecuted) {
+		t.Fatalf("dos veces: %v", err)
+	}
+	if got, _ := s.GetRecommendation(ctx, rec.ID); got.Status != registry.StatusExecuted {
+		t.Fatalf("estado %s", got.Status)
+	}
+}

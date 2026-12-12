@@ -69,3 +69,22 @@ func (s *Store) ReleaseExecution(ctx context.Context, recID int64, date string, 
 		return nil
 	})
 }
+
+// ClaimReduction pasa la recomendación de approved a executed sin tocar el
+// gasto: pausar o bajar presupuesto no suman gasto y pasan con el freno activo.
+func (s *Store) ClaimReduction(ctx context.Context, recID int64) error {
+	const op = "postgres.ClaimReduction"
+	res, err := s.db.ExecContext(ctx, `UPDATE recommendations SET status = 'executed'
+ WHERE id = $1 AND status = 'approved'`, recID)
+	if err != nil {
+		return dbErr(op, err)
+	}
+	n, err := affected(op, res)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("%w: recomendación %d", registry.ErrAlreadyExecuted, recID)
+	}
+	return nil
+}

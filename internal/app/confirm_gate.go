@@ -35,6 +35,7 @@ func changeFor(p domain.Proposal) (guards.Change, error) {
 	case domain.ProposalCampaignStatus:
 		c := guards.Change{TargetID: p.TargetID(), Type: registry.TypePause, Variables: []registry.Variable{registry.VariableStatus}}
 		if domain.CampaignStatus(p.After) != domain.CampaignActive {
+			c.ReducesSpend = true
 			return c, nil
 		}
 		if p.DailyCost == nil {
@@ -51,6 +52,8 @@ func changeFor(p domain.Proposal) (guards.Change, error) {
 			MainValue: registry.BudgetMainValue(p.Budget.After), Variables: []registry.Variable{registry.VariableBudget}}
 		if increase := p.Budget.After.Cents - p.Budget.Before.Cents; increase > 0 {
 			c.Type, c.Cost = registry.TypeBudgetUp, domain.Money{Cents: increase}
+		} else {
+			c.ReducesSpend = true
 		}
 		return c, nil
 	default:

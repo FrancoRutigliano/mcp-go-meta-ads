@@ -236,8 +236,9 @@ func TestConfirmStatusChanges(t *testing.T) {
 			After: string(after), DailyCost: daily, ExpiresAt: gateNow.Add(time.Hour)}
 	}
 	daily := domain.MoneyFromPesos(8000)
-	t.Run("pausar no gasta", func(t *testing.T) {
+	t.Run("pausar no gasta y pasa con el freno activo", func(t *testing.T) {
 		e := newGateEnv(t, dailyCampaign(8000))
+		_ = e.reg.SetBrake(context.Background(), "2026-12-12", true, "freno")
 		id := e.recommend(t, registry.TypePause, registry.VariableStatus, "c1", "", 0, true)
 		e.props.Save(statusProposal(domain.CampaignPaused, nil))
 		if _, err := e.uc.Execute(context.Background(), "p", id, "franco"); err != nil {

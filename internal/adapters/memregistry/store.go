@@ -186,6 +186,19 @@ func (s *Store) ClaimExecution(_ context.Context, recID int64, date string, cost
 	return nil
 }
 
+// ClaimReduction reserva un cambio que baja el gasto: sólo approved → executed.
+func (s *Store) ClaimReduction(_ context.Context, recID int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rec, ok := s.recs[recID]
+	if !ok || rec.Status != registry.StatusApproved {
+		return fmt.Errorf("%w: recomendación %d", registry.ErrAlreadyExecuted, recID)
+	}
+	rec.Status = registry.StatusExecuted
+	s.recs[recID] = rec
+	return nil
+}
+
 // ReleaseExecution deshace una reserva: executed → failed y descuenta el costo.
 func (s *Store) ReleaseExecution(_ context.Context, recID int64, date string, cost domain.Money) error {
 	s.mu.Lock()

@@ -348,7 +348,7 @@ func proposeBudgetTool() mcp.Tool {
 // un cambio real e irreversible sobre la cuenta.
 func confirmActionTool() mcp.Tool {
 	return mcp.NewTool("confirm_action",
-		mcp.WithDescription("Paso 2 de 2 (APLICA el cambio): ejecuta una propuesta creada antes con una tool propose_*. Requiere el proposal_id del paso propose y el recommendation_id de una recomendación aprobada por Franco. Sólo ejecuta si el cambio es exactamente el aprobado (mismo objeto, tipo y monto), cambia una sola variable y no supera el tope de gasto diario ni con el freno de emergencia activo. Cada aprobación sirve una sola vez. Afecta la cuenta de forma real e irreversible."),
+		mcp.WithDescription("Paso 2 de 2 (APLICA el cambio): ejecuta una propuesta creada antes con una tool propose_*. Requiere el proposal_id del paso propose y el recommendation_id de una recomendación aprobada por Franco. Sólo ejecuta si el cambio es exactamente el aprobado (mismo objeto, tipo y monto), cambia una sola variable y no supera el tope de gasto diario. Con el freno de emergencia activo sólo pasan pausar y bajar presupuesto. Cada aprobación sirve una sola vez. Afecta la cuenta de forma real e irreversible."),
 		mcp.WithReadOnlyHintAnnotation(false),
 		mcp.WithDestructiveHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(false),
