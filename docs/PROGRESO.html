@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Progreso del MCP de anuncios</title>
+<meta name="claude:search" content="Tablero de progreso de la construcción de un servidor MCP para anuncios de Meta. Muestra los ocho pasos de implementación como estaciones sobre una línea de metro, con la lista de tareas de cada paso, su estado y los bloqueos que el dueño tiene que destrabar. Parecido a un checklist o a un tablero kanban en una sola columna.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--soft:light-dark(#5b6470,#9aa4b2);--rule:light-dark(#e4e7ec,#262c36);--card:light-dark(#f6f7f9,#161b23);
+--done:#00a05a;--doing:#0a5cff;--todo:light-dark(#b9c0ca,#4a5260);--block:#e6261f;--you:#ffb400}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1100px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:800;margin:0 0 8px}
+h2{font-size:26px;line-height:1.1;font-weight:800;margin:0 0 16px}
+p{margin:0}
+.sub{color:var(--soft);max-width:65ch}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:24px;margin:28px 0 18px}
+.fig b{display:block;font-size:44px;line-height:1;font-weight:800}
+.fig span{color:var(--soft)}
+.bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--todo)}
+.bar i{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;color:var(--soft);font-size:14px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--c)}
+.now{margin-top:22px;padding:14px 18px;border-radius:12px;background:var(--doing);color:#fff;font-weight:600}
+.you{background:var(--you);color:#1a1300}
+.you h2{color:#1a1300}
+.asks{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.ask{background:#fff8e1;color:#1a1300;border-radius:12px;padding:14px 16px}
+.ask b{display:block;margin-bottom:4px}
+.ask small{display:block;margin-top:8px;font-size:13px;color:#5c4a00}
+.ask.dec{background:#1a1300;color:#fff8e1}.ask.dec small{color:#ffd35c}
+.line{position:relative;padding-left:44px}
+.line::before{content:"";position:absolute;left:15px;top:8px;bottom:8px;width:8px;border-radius:4px;background:var(--rule)}
+.st{position:relative;margin-bottom:34px}
+.st:last-child{margin-bottom:0}
+.dot{position:absolute;left:-44px;top:0;width:38px;height:38px;border-radius:50%;background:var(--bg);border:8px solid var(--c);display:grid;place-items:center;font-weight:800;font-size:13px}
+.st h3{font-size:21px;line-height:1.2;margin:4px 0 2px;font-weight:800}
+.st .meta{color:var(--soft);font-size:14px;margin-bottom:10px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:start;background:var(--card);border-radius:10px;padding:10px 12px}
+li .k{width:18px;height:18px;margin-top:3px;border-radius:5px;border:2px solid var(--c);background:var(--f,transparent);display:grid;place-items:center;color:#fff;font-size:12px;font-weight:800}
+li em{font-style:normal;display:block;font-size:14px;color:var(--soft);margin-top:2px}
+li.blocked em{color:var(--block)}
+li.done .t{color:var(--soft);text-decoration:line-through;text-decoration-thickness:1px}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:999px;margin-left:6px;background:var(--c);color:#fff;vertical-align:1px}
+footer{color:var(--soft);font-size:14px}
+</style>
+</head>
+<body>
+<header class="band">
+<div class="wrap">
+<h1>Sistema de anuncios Más Hats: progreso del MCP</h1>
+<p class="sub">Fase 1 del plan de orquestación: el MCP completo con frenos en código. Cada estación es un paso de la sección 14; abajo de cada una, sus tareas.</p>
+<div class="figs" id="figs"></div>
+<div class="bar" id="bar"></div>
+<div class="legend">
+<span style="--c:var(--done)">Hecho</span><span style="--c:var(--doing)">En curso</span><span style="--c:var(--todo)">Pendiente</span><span style="--c:var(--block)">Bloqueado por vos</span>
+</div>
+<div class="now" id="now"></div>
+</div>
+</header>
+
+<section class="band you">
+<div class="wrap">
+<h2>Lo que necesito de vos</h2>
+<div class="asks" id="asks"></div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>Recorrido</h2>
+<div class="line" id="line"></div>
+</div>
+</section>
+
+<footer class="band"><div class="wrap" id="upd"></div></footer>
+
+<script>
+{
+const UPDATED = "12/12/2026, Pasos 0, 1, 2 y 5 hechos";
+const NOW = "Revisión de código del registro y los frenos; después commit y Paso 3 (confirm_action exige recomendación aprobada).";
+
+// s: done | doing | todo | blocked
+const STEPS = [
+ {n:"0", name:"Preparación", tasks:[
+  {t:"Plan v2 guardado en docs/ORQUESTACION.md y CLAUDE.md al día", s:"done"},
+  {t:"Tablero de progreso", s:"done"},
+  {t:"DECISIONES.md con las decisiones de diseño tomadas (17 hasta ahora)", s:"done"}]},
+ {n:"1", name:"Base de datos Postgres", tasks:[
+  {t:"Migración versionada y reversible con el esquema de la sección 14", s:"done"},
+  {t:"Test de la migración desde cero contra un Postgres local en Docker", s:"done"},
+  {t:"Servicio Postgres en Railway con DATABASE_URL", s:"blocked", b:"Agregás el servicio en Railway. Solo hace falta para el deploy."}]},
+ {n:"2", name:"Capa de frenos", tasks:[
+  {t:"Dominio: recomendación, estados, variables y fingerprint", s:"done"},
+  {t:"require_approved y require_single_variable con tests", s:"done"},
+  {t:"require_under_cap (tope diario y freno activo) con tests", s:"done"},
+  {t:"require_stock con tests (con un doble de Tiendanube)", s:"done"},
+  {t:"log_execution siempre, con éxito o con error", s:"done"}]},
+ {n:"3", name:"Herramientas de Meta", tasks:[
+  {t:"confirm_action exige recommendation_id aprobado y aplica los frenos en orden", s:"todo"},
+  {t:"propose_ad_status, propose_audience_change, propose_copy_change", s:"todo"},
+  {t:"get_audiences (públicos guardados y personalizados)", s:"todo"},
+  {t:"propose_new_campaign", s:"todo"},
+  {t:"propose_new_ad (con chequeo de stock)", s:"todo"},
+  {t:"Crear anuncios en vivo: página de Facebook e Instagram visibles para el token", s:"blocked", b:"El token actual no ve ninguna página. Sin eso, Meta no deja crear anuncios."},
+  {t:"Prueba en vivo de las escrituras nuevas (creadas en pausa)", s:"blocked", b:"Tu OK para crear una campaña de prueba pausada en la cuenta real."}]},
+ {n:"4", name:"Tiendanube", tasks:[
+  {t:"Adaptador de lectura: productos con caché de 15 min y pedidos paginados", s:"todo"},
+  {t:"tn_get_products, tn_get_product, tn_get_orders, tn_get_sales_summary", s:"todo"},
+  {t:"Ver si la API expone visitas y carritos (tn_get_store_analytics)", s:"todo"},
+  {t:"Plantilla de archivo de costos y tn_get_product_costs", s:"todo"},
+  {t:"Credenciales de la API de Tiendanube", s:"blocked", b:"Access token y store id de una app de Tiendanube. Sin esto no se valida con datos reales."},
+  {t:"Costo de cada producto", s:"blocked", b:"Completás la plantilla de costos que te paso."}]},
+ {n:"5", name:"Registro y aprendizaje", tasks:[
+  {t:"log_recommendation con aviso repeated_failed_fingerprint", s:"done"},
+  {t:"get_recommendations_log, reject_recommendation", s:"done"},
+  {t:"log_outcome: delta_pct y veredicto con umbral de 10 %", s:"done"},
+  {t:"get_learnings y upsert_learning (descarte con 2 contradicciones)", s:"done"},
+  {t:"set_ad_state, get_ad_states, get_spend_guard, set_daily_cap", s:"done"},
+  {t:"Test del flujo completo: propuesta, aprobación, ejecución y medición (también contra Postgres)", s:"done"},
+  {t:"Revisión de código y commit de los Pasos 1, 2 y 5", s:"doing"},
+  {t:"Cómo se prueba que la aprobación es tuya (approve_recommendation y set_daily_cap)", s:"blocked", b:"Decisión tuya: ver el recuadro de decisiones."},
+  {t:"Monto del tope de gasto diario", s:"blocked", b:"No frena el código; hace falta antes de operar."}]},
+ {n:"6", name:"Higgsfield y voz", tasks:[
+  {t:"Investigar la API de Higgsfield: generar por código y clonar voz", s:"todo"},
+  {t:"generate_video y get_video_status con frenos", s:"blocked", b:"Suscripción y API key de Higgsfield."},
+  {t:"generate_voiceover (Higgsfield o ElevenLabs)", s:"blocked", b:"API key de ElevenLabs y muestra de la voz, si Higgsfield no clona."},
+  {t:"Prompt base en prompts/higgsfield_base.md", s:"blocked", b:"Me pasás tu prompt base."}]},
+ {n:"7", name:"Trabajos fijos", tasks:[
+  {t:"Freno de emergencia cada hora (tope y gasto sin ventas)", s:"todo"},
+  {t:"Unión de voz y video con FFmpeg, probado con archivos locales", s:"todo"},
+  {t:"Seguimiento de video_jobs cada 5 minutos", s:"todo"},
+  {t:"Dónde se guardan los videos finales", s:"blocked", b:"Decisión tuya: ver el recuadro de decisiones."}]},
+ {n:"8", name:"Despliegue y conexión", tasks:[
+  {t:"Deploy en Railway con Postgres y FFmpeg en la imagen", s:"todo"},
+  {t:"Conectar el MCP en Claude Duet como conector", s:"blocked", b:"Lo hacés vos al final, con la lista de herramientas que te paso."}]}
+];
+
+const DECISIONS = [
+ {t:"¿Cómo se prueba que una aprobación es tuya?", d:"Si Duet aprueba y ejecuta con la misma conexión, el freno depende de que Duet no se equivoque. Opciones: un link o código de un solo uso que te llega al celular, o aceptar que Duet registre tu sí del chat."},
+ {t:"¿Dónde se guardan los videos finales?", d:"Un bucket (Cloudflare R2 o el de Railway) o un volumen de Railway. Meta necesita una URL o subir el archivo."},
+ {t:"¿Formato de respuesta de las tools viejas?", d:"El plan pide JSON con ok, data y error. Las tools nuevas van así; las de lectura que ya existen hoy responden texto en español. ¿Las paso a JSON también?"}
+];
+
+const C = {done:"var(--done)",doing:"var(--doing)",todo:"var(--todo)",blocked:"var(--block)"};
+const esc = v => String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const all = STEPS.flatMap(s=>s.tasks);
+const count = k => all.filter(t=>t.s===k).length;
+const pct = k => (count(k)/all.length*100).toFixed(2)+"%";
+
+document.getElementById("figs").innerHTML = [
+ [count("done")+" de "+all.length, "tareas hechas"],
+ [count("doing"), "en curso"],
+ [count("blocked"), "bloqueos tuyos"],
+ [DECISIONS.length, "decisiones pendientes"]
+].map(([b,s])=>`<div class="fig"><b>${b}</b><span>${s}</span></div>`).join("");
+
+document.getElementById("bar").innerHTML = ["done","doing","blocked"].map(k=>`<i style="width:${pct(k)};background:${C[k]}"></i>`).join("");
+document.getElementById("now").textContent = "Ahora: " + NOW;
+
+const blocks = STEPS.flatMap(s=>s.tasks.filter(t=>t.s==="blocked"&&!t.b.startsWith("Decisión")).map(t=>({...t,step:s.n+". "+s.name})));
+document.getElementById("asks").innerHTML =
+ DECISIONS.map(x=>`<div class="ask dec"><b>${esc(x.t)}</b>${esc(x.d)}<small>Decisión</small></div>`).join("") +
+ blocks.map(x=>`<div class="ask"><b>${esc(x.t)}</b>${esc(x.b)}<small>Paso ${esc(x.step)}</small></div>`).join("");
+
+const stepState = s => s.tasks.every(t=>t.s==="done")?"done":s.tasks.some(t=>t.s==="doing")?"doing":s.tasks.some(t=>t.s==="done")?"doing":"todo";
+document.getElementById("line").innerHTML = STEPS.map(s=>{
+ const st = stepState(s), d = s.tasks.filter(t=>t.s==="done").length, b = s.tasks.filter(t=>t.s==="blocked").length;
+ return `<div class="st" style="--c:${C[st]}"><div class="dot">${esc(s.n)}</div>
+ <h3>${esc(s.name)}</h3><div class="meta">${d} de ${s.tasks.length} hechas${b?` · ${b} bloqueada${b>1?"s":""}`:""}</div>
+ <ul>${s.tasks.map(t=>`<li class="${t.s}" style="--c:${C[t.s]};--f:${t.s==="done"?C.done:"transparent"}"><span class="k">${t.s==="done"?"✓":""}</span><span><span class="t">${esc(t.t)}</span>${t.s==="doing"?`<span class="tag" style="--c:var(--doing)">en curso</span>`:""}${t.b?`<em>${esc(t.b)}</em>`:""}</span></li>`).join("")}</ul></div>`;
+}).join("");
+
+document.getElementById("upd").textContent = "Última actualización: " + UPDATED + ". Fuente: docs/ORQUESTACION.md, sección 14.";
+}
+</script>
+</body>
+</html>

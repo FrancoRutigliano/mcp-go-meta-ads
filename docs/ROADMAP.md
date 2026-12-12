@@ -1,5 +1,7 @@
 # Roadmap — meta-ads-manager
 
+> **Nota (12/12/2026):** la arquitectura vigente es [ORQUESTACION.md](ORQUESTACION.md). Este roadmap queda como historial de lo construido.
+
 Servidor MCP para que un usuario **no técnico** (Mariana, Mas Hats) entienda y gestione sus
 campañas de Meta Ads hablando en español.
 
