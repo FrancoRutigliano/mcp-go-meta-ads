@@ -19,7 +19,7 @@ func newTestClient(t *testing.T, handler http.HandlerFunc) *Client {
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-	return New(testToken, "act_331498724", "v21.0",
+	return New(testToken, "act_331498724", "v25.0",
 		WithBaseURL(srv.URL),
 		WithLimiter(NewLimiter(0)),
 		WithRetry(2, time.Millisecond),
@@ -47,7 +47,7 @@ func TestListCampaigns_HappyPath(t *testing.T) {
 	if out[0].ID != "6960821349863" || out[0].Status != domain.CampaignActive {
 		t.Errorf("unexpected first campaign: %+v", out[0])
 	}
-	if !strings.Contains(gotPath, "v21.0/act_331498724/campaigns") {
+	if !strings.Contains(gotPath, "v25.0/act_331498724/campaigns") {
 		t.Errorf("path = %q, want account campaigns endpoint", gotPath)
 	}
 	if !strings.Contains(gotQuery, "effective_status") {
@@ -188,7 +188,7 @@ func TestErrors_NeverLeakTokenOnTransportFailure(t *testing.T) {
 	closedURL := srv.URL
 	srv.Close() // el puerto queda cerrado: toda request falla en transporte
 
-	client := New(testToken, "act_331498724", "v21.0",
+	client := New(testToken, "act_331498724", "v25.0",
 		WithBaseURL(closedURL),
 		WithLimiter(NewLimiter(0)),
 		WithRetry(0, time.Millisecond),
