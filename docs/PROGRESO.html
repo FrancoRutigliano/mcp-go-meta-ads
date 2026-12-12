@@ -83,7 +83,7 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "12/12/2026, código de 6 dígitos listo y confirm_action con frenos";
+const UPDATED = "12/12/2026, con el freno activo ahora se puede pausar y bajar presupuesto";
 const NOW = "Te toca: correr go run ./cmd/totp-setup, escanear el QR y cargar APPROVAL_TOTP_SECRET en Railway. Listo de mi lado: frenos en confirm_action y freno de emergencia de cada hora. Sigue: las propose_* nuevas.";
 
 // s: done | doing | todo | blocked
@@ -141,7 +141,7 @@ const STEPS = [
   {t:"Prompt base en prompts/higgsfield_base.md", s:"blocked", b:"Me pasás tu prompt base."}]},
  {n:"7", name:"Trabajos fijos", tasks:[
   {t:"Freno de emergencia cada hora (tope y gasto sin ventas)", s:"done"},
-  {t:"Con gasto por encima del tope, confirm_action rechaza todo (criterio de aceptación)", s:"done"},
+  {t:"Con gasto por encima del tope, confirm_action rechaza todo salvo pausar y bajar presupuesto", s:"done"},
   {t:"Unión de voz y video con FFmpeg, probado con archivos locales", s:"todo"},
   {t:"Seguimiento de video_jobs cada 5 minutos", s:"todo"},
   {t:"Dónde se guardan los videos finales", s:"blocked", b:"Decisión tuya: ver el recuadro de decisiones."}]},
@@ -152,8 +152,7 @@ const STEPS = [
 
 const DECISIONS = [
  {t:"¿Dónde se guardan los videos finales?", d:"Un bucket (Cloudflare R2 o el de Railway) o un volumen de Railway. Meta necesita una URL o subir el archivo."},
- {t:"¿El freno de emergencia bloquea también las pausas?", d:"Hoy, como dice el plan, con el freno activo no se ejecuta nada desde Duet, ni siquiera pausar. Pausar o bajar presupuesto reduce el gasto: se podría dejar pasar. Está anotado como decisión 27."},
- {t:"¿Formato de respuesta de las tools viejas?", d:"El plan pide JSON con ok, data y error. Las tools nuevas van así; las de lectura que ya existen hoy responden texto en español. ¿Las paso a JSON también?"}
+  {t:"¿Formato de respuesta de las tools viejas?", d:"El plan pide JSON con ok, data y error. Las tools nuevas van así; las de lectura que ya existen hoy responden texto en español. ¿Las paso a JSON también?"}
 ];
 
 const C = {done:"var(--done)",doing:"var(--doing)",todo:"var(--todo)",blocked:"var(--block)"};
