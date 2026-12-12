@@ -422,6 +422,7 @@ func formatAdPerformance(reports []app.AdReport, applied domain.DateRange) strin
 			fmt.Fprintf(&b, "• %s\n", name)
 		}
 		b.WriteString(metricsReport(r.Ad.Metrics, r.Eval))
+		b.WriteString(rankingLine(r.Ad.Rankings))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
