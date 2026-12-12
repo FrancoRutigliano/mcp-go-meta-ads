@@ -50,3 +50,22 @@ func TestRegistryInvalidTimezone(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestApprovalSecretLoadedAndRedacted(t *testing.T) {
+	env := map[string]string{"META_TOKEN": "tok", "META_AD_ACCOUNT_ID": "act_1", "APPROVAL_TOTP_SECRET": " JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP "}
+	cfg, err := Load(func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ApprovalTOTPSecret != "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP" {
+		t.Errorf("clave = %q", cfg.ApprovalTOTPSecret)
+	}
+	if out := cfg.String(); strings.Contains(out, "JBSWY3DP") || !strings.Contains(out, "Approvals:codigo_6_digitos") {
+		t.Errorf("String() = %s", out)
+	}
+	delete(env, "APPROVAL_TOTP_SECRET")
+	cfg, _ = Load(func(k string) string { return env[k] })
+	if !strings.Contains(cfg.String(), "Approvals:rechazar_todo") {
+		t.Errorf("sin clave: %s", cfg.String())
+	}
+}

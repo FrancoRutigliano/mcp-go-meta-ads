@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/adapters/postgres"
+	"github.com/mashats/meta-ads-manager/internal/adapters/totp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/config"
 )
@@ -33,12 +34,29 @@ func buildRegistry(cfg *config.Config) (*registryapp.Service, func()) {
 		slog.Error("no se pudo migrar la base del registro; no se puede arrancar", "error", err)
 		os.Exit(1)
 	}
-	// Aprobaciones: falla cerrado hasta que Franco elija el mecanismo (DECISIONES.md #3).
-	svc := registryapp.New(postgres.NewStore(db), registryapp.DenyAll{}, cfg.Timezone, time.Now)
-	slog.Info("registro compartido listo", "timezone", cfg.Timezone.String(), "approvals", "deny_all")
+	store := postgres.NewStore(db)
+	verifier, mode := approvalVerifier(cfg, store)
+	svc := registryapp.New(store, verifier, cfg.Timezone, time.Now)
+	slog.Info("registro compartido listo", "timezone", cfg.Timezone.String(), "approvals", mode)
 	return svc, func() {
 		if err := db.Close(); err != nil {
 			slog.Error("no se pudo cerrar la base del registro", "error", err)
 		}
 	}
+}
+
+// approvalVerifier elige cómo se verifican las aprobaciones. Sin clave, se
+// rechaza todo (DECISIONES.md #3). Con una clave inválida no se arranca: sería
+// un freno roto que nadie ve.
+func approvalVerifier(cfg *config.Config, steps totp.StepStore) (registryapp.ApprovalVerifier, string) {
+	if cfg.ApprovalTOTPSecret == "" {
+		slog.Warn("APPROVAL_TOTP_SECRET vacía: toda aprobación se rechaza; generala con go run ./cmd/totp-setup")
+		return registryapp.DenyAll{}, "deny_all"
+	}
+	v, err := totp.New(cfg.ApprovalTOTPSecret, steps, time.Now)
+	if err != nil {
+		slog.Error("APPROVAL_TOTP_SECRET inválida; no se puede arrancar", "error", err)
+		os.Exit(1)
+	}
+	return v, "totp"
 }

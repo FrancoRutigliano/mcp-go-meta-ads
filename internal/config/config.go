@@ -44,6 +44,9 @@ type Config struct {
 	Guardrails  domain.Guardrails        // límites de seguridad de escritura de presupuesto
 	DatabaseURL string                   // secreto — registro compartido; vacío = registro apagado
 	Timezone    *time.Location           // zona horaria de la cuenta: define el "día" del tope de gasto
+	// ApprovalTOTPSecret es secreto: la clave del código de 6 dígitos con el que
+	// Franco aprueba. Vacía = toda aprobación se rechaza (DECISIONES.md #24).
+	ApprovalTOTPSecret string
 }
 
 // Load lee la configuración usando la función getenv provista (normalmente
@@ -106,6 +109,8 @@ func Load(getenv func(string) string) (*Config, error) {
 		Guardrails:  guardrails,
 		DatabaseURL: strings.TrimSpace(getenv("DATABASE_URL")),
 		Timezone:    tz,
+
+		ApprovalTOTPSecret: strings.TrimSpace(getenv("APPROVAL_TOTP_SECRET")),
 	}, nil
 }
 
@@ -225,8 +230,8 @@ func intEnv(getenv func(string) string, key string, def int64) (int64, error) {
 // secreto (Constitución, Principio I).
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"Config{AccountID:%s APIVersion:%s Port:%s Endpoint:%s AccessToken:%s Registry:%s}",
-		c.AccountID, c.APIVersion, c.Port, c.Endpoint, redact(c.AccessToken), registryState(c.DatabaseURL),
+		"Config{AccountID:%s APIVersion:%s Port:%s Endpoint:%s AccessToken:%s Registry:%s Approvals:%s}",
+		c.AccountID, c.APIVersion, c.Port, c.Endpoint, redact(c.AccessToken), registryState(c.DatabaseURL), approvalState(c.ApprovalTOTPSecret),
 	)
 }
 
@@ -248,4 +253,12 @@ func registryState(url string) string {
 		return "apagado"
 	}
 	return "postgres"
+}
+
+// approvalState dice cómo se verifican las aprobaciones sin mostrar la clave.
+func approvalState(secret string) string {
+	if secret == "" {
+		return "rechazar_todo"
+	}
+	return "codigo_6_digitos"
 }
