@@ -83,15 +83,15 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "12/12/2026, Pasos 0, 1, 2 y 5 hechos";
-const NOW = "Revisión de código del registro y los frenos; después commit y Paso 3 (confirm_action exige recomendación aprobada).";
+const UPDATED = "12/12/2026, Pasos 0, 1, 2 y 5 hechos, revisados y commiteados";
+const NOW = "Siguiente: Paso 3 (confirm_action exige una recomendación aprobada). En paralelo, esperando tu decisión sobre el bloqueante 1: cómo se verifica tu aprobación.";
 
 // s: done | doing | todo | blocked
 const STEPS = [
  {n:"0", name:"Preparación", tasks:[
   {t:"Plan v2 guardado en docs/ORQUESTACION.md y CLAUDE.md al día", s:"done"},
   {t:"Tablero de progreso", s:"done"},
-  {t:"DECISIONES.md con las decisiones de diseño tomadas (17 hasta ahora)", s:"done"}]},
+  {t:"DECISIONES.md con las decisiones de diseño tomadas (23 hasta ahora)", s:"done"}]},
  {n:"1", name:"Base de datos Postgres", tasks:[
   {t:"Migración versionada y reversible con el esquema de la sección 14", s:"done"},
   {t:"Test de la migración desde cero contra un Postgres local en Docker", s:"done"},
@@ -124,7 +124,8 @@ const STEPS = [
   {t:"get_learnings y upsert_learning (descarte con 2 contradicciones)", s:"done"},
   {t:"set_ad_state, get_ad_states, get_spend_guard, set_daily_cap", s:"done"},
   {t:"Test del flujo completo: propuesta, aprobación, ejecución y medición (también contra Postgres)", s:"done"},
-  {t:"Revisión de código y commit de los Pasos 1, 2 y 5", s:"doing"},
+  {t:"Revisión de código: 11 hallazgos corregidos (aprobación de un solo uso que vence a las 48 h, reserva atómica de gasto, valor y costo atados a lo aprobado)", s:"done"},
+  {t:"Commit de los Pasos 1, 2 y 5 en la rama feat/orquestacion-fase1", s:"done"},
   {t:"Cómo se prueba que la aprobación es tuya (approve_recommendation y set_daily_cap)", s:"blocked", b:"Decisión tuya: ver el recuadro de decisiones."},
   {t:"Monto del tope de gasto diario", s:"blocked", b:"No frena el código; hace falta antes de operar."}]},
  {n:"6", name:"Higgsfield y voz", tasks:[
