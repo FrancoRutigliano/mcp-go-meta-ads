@@ -83,8 +83,8 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "12/12/2026, Pasos 0, 1, 2 y 5 hechos, revisados y commiteados";
-const NOW = "Siguiente: Paso 3 (confirm_action exige una recomendación aprobada). En paralelo, esperando tu decisión sobre el bloqueante 1: cómo se verifica tu aprobación.";
+const UPDATED = "12/12/2026, elegiste el código de 6 dígitos para aprobar";
+const NOW = "Bloqueante 1 resuelto: aprobás con un código de 6 dígitos. Armando el verificador y el comando que te genera el QR; después sigue el Paso 3.";
 
 // s: done | doing | todo | blocked
 const STEPS = [
@@ -126,7 +126,11 @@ const STEPS = [
   {t:"Test del flujo completo: propuesta, aprobación, ejecución y medición (también contra Postgres)", s:"done"},
   {t:"Revisión de código: 11 hallazgos corregidos (aprobación de un solo uso que vence a las 48 h, reserva atómica de gasto, valor y costo atados a lo aprobado)", s:"done"},
   {t:"Commit de los Pasos 1, 2 y 5 en la rama feat/orquestacion-fase1", s:"done"},
-  {t:"Cómo se prueba que la aprobación es tuya (approve_recommendation y set_daily_cap)", s:"blocked", b:"Decisión tuya: ver el recuadro de decisiones."},
+  {t:"Decidido: aprobás con un código de 6 dígitos de una app de autenticación", s:"done"},
+  {t:"Verificador del código: cada código sirve una sola vez", s:"doing"},
+  {t:"Comando que genera la clave y te muestra el QR en la terminal", s:"todo"},
+  {t:"Escanear el QR y cargar APPROVAL_TOTP_SECRET en Railway", s:"blocked", b:"Cuando el comando esté listo te paso la línea exacta para correrlo."},
+  {t:"Prueba juntos: un código bueno aprueba; uno viejo o repetido no", s:"todo"},
   {t:"Monto del tope de gasto diario", s:"blocked", b:"No frena el código; hace falta antes de operar."}]},
  {n:"6", name:"Higgsfield y voz", tasks:[
   {t:"Investigar la API de Higgsfield: generar por código y clonar voz", s:"todo"},
@@ -144,7 +148,6 @@ const STEPS = [
 ];
 
 const DECISIONS = [
- {t:"¿Cómo se prueba que una aprobación es tuya?", d:"Si Duet aprueba y ejecuta con la misma conexión, el freno depende de que Duet no se equivoque. Opciones: un link o código de un solo uso que te llega al celular, o aceptar que Duet registre tu sí del chat."},
  {t:"¿Dónde se guardan los videos finales?", d:"Un bucket (Cloudflare R2 o el de Railway) o un volumen de Railway. Meta necesita una URL o subir el archivo."},
  {t:"¿Formato de respuesta de las tools viejas?", d:"El plan pide JSON con ok, data y error. Las tools nuevas van así; las de lectura que ya existen hoy responden texto en español. ¿Las paso a JSON también?"}
 ];
