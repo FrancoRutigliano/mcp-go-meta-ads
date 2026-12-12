@@ -17,6 +17,12 @@ type AdSet struct {
 	// Budget es el presupuesto propio del conjunto. Si es nil, el presupuesto se
 	// administra a nivel campaña y este conjunto no se puede ajustar por separado.
 	Budget *Budget
+
+	// EffectiveStatus es el estado de entrega real según Meta (p. ej.
+	// CAMPAIGN_PAUSED, WITH_ISSUES), que puede diferir del estado configurado.
+	EffectiveStatus string
+	Learning        LearningInfo
+	Delivery        DeliveryConfig
 }
 
 // ManagesOwnBudget indica si el conjunto tiene presupuesto propio.
