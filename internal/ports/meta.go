@@ -48,6 +48,14 @@ type MetaReader interface {
 
 	// GetDailyInsights devuelve el rendimiento día por día del nivel pedido.
 	GetDailyInsights(ctx context.Context, q domain.DailyQuery) (domain.DailySeries, error)
+
+	// GetRecommendations devuelve las recomendaciones de Meta para la cuenta.
+	// Una lista vacía es válida: Meta no encontró nada que mejorar.
+	GetRecommendations(ctx context.Context) ([]domain.Recommendation, error)
+
+	// GetOpportunityScore devuelve el puntaje de oportunidad (0 a 100) de la
+	// cuenta, o nil si Meta no lo informa.
+	GetOpportunityScore(ctx context.Context) (*float64, error)
 }
 
 // MetaWriter expone las operaciones de ESCRITURA contra Meta. Está separado de
