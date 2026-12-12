@@ -83,8 +83,8 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "12/12/2026, con el freno activo ahora se puede pausar y bajar presupuesto";
-const NOW = "Te toca: correr go run ./cmd/totp-setup, escanear el QR y cargar APPROVAL_TOTP_SECRET en Railway. Listo de mi lado: frenos en confirm_action y freno de emergencia de cada hora. Sigue: las propose_* nuevas.";
+const UPDATED = "12/12/2026, base de datos creada y migrada en Railway";
+const NOW = "Bloqueante 1 (base de datos) resuelto. Te toca: correr go run ./cmd/totp-setup, escanear el QR y cargar APPROVAL_TOTP_SECRET en Railway. Listo de mi lado: frenos en confirm_action y freno de emergencia de cada hora. Sigue: las propose_* nuevas.";
 
 // s: done | doing | todo | blocked
 const STEPS = [
@@ -95,7 +95,7 @@ const STEPS = [
  {n:"1", name:"Base de datos Postgres", tasks:[
   {t:"Migración versionada y reversible con el esquema de la sección 14", s:"done"},
   {t:"Test de la migración desde cero contra un Postgres local en Docker", s:"done"},
-  {t:"Servicio Postgres en Railway con DATABASE_URL", s:"blocked", b:"Agregás el servicio en Railway. Solo hace falta para el deploy."}]},
+  {t:"Servicio Postgres en Railway, migrado (9 tablas) y conectado al MCP por red privada", s:"done"}]},
  {n:"2", name:"Capa de frenos", tasks:[
   {t:"Dominio: recomendación, estados, variables y fingerprint", s:"done"},
   {t:"require_approved y require_single_variable con tests", s:"done"},
