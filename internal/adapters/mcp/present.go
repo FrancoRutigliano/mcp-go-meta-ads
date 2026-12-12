@@ -318,6 +318,10 @@ func perfBlock(bp app.BudgetProposal) string {
 			periodES(bp.Period))
 	}
 
+	if !bp.Eval.Objective.SeeksSales() {
+		return nonSalesPerfBlock(bp)
+	}
+
 	var b strings.Builder
 	m := bp.Metrics
 	fmt.Fprintf(&b, "• Rendimiento %s: ROAS %s · gasto %s · compras %s\n",
@@ -493,6 +497,11 @@ func metricsReport(m domain.Metrics, e app.Evaluation) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "   gasto: $%.2f ARS · impresiones: %d · clics: %d · alcance: %d\n",
 		m.Spend, m.Impressions, m.Clicks, m.Reach)
+	b.WriteString(extraMetricsLine(m))
+	if !e.Objective.SeeksSales() {
+		b.WriteString(nonSalesReport(m, e))
+		return b.String()
+	}
 	fmt.Fprintf(&b, "   ROAS: %s · compras: %s · facturación: %s\n",
 		roasText(m, e), purchasesText(m), revenueText(m))
 	fmt.Fprintf(&b, "   CPA: %s · CTR enlace: %s · frecuencia: %s\n",
