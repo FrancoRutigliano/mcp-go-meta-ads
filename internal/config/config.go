@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	defaultAPIVersion = "v21.0"
+	defaultAPIVersion = "v25.0"
 	defaultPort       = "8080"
 	defaultEndpoint   = "/mcp"
 )
