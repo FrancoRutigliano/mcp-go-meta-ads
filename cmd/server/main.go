@@ -23,6 +23,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/adapters/meta"
 	"github.com/mashats/meta-ads-manager/internal/adapters/oauth"
 	"github.com/mashats/meta-ads-manager/internal/app"
+	"github.com/mashats/meta-ads-manager/internal/app/brake"
 	"github.com/mashats/meta-ads-manager/internal/config"
 )
 
@@ -70,10 +71,17 @@ func main() {
 	proposals := memstore.New()
 	proposeStatus := app.NewProposeCampaignStatus(reader, proposals)
 	proposeBudget := app.NewProposeBudget(reader, proposals, cfg.Guardrails, cfg.Thresholds, cfg.Sufficiency)
-	confirm := app.NewConfirmProposal(proposals, reader, reader, slog.Default())
-
-	registrySvc, closeRegistry := buildRegistry(cfg)
+	// Sin registro, gate es nil y confirm_action rechaza todo (DECISIONES.md #26).
+	registrySvc, gate, brakeStore, closeRegistry := buildRegistry(cfg)
 	defer closeRegistry()
+	confirm := app.NewConfirmProposal(proposals, reader, reader, gate, slog.Default())
+	if gate != nil {
+		// Freno de emergencia cada hora (sección 11). Sin registro no hay tope.
+		brakeJob := brake.New(reader, brakeStore, cfg.Timezone, time.Now, brake.MaxNoSaleSpend(cfg.Thresholds))
+		brakeCtx, stopBrake := context.WithCancel(context.Background())
+		defer stopBrake()
+		go brakeJob.Every(brakeCtx, brakeInterval)
+	}
 
 	// Adaptador de entrada: tools MCP.
 	mcpServer := mcpadapter.NewServer(serverName, serverVersion, mcpadapter.Deps{
