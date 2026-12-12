@@ -3,6 +3,7 @@ package totp
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -147,5 +148,21 @@ func TestNewRejectsWeakOrInvalidSecret(t *testing.T) {
 	}
 	if _, err := New("jbsw y3dp ehpk 3pxp jbsw y3dp ehpk 3pxp", memregistry.New(), time.Now); err != nil {
 		t.Errorf("acepta la clave con espacios y minúsculas, como la muestran las apps: %v", err)
+	}
+}
+
+func TestParallelGuessesCannotExceedLockout(t *testing.T) {
+	v, _ := newVerifier(t)
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Add(1)
+		go func() { defer wg.Done(); _, _ = v.Verify(context.Background(), req("000000")) }()
+	}
+	wg.Wait()
+	v.mu.Lock()
+	n := len(v.failures)
+	v.mu.Unlock()
+	if n != MaxFailures {
+		t.Fatalf("se probaron %d códigos, el máximo es %d", n, MaxFailures)
 	}
 }

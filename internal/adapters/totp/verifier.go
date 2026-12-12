@@ -79,15 +79,17 @@ func NormalizeSecret(secret string) string {
 // Verify acepta el pedido sólo si Proof es un código vigente que no se usó.
 func (v *Verifier) Verify(ctx context.Context, r registryapp.ApprovalRequest) (string, error) {
 	now := v.now()
-	if v.lockedOut(now) {
+	// El intento se reserva antes de comparar, en la misma sección crítica que
+	// cuenta los anteriores: N llamadas en paralelo no suman N intentos.
+	if !v.reserveAttempt(now) {
 		return "", fmt.Errorf("%w: demasiados códigos incorrectos, esperá %d minutos", registryapp.ErrApprovalUnverified, int(FailureWindow.Minutes()))
 	}
 	code := strings.TrimSpace(r.Proof)
 	step, ok := v.match(code, now)
 	if !ok {
-		v.recordFailure(now)
 		return "", fmt.Errorf("%w: código incorrecto o vencido", registryapp.ErrApprovalUnverified)
 	}
+	v.forgetAttempt(now)
 	fresh, err := v.steps.ConsumeApprovalStep(ctx, step)
 	if err != nil {
 		return "", fmt.Errorf("no se pudo registrar el código usado: %w", err)
@@ -115,17 +117,29 @@ func (v *Verifier) match(code string, now time.Time) (int64, bool) {
 	return 0, false
 }
 
-func (v *Verifier) lockedOut(now time.Time) bool {
+// reserveAttempt cuenta el intento como fallido de entrada; si el código
+// resulta bueno, forgetAttempt lo descuenta.
+func (v *Verifier) reserveAttempt(now time.Time) bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.failures = recent(v.failures, now)
-	return len(v.failures) >= MaxFailures
+	pending := recent(v.failures, now)
+	if len(pending) >= MaxFailures {
+		v.failures = pending
+		return false
+	}
+	v.failures = append(pending, now)
+	return true
 }
 
-func (v *Verifier) recordFailure(now time.Time) {
+func (v *Verifier) forgetAttempt(now time.Time) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.failures = append(recent(v.failures, now), now)
+	for i := len(v.failures) - 1; i >= 0; i-- {
+		if v.failures[i].Equal(now) {
+			v.failures = append(append([]time.Time{}, v.failures[:i]...), v.failures[i+1:]...)
+			return
+		}
+	}
 }
 
 // recent devuelve sólo los fallos dentro de la ventana (copia nueva).
