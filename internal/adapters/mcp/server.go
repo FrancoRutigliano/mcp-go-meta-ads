@@ -15,6 +15,8 @@ type Deps struct {
 	Audience      *app.GetAudienceBreakdown
 	Funnel        *app.GetFunnel
 	AdPerformance *app.GetAdPerformance
+	AdSetPerf     *app.GetAdSetPerformance
+	DailyTrend    *app.GetDailyTrend
 	Budgets       *app.GetBudgets
 	ProposeStatus *app.ProposeCampaignStatus
 	ProposeBudget *app.ProposeBudget
@@ -37,6 +39,8 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	s.AddTool(audienceTool(), audienceHandler(d.Audience))
 	s.AddTool(funnelTool(), funnelHandler(d.Funnel))
 	s.AddTool(adPerformanceTool(), adPerformanceHandler(d.AdPerformance))
+	s.AddTool(adSetPerformanceTool(), adSetPerformanceHandler(d.AdSetPerf))
+	s.AddTool(dailyTrendTool(), dailyTrendHandler(d.DailyTrend))
 	s.AddTool(budgetsTool(), budgetsHandler(d.Budgets))
 
 	// Escritura: dos pasos (propose sin efecto → confirm aplica).
