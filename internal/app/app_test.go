@@ -26,6 +26,13 @@ type fakeReader struct {
 	recsErr        error
 	score          *float64
 	scoreErr       error
+	account        domain.AccountInfo
+	accountErr     error
+	adIssues       []domain.AdIssue
+	adIssuesErr    error
+	activities     []domain.Activity
+	activitiesErr  error
+	gotSince       time.Time
 	adSetIns       []domain.AdSetInsight
 	daily          []domain.DailyPoint
 	dailyTruncated bool
@@ -45,6 +52,9 @@ func (f *fakeReader) ListCampaigns(_ context.Context, q domain.CampaignQuery) ([
 	f.gotCampaignQ = q
 	if f.campaignsErr != nil {
 		return nil, f.campaignsErr
+	}
+	if q.OnlyActive {
+		return activeOnly(f.campaigns), f.err
 	}
 	return f.campaigns, f.err
 }
@@ -97,6 +107,22 @@ func (f *fakeReader) GetRecommendations(context.Context) ([]domain.Recommendatio
 func (f *fakeReader) GetOpportunityScore(context.Context) (*float64, error) {
 	f.called = true
 	return f.score, f.scoreErr
+}
+
+func (f *fakeReader) GetAccountInfo(context.Context) (domain.AccountInfo, error) {
+	f.called = true
+	return f.account, f.accountErr
+}
+
+func (f *fakeReader) ListAdIssues(context.Context) ([]domain.AdIssue, error) {
+	f.called = true
+	return f.adIssues, f.adIssuesErr
+}
+
+func (f *fakeReader) ListActivities(_ context.Context, since time.Time) ([]domain.Activity, error) {
+	f.called = true
+	f.gotSince = since
+	return f.activities, f.activitiesErr
 }
 
 func (f *fakeReader) GetDailyInsights(_ context.Context, q domain.DailyQuery) (domain.DailySeries, error) {
