@@ -553,3 +553,18 @@ func (c *countingReader) GetAdSet(context.Context, string) (domain.AdSet, error)
 	c.calls++
 	return domain.AdSet{}, nil
 }
+
+func (c *countingReader) ListAdSets(context.Context, domain.AdSetQuery) ([]domain.AdSet, error) {
+	c.calls++
+	return nil, nil
+}
+
+func (c *countingReader) GetAdSetInsights(context.Context, domain.AdSetInsightQuery) ([]domain.AdSetInsight, error) {
+	c.calls++
+	return nil, nil
+}
+
+func (c *countingReader) GetDailyInsights(context.Context, domain.DailyQuery) (domain.DailySeries, error) {
+	c.calls++
+	return domain.DailySeries{}, nil
+}
