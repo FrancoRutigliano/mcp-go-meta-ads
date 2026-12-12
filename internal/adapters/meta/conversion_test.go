@@ -299,3 +299,33 @@ func TestInsightFields_RequestExtraMetrics(t *testing.T) {
 		}
 	}
 }
+
+func TestParseAdInsights_Rankings(t *testing.T) {
+	body := []byte(`{"data":[{
+		"ad_id":"a1","ad_name":"Gorra","campaign_id":"c1",
+		"quality_ranking":"ABOVE_AVERAGE","engagement_rate_ranking":"BELOW_AVERAGE_20",
+		"conversion_rate_ranking":"UNKNOWN",
+		"date_start":"2026-06-01","date_stop":"2026-06-30"
+	}]}`)
+
+	out, err := parseAdInsights(body)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := domain.AdRankings{
+		Quality:    domain.RankingAboveAverage,
+		Engagement: domain.RankingBelowAverage20,
+		Conversion: domain.RankingUnknown,
+	}
+	if out[0].Rankings != want {
+		t.Errorf("Rankings = %+v, want %+v", out[0].Rankings, want)
+	}
+}
+
+func TestAdInsightFields_RequestRankings(t *testing.T) {
+	for _, f := range []string{"quality_ranking", "engagement_rate_ranking", "conversion_rate_ranking"} {
+		if !strings.Contains(adInsightFields, f) {
+			t.Errorf("adInsightFields no pide %q", f)
+		}
+	}
+}
