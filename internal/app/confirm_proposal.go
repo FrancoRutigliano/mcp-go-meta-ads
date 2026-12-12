@@ -6,7 +6,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/mashats/meta-ads-manager/internal/app/guards"
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 	"github.com/mashats/meta-ads-manager/internal/ports"
 )
 
@@ -15,6 +17,7 @@ import (
 // (Principio IV).
 type ConfirmProposal struct {
 	store  ProposalStore
+	gate   ExecutionGate // nil: registro apagado, se rechaza todo
 	reader ports.MetaReader
 	writer ports.MetaWriter
 	now    func() time.Time
@@ -24,28 +27,125 @@ type ConfirmProposal struct {
 // NewConfirmProposal construye el caso de uso con reloj real. El reader se usa
 // para releer el estado actual antes de escribir y detectar que la base cambió
 // desde que se armó la propuesta.
-func NewConfirmProposal(store ProposalStore, reader ports.MetaReader, writer ports.MetaWriter, audit *slog.Logger) *ConfirmProposal {
-	return NewConfirmProposalWithClock(store, reader, writer, audit, time.Now)
+func NewConfirmProposal(store ProposalStore, reader ports.MetaReader, writer ports.MetaWriter, gate ExecutionGate, audit *slog.Logger) *ConfirmProposal {
+	return NewConfirmProposalWithClock(store, reader, writer, gate, audit, time.Now)
 }
 
 // NewConfirmProposalWithClock permite inyectar reloj (tests).
-func NewConfirmProposalWithClock(store ProposalStore, reader ports.MetaReader, writer ports.MetaWriter, audit *slog.Logger, now func() time.Time) *ConfirmProposal {
+func NewConfirmProposalWithClock(store ProposalStore, reader ports.MetaReader, writer ports.MetaWriter, gate ExecutionGate, audit *slog.Logger, now func() time.Time) *ConfirmProposal {
 	if audit == nil {
 		audit = slog.Default()
 	}
-	return &ConfirmProposal{store: store, reader: reader, writer: writer, audit: audit, now: now}
+	return &ConfirmProposal{store: store, gate: gate, reader: reader, writer: writer, audit: audit, now: now}
 }
 
-// Execute aplica la propuesta identificada por proposalID. confirmedBy queda
-// registrado en la auditoría (quién confirmó).
-func (uc *ConfirmProposal) Execute(ctx context.Context, proposalID, confirmedBy string) (domain.Proposal, error) {
+// Execute aplica la propuesta identificada por proposalID, sólo si la
+// recomendación recommendationID está aprobada y el cambio es exactamente el
+// aprobado (docs/ORQUESTACION.md, sección 5.2). Toda llamada queda en
+// executions, salga bien o mal. confirmedBy queda en la auditoría.
+func (uc *ConfirmProposal) Execute(ctx context.Context, proposalID string, recommendationID int64, confirmedBy string) (domain.Proposal, error) {
 	const op = "app.ConfirmProposal"
 
 	if proposalID == "" {
 		return domain.Proposal{}, domain.NewError(domain.KindInvalidInput, op,
 			fmt.Errorf("falta el id de propuesta"))
 	}
+	if uc.gate == nil {
+		return domain.Proposal{}, domain.NewError(domain.KindInvalidInput, op, ErrRegistryOff)
+	}
+	p, err := uc.loadProposal(proposalID)
+	if err != nil {
+		uc.gate.LogExecution(ctx, nil, confirmTool, map[string]any{"proposal_id": proposalID}, nil, err)
+		return domain.Proposal{}, err
+	}
+	recID := &recommendationID
+	if recommendationID <= 0 {
+		err := domain.NewError(domain.KindInvalidInput, op, fmt.Errorf("falta recommendation_id: todo cambio necesita una recomendación aprobada"))
+		uc.gate.LogExecution(ctx, nil, confirmTool, map[string]any{"proposal_id": proposalID}, nil, err)
+		return domain.Proposal{}, err
+	}
+	change, err := changeFor(p)
+	if err != nil {
+		uc.gate.LogExecution(ctx, recID, confirmTool, map[string]any{"proposal_id": proposalID}, nil, err)
+		return domain.Proposal{}, err
+	}
+	params := executionParams(p, change)
+	rec, err := uc.gate.Authorize(ctx, recommendationID, change)
+	if err != nil {
+		uc.gate.LogExecution(ctx, recID, confirmTool, params, nil, err)
+		return domain.Proposal{}, err
+	}
+	if err := uc.apply(ctx, p); err != nil {
+		return domain.Proposal{}, uc.afterFailure(ctx, rec, change, params, err)
+	}
 
+	// Consumo de un solo uso: no se puede re-confirmar.
+	uc.store.Delete(p.ID)
+	bg, cancel := detached(ctx)
+	defer cancel()
+	uc.gate.LogExecution(bg, recID, confirmTool, params, map[string]any{"applied": true}, nil)
+	uc.auditApplied(p, recommendationID, confirmedBy)
+	return p, nil
+}
+
+// afterFailure decide qué hacer con la reserva cuando apply falló. Sólo se
+// deshace si es seguro que Meta no aplicó el cambio; ante un error ambiguo
+// (timeout, caída) se conserva: es mejor contar de más que dejar pasar gasto.
+func (uc *ConfirmProposal) afterFailure(ctx context.Context, rec registry.Recommendation, change guards.Change, params map[string]any, err error) error {
+	bg, cancel := detached(ctx)
+	defer cancel()
+	recID := rec.ID
+	if !definitelyNotApplied(err) {
+		uc.audit.Error("confirm_action: no se sabe si Meta aplicó el cambio; la reserva de gasto se conserva",
+			"recomendacion_id", rec.ID, "error", err)
+		uc.gate.LogExecution(bg, &recID, confirmTool, params, nil, fmt.Errorf("resultado incierto, revisar en Meta: %w", err))
+		return err
+	}
+	if relErr := uc.gate.Release(bg, rec, change.Cost); relErr != nil {
+		err = fmt.Errorf("%w (además no se pudo deshacer la reserva: %v)", err, relErr)
+	}
+	uc.gate.LogExecution(bg, &recID, confirmTool, params, nil, err)
+	return err
+}
+
+// definitelyNotApplied: errores en los que el cambio seguro no ocurrió
+// (deriva detectada antes de escribir, o Meta lo rechazó explícitamente).
+func definitelyNotApplied(err error) bool {
+	switch domain.KindOf(err) {
+	case domain.KindInvalidInput, domain.KindNotFound, domain.KindUnauthorized, domain.KindRateLimited:
+		return true
+	default:
+		return false
+	}
+}
+
+// detached sigue registrando aunque quien llamó haya cortado la conexión.
+func detached(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), detachedTimeout)
+}
+
+const detachedTimeout = 10 * time.Second
+
+// checkActivationCost relee la campaña antes de activarla: si el presupuesto
+// diario cambió desde la propuesta, gastaría distinto de lo aprobado.
+func (uc *ConfirmProposal) checkActivationCost(ctx context.Context, p domain.Proposal) error {
+	if domain.CampaignStatus(p.After) != domain.CampaignActive {
+		return nil
+	}
+	campaign, err := uc.reader.GetCampaign(ctx, p.CampaignID)
+	if err != nil {
+		return err
+	}
+	now := activationCost(campaign, domain.ActionActivate)
+	if now == nil || p.DailyCost == nil || now.Cents != p.DailyCost.Cents {
+		return domain.NewError(domain.KindInvalidInput, "app.ConfirmProposal", domain.ErrBudgetDrifted)
+	}
+	return nil
+}
+
+// loadProposal devuelve la propuesta si existe y no venció.
+func (uc *ConfirmProposal) loadProposal(proposalID string) (domain.Proposal, error) {
+	const op = "app.ConfirmProposal"
 	p, ok := uc.store.Get(proposalID)
 	if !ok {
 		return domain.Proposal{}, domain.NewError(domain.KindNotFound, op,
@@ -56,20 +156,14 @@ func (uc *ConfirmProposal) Execute(ctx context.Context, proposalID, confirmedBy 
 		return domain.Proposal{}, domain.NewError(domain.KindInvalidInput, op,
 			fmt.Errorf("%w: %q", domain.ErrProposalExpired, proposalID))
 	}
+	return p, nil
+}
 
+// auditApplied deja la escritura en el log de auditoría (Principio IV).
+func (uc *ConfirmProposal) auditApplied(p domain.Proposal, recommendationID int64, confirmedBy string) {
 	if confirmedBy == "" {
 		confirmedBy = "usuario MCP"
 	}
-
-	if err := uc.apply(ctx, p); err != nil {
-		// No consumimos la propuesta si falló: permite reintentar.
-		return domain.Proposal{}, err
-	}
-
-	// Consumo de un solo uso: no se puede re-confirmar.
-	uc.store.Delete(p.ID)
-
-	// Auditoría (Principio IV): timestamp lo agrega slog automáticamente.
 	level := p.Level
 	if level == "" {
 		level = domain.LevelCampaign
@@ -84,9 +178,9 @@ func (uc *ConfirmProposal) Execute(ctx context.Context, proposalID, confirmedBy 
 		"antes", p.Before,
 		"despues", p.After,
 		"confirmado_por", confirmedBy,
+		"recomendacion_id", recommendationID,
 		"propuesta_id", p.ID,
 	)
-	return p, nil
 }
 
 func (uc *ConfirmProposal) apply(ctx context.Context, p domain.Proposal) error {
@@ -94,6 +188,9 @@ func (uc *ConfirmProposal) apply(ctx context.Context, p domain.Proposal) error {
 
 	switch p.Kind {
 	case domain.ProposalCampaignStatus:
+		if err := uc.checkActivationCost(ctx, p); err != nil {
+			return err
+		}
 		return uc.writer.UpdateCampaignStatus(ctx, p.CampaignID, domain.CampaignStatus(p.After))
 	case domain.ProposalBudget:
 		return uc.applyBudget(ctx, p)

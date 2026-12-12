@@ -19,10 +19,18 @@ type fakeWriter struct {
 	gotStatus domain.CampaignStatus
 	gotBudget domain.Budget
 	err       error
+	onCall    func()
+}
+
+func (w *fakeWriter) hook() {
+	if w.onCall != nil {
+		w.onCall()
+	}
 }
 
 func (w *fakeWriter) UpdateCampaignStatus(_ context.Context, id string, s domain.CampaignStatus) error {
 	w.calls++
+	w.hook()
 	w.gotID = id
 	w.gotStatus = s
 	return w.err
@@ -30,6 +38,7 @@ func (w *fakeWriter) UpdateCampaignStatus(_ context.Context, id string, s domain
 
 func (w *fakeWriter) UpdateAdSetBudget(_ context.Context, id string, b domain.Budget) error {
 	w.calls++
+	w.hook()
 	w.gotID = id
 	w.gotBudget = b
 	return w.err
@@ -37,6 +46,7 @@ func (w *fakeWriter) UpdateAdSetBudget(_ context.Context, id string, b domain.Bu
 
 func (w *fakeWriter) UpdateCampaignBudget(_ context.Context, id string, b domain.Budget) error {
 	w.calls++
+	w.hook()
 	w.gotID = id
 	w.gotBudget = b
 	return w.err
@@ -74,7 +84,7 @@ func TestConfirmProposal_AppliesAndAudits(t *testing.T) {
 	writer := &fakeWriter{}
 	var buf bytes.Buffer
 	audit := slog.New(slog.NewTextHandler(&buf, nil))
-	uc := NewConfirmProposal(store, &fakeReader{}, writer, audit)
+	uc := NewConfirmProposal(store, &fakeReader{}, writer, &allowGate{}, audit)
 
 	now := time.Now()
 	p := domain.Proposal{
@@ -83,7 +93,7 @@ func TestConfirmProposal_AppliesAndAudits(t *testing.T) {
 	}
 	store.Save(p)
 
-	out, err := uc.Execute(context.Background(), "prop_x", "Mariana")
+	out, err := uc.Execute(context.Background(), "prop_x", 1, "Mariana")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -106,8 +116,8 @@ func TestConfirmProposal_AppliesAndAudits(t *testing.T) {
 
 // Principio II: no se puede confirmar algo que no fue propuesto.
 func TestConfirmProposal_UnknownIDRejected(t *testing.T) {
-	uc := NewConfirmProposal(memstore.New(), &fakeReader{}, &fakeWriter{}, slog.Default())
-	_, err := uc.Execute(context.Background(), "prop_inventado", "x")
+	uc := NewConfirmProposal(memstore.New(), &fakeReader{}, &fakeWriter{}, &allowGate{}, slog.Default())
+	_, err := uc.Execute(context.Background(), "prop_inventado", 1, "x")
 	if domain.KindOf(err) != domain.KindNotFound {
 		t.Errorf("id inexistente debe ser not_found, got %v", err)
 	}
@@ -117,9 +127,9 @@ func TestConfirmProposal_ExpiredRejected(t *testing.T) {
 	store := memstore.New()
 	store.Save(domain.Proposal{ID: "prop_v", Kind: domain.ProposalCampaignStatus, ExpiresAt: time.Now().Add(-time.Minute)})
 	writer := &fakeWriter{}
-	uc := NewConfirmProposal(store, &fakeReader{}, writer, slog.Default())
+	uc := NewConfirmProposal(store, &fakeReader{}, writer, &allowGate{}, slog.Default())
 
-	_, err := uc.Execute(context.Background(), "prop_v", "x")
+	_, err := uc.Execute(context.Background(), "prop_v", 1, "x")
 	if domain.KindOf(err) != domain.KindInvalidInput {
 		t.Errorf("propuesta vencida debe ser invalid_input, got %v", err)
 	}
@@ -135,9 +145,9 @@ func TestConfirmProposal_KeepsProposalOnWriteFailure(t *testing.T) {
 		After: "PAUSED", ExpiresAt: time.Now().Add(5 * time.Minute),
 	})
 	writer := &fakeWriter{err: domain.NewError(domain.KindUnauthorized, "meta", errors.New("solo lectura"))}
-	uc := NewConfirmProposal(store, &fakeReader{}, writer, slog.Default())
+	uc := NewConfirmProposal(store, &fakeReader{}, writer, &allowGate{}, slog.Default())
 
-	_, err := uc.Execute(context.Background(), "prop_e", "x")
+	_, err := uc.Execute(context.Background(), "prop_e", 1, "x")
 	if domain.KindOf(err) != domain.KindUnauthorized {
 		t.Errorf("debe propagar el error de escritura, got %v", err)
 	}
@@ -175,9 +185,9 @@ func TestConfirmProposal_AppliesBudgetAndAudits(t *testing.T) {
 	reader := &fakeReader{campaign: campaignWithBudget(3000)} // la base no cambió
 	var buf bytes.Buffer
 	audit := slog.New(slog.NewTextHandler(&buf, nil))
-	uc := NewConfirmProposal(store, reader, writer, audit)
+	uc := NewConfirmProposal(store, reader, writer, &allowGate{}, audit)
 
-	_, err := uc.Execute(context.Background(), "prop_b", "Mariana")
+	_, err := uc.Execute(context.Background(), "prop_b", 1, "Mariana")
 	if err != nil {
 		t.Fatalf("error inesperado: %v", err)
 	}
@@ -210,9 +220,9 @@ func TestConfirmProposal_RejectsDriftedBudget(t *testing.T) {
 	store.Save(budgetProposal("prop_d", 3000, 5000))
 	writer := &fakeWriter{}
 	reader := &fakeReader{campaign: campaignWithBudget(4200)} // derivó
-	uc := NewConfirmProposal(store, reader, writer, slog.Default())
+	uc := NewConfirmProposal(store, reader, writer, &allowGate{}, slog.Default())
 
-	_, err := uc.Execute(context.Background(), "prop_d", "Mariana")
+	_, err := uc.Execute(context.Background(), "prop_d", 1, "Mariana")
 
 	if !errors.Is(err, domain.ErrBudgetDrifted) {
 		t.Errorf("error = %v, esperaba que envolviera ErrBudgetDrifted", err)
@@ -230,9 +240,9 @@ func TestConfirmProposal_KeepsBudgetProposalOnWriteFailure(t *testing.T) {
 	store.Save(budgetProposal("prop_f", 3000, 5000))
 	writer := &fakeWriter{err: domain.NewError(domain.KindUnauthorized, "meta", errors.New("sin ads_management"))}
 	reader := &fakeReader{campaign: campaignWithBudget(3000)}
-	uc := NewConfirmProposal(store, reader, writer, slog.Default())
+	uc := NewConfirmProposal(store, reader, writer, &allowGate{}, slog.Default())
 
-	_, err := uc.Execute(context.Background(), "prop_f", "x")
+	_, err := uc.Execute(context.Background(), "prop_f", 1, "x")
 
 	if domain.KindOf(err) != domain.KindUnauthorized {
 		t.Errorf("debe propagar el error de escritura, got %v", err)
@@ -247,12 +257,12 @@ func TestConfirmProposal_BudgetProposalCannotBeConfirmedTwice(t *testing.T) {
 	store.Save(budgetProposal("prop_2x", 3000, 5000))
 	writer := &fakeWriter{}
 	reader := &fakeReader{campaign: campaignWithBudget(3000)}
-	uc := NewConfirmProposal(store, reader, writer, slog.Default())
+	uc := NewConfirmProposal(store, reader, writer, &allowGate{}, slog.Default())
 
-	if _, err := uc.Execute(context.Background(), "prop_2x", "x"); err != nil {
+	if _, err := uc.Execute(context.Background(), "prop_2x", 1, "x"); err != nil {
 		t.Fatalf("primera confirmación falló: %v", err)
 	}
-	_, err := uc.Execute(context.Background(), "prop_2x", "x")
+	_, err := uc.Execute(context.Background(), "prop_2x", 1, "x")
 	if domain.KindOf(err) != domain.KindNotFound {
 		t.Errorf("la segunda confirmación debe ser not_found, got %v", err)
 	}
@@ -277,9 +287,9 @@ func TestConfirmProposal_AppliesAdSetBudgetOnly(t *testing.T) {
 		Budget: &domain.Budget{Type: domain.BudgetDaily, Amount: domain.MoneyFromPesos(1500)},
 	}}
 	var buf bytes.Buffer
-	uc := NewConfirmProposal(store, reader, writer, slog.New(slog.NewTextHandler(&buf, nil)))
+	uc := NewConfirmProposal(store, reader, writer, &allowGate{}, slog.New(slog.NewTextHandler(&buf, nil)))
 
-	if _, err := uc.Execute(context.Background(), "prop_as", "Mariana"); err != nil {
+	if _, err := uc.Execute(context.Background(), "prop_as", 1, "Mariana"); err != nil {
 		t.Fatalf("error inesperado: %v", err)
 	}
 
@@ -306,9 +316,9 @@ func TestConfirmProposal_AdSetDriftRejected(t *testing.T) {
 		ID: "as1", Status: domain.CampaignActive, CampaignID: "c1",
 		Budget: &domain.Budget{Type: domain.BudgetDaily, Amount: domain.MoneyFromPesos(1900)}, // derivó
 	}}
-	uc := NewConfirmProposal(store, reader, writer, slog.Default())
+	uc := NewConfirmProposal(store, reader, writer, &allowGate{}, slog.Default())
 
-	_, err := uc.Execute(context.Background(), "prop_asd", "x")
+	_, err := uc.Execute(context.Background(), "prop_asd", 1, "x")
 	if !errors.Is(err, domain.ErrBudgetDrifted) {
 		t.Errorf("error = %v, esperaba ErrBudgetDrifted", err)
 	}
@@ -332,9 +342,9 @@ func TestConfirmProposal_IndependentProposalsDoNotInterfere(t *testing.T) {
 
 	writer := &fakeWriter{}
 	reader := &fakeReader{campaign: campaignWithBudget(5000)}
-	uc := NewConfirmProposal(store, reader, writer, slog.Default())
+	uc := NewConfirmProposal(store, reader, writer, &allowGate{}, slog.Default())
 
-	if _, err := uc.Execute(context.Background(), "prop_baja", "Mariana"); err != nil {
+	if _, err := uc.Execute(context.Background(), "prop_baja", 1, "Mariana"); err != nil {
 		t.Fatalf("error inesperado: %v", err)
 	}
 

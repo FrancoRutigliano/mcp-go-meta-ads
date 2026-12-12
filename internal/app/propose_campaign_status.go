@@ -67,7 +67,18 @@ func (uc *ProposeCampaignStatus) Execute(ctx context.Context, campaignID string,
 		After:        string(target),
 		CreatedAt:    now,
 		ExpiresAt:    now.Add(uc.ttl),
+		DailyCost:    activationCost(campaign, action),
 	}
 	uc.store.Save(p)
 	return p, nil
+}
+
+// activationCost es el presupuesto diario que empieza a gastar una campaña al
+// activarse. nil si se pausa, o si el presupuesto es total o por conjunto.
+func activationCost(c domain.Campaign, action domain.CampaignAction) *domain.Money {
+	if action != domain.ActionActivate || !c.ManagesOwnBudget() || c.Budget.Type != domain.BudgetDaily {
+		return nil
+	}
+	amount := c.Budget.Amount
+	return &amount
 }

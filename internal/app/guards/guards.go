@@ -129,7 +129,8 @@ func (g *Guards) RequireMatch(rec registry.Recommendation, c Change) error {
 		return fmt.Errorf("%w: aprobada %s sobre %s, pedida %s sobre %s",
 			registry.ErrChangeMismatch, rec.Type, rec.TargetID, c.Type, c.TargetID)
 	}
-	if registry.Fingerprint(c.Type, c.TargetID, c.MainValue) != rec.Fingerprint {
+	mainValue, err := registry.CanonicalMainValue(c.Type, c.MainValue)
+	if err != nil || registry.Fingerprint(c.Type, c.TargetID, mainValue) != rec.Fingerprint {
 		return fmt.Errorf("%w: el valor %q no es el aprobado", registry.ErrChangeMismatch, c.MainValue)
 	}
 	if c.Cost.Cents > 0 && (rec.CostEstimate == nil || c.Cost.Cents > rec.CostEstimate.Cents) {

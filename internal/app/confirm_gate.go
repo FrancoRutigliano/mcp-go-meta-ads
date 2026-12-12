@@ -1,0 +1,68 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/mashats/meta-ads-manager/internal/app/guards"
+	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/registry"
+)
+
+// ExecutionGate son los frenos que autorizan una escritura en Meta
+// (docs/ORQUESTACION.md, sección 5.2). Lo implementa *guards.Guards.
+type ExecutionGate interface {
+	Authorize(ctx context.Context, recommendationID int64, c guards.Change) (registry.Recommendation, error)
+	Release(ctx context.Context, rec registry.Recommendation, cost domain.Money) error
+	LogExecution(ctx context.Context, recommendationID *int64, tool string, params, result any, callErr error)
+}
+
+var (
+	// ErrRegistryOff: sin registro no hay aprobaciones que verificar, así que
+	// no se ejecuta nada (DECISIONES.md #26).
+	ErrRegistryOff = errors.New("el registro está apagado (falta DATABASE_URL): no se ejecuta ningún cambio")
+	// ErrUnknownDailyCost: no se sabe cuánto va a gastar por día una activación.
+	ErrUnknownDailyCost = errors.New("no se puede calcular cuánto gasta por día esta campaña (presupuesto total o por conjunto): no se activa desde acá")
+)
+
+const confirmTool = "confirm_action"
+
+// changeFor traduce una propuesta al cambio que comparan los frenos.
+func changeFor(p domain.Proposal) (guards.Change, error) {
+	const op = "app.ConfirmProposal"
+	switch p.Kind {
+	case domain.ProposalCampaignStatus:
+		c := guards.Change{TargetID: p.TargetID(), Type: registry.TypePause, Variables: []registry.Variable{registry.VariableStatus}}
+		if domain.CampaignStatus(p.After) != domain.CampaignActive {
+			return c, nil
+		}
+		if p.DailyCost == nil {
+			return guards.Change{}, domain.NewError(domain.KindInvalidInput, op, ErrUnknownDailyCost)
+		}
+		c.Type, c.Cost = registry.TypeActivate, *p.DailyCost
+		return c, nil
+	case domain.ProposalBudget:
+		if p.Budget == nil {
+			return guards.Change{}, domain.NewError(domain.KindInvalidInput, op,
+				fmt.Errorf("la propuesta de presupuesto no trae el cambio calculado"))
+		}
+		c := guards.Change{TargetID: p.TargetID(), Type: registry.TypeBudgetDown,
+			MainValue: registry.BudgetMainValue(p.Budget.After), Variables: []registry.Variable{registry.VariableBudget}}
+		if increase := p.Budget.After.Cents - p.Budget.Before.Cents; increase > 0 {
+			c.Type, c.Cost = registry.TypeBudgetUp, domain.Money{Cents: increase}
+		}
+		return c, nil
+	default:
+		return guards.Change{}, domain.NewError(domain.KindInvalidInput, op,
+			fmt.Errorf("tipo de propuesta no soportado: %q", p.Kind))
+	}
+}
+
+// executionParams es lo que queda en executions.params.
+func executionParams(p domain.Proposal, c guards.Change) map[string]any {
+	return map[string]any{
+		"proposal_id": p.ID, "kind": string(p.Kind), "target_id": p.TargetID(),
+		"type": string(c.Type), "before": p.Before, "after": p.After, "cost_ars": c.Cost.Pesos(),
+	}
+}
