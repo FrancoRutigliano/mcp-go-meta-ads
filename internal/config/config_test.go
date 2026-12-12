@@ -181,7 +181,7 @@ func TestConfig_StringRedactsToken(t *testing.T) {
 	cfg := &Config{
 		AccessToken: "super-secret-token-value",
 		AccountID:   "act_331498724",
-		APIVersion:  "v21.0",
+		APIVersion:  "v25.0",
 		Port:        "8080",
 	}
 
@@ -261,5 +261,13 @@ func TestLoad_GuardrailInvalidValuesFailFast(t *testing.T) {
 				t.Errorf("el error debería identificar la config, vino: %v", err)
 			}
 		})
+	}
+}
+
+// La versión por defecto tiene que ser una que Meta siga soportando: con una
+// versión vencida, todas las consultas fallan juntas.
+func TestDefaultAPIVersion_IsCurrent(t *testing.T) {
+	if defaultAPIVersion != "v25.0" {
+		t.Errorf("defaultAPIVersion = %q, want v25.0", defaultAPIVersion)
 	}
 }
