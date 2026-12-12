@@ -32,7 +32,8 @@ const (
 	campaignFields = "id,name,status,objective,daily_budget,lifetime_budget"
 	adSetFields    = "id,name,status,campaign_id,daily_budget,lifetime_budget"
 	insightFields  = "campaign_id,campaign_name,spend,impressions,clicks,reach,ctr,cpc,date_start,date_stop," +
-		"frequency,inline_link_clicks,inline_link_click_ctr,purchase_roas,actions,action_values,cost_per_action_type"
+		"frequency,inline_link_clicks,inline_link_click_ctr,purchase_roas,actions,action_values,cost_per_action_type," +
+		"outbound_clicks,video_thruplay_watched_actions"
 )
 
 // Client implementa ports.MetaReader contra la Graph API.
