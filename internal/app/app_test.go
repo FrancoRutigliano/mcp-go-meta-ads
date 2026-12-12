@@ -21,6 +21,7 @@ type fakeReader struct {
 	adSet          domain.AdSet
 	listedAdSets   []domain.AdSet
 	listErr        error
+	campaignsErr   error
 	adSetIns       []domain.AdSetInsight
 	daily          []domain.DailyPoint
 	dailyTruncated bool
@@ -38,6 +39,9 @@ type fakeReader struct {
 func (f *fakeReader) ListCampaigns(_ context.Context, q domain.CampaignQuery) ([]domain.Campaign, error) {
 	f.called = true
 	f.gotCampaignQ = q
+	if f.campaignsErr != nil {
+		return nil, f.campaignsErr
+	}
 	return f.campaigns, f.err
 }
 
