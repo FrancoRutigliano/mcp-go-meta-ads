@@ -8,6 +8,7 @@ package ports
 
 import (
 	"context"
+	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain"
 )
@@ -56,6 +57,15 @@ type MetaReader interface {
 	// GetOpportunityScore devuelve el puntaje de oportunidad (0 a 100) de la
 	// cuenta, o nil si Meta no lo informa.
 	GetOpportunityScore(ctx context.Context) (*float64, error)
+
+	// GetAccountInfo devuelve el estado y el límite de gasto de la cuenta.
+	GetAccountInfo(ctx context.Context) (domain.AccountInfo, error)
+
+	// ListAdIssues devuelve los anuncios rechazados o con problemas.
+	ListAdIssues(ctx context.Context) ([]domain.AdIssue, error)
+
+	// ListActivities devuelve los cambios registrados en la cuenta desde since.
+	ListActivities(ctx context.Context, since time.Time) ([]domain.Activity, error)
 }
 
 // MetaWriter expone las operaciones de ESCRITURA contra Meta. Está separado de
