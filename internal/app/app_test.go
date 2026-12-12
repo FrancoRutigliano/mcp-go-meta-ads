@@ -12,19 +12,27 @@ import (
 // fakeReader es un doble de ports.MetaReader que registra la query recibida y
 // devuelve datos/errores predefinidos.
 type fakeReader struct {
-	campaigns    []domain.Campaign
-	campaign     domain.Campaign
-	insights     []domain.Insight
-	breakdown    domain.AudienceBreakdown
-	ads          []domain.AdInsight
-	adSets       []domain.AdSet
-	adSet        domain.AdSet
-	err          error
-	gotCampaignQ domain.CampaignQuery
-	gotInsightQ  domain.InsightQuery
-	gotAudienceQ domain.AudienceQuery
-	gotAdQ       domain.AdQuery
-	called       bool
+	campaigns      []domain.Campaign
+	campaign       domain.Campaign
+	insights       []domain.Insight
+	breakdown      domain.AudienceBreakdown
+	ads            []domain.AdInsight
+	adSets         []domain.AdSet
+	adSet          domain.AdSet
+	listedAdSets   []domain.AdSet
+	listErr        error
+	adSetIns       []domain.AdSetInsight
+	daily          []domain.DailyPoint
+	dailyTruncated bool
+	err            error
+	gotAdSetQ      domain.AdSetQuery
+	gotAdSetInsQ   domain.AdSetInsightQuery
+	gotDailyQ      domain.DailyQuery
+	gotCampaignQ   domain.CampaignQuery
+	gotInsightQ    domain.InsightQuery
+	gotAudienceQ   domain.AudienceQuery
+	gotAdQ         domain.AdQuery
+	called         bool
 }
 
 func (f *fakeReader) ListCampaigns(_ context.Context, q domain.CampaignQuery) ([]domain.Campaign, error) {
@@ -59,6 +67,24 @@ func (f *fakeReader) GetAdSets(_ context.Context, _ string) ([]domain.AdSet, err
 func (f *fakeReader) GetAdSet(_ context.Context, _ string) (domain.AdSet, error) {
 	f.called = true
 	return f.adSet, f.err
+}
+
+func (f *fakeReader) ListAdSets(_ context.Context, q domain.AdSetQuery) ([]domain.AdSet, error) {
+	f.called = true
+	f.gotAdSetQ = q
+	return f.listedAdSets, f.listErr
+}
+
+func (f *fakeReader) GetAdSetInsights(_ context.Context, q domain.AdSetInsightQuery) ([]domain.AdSetInsight, error) {
+	f.called = true
+	f.gotAdSetInsQ = q
+	return f.adSetIns, f.err
+}
+
+func (f *fakeReader) GetDailyInsights(_ context.Context, q domain.DailyQuery) (domain.DailySeries, error) {
+	f.called = true
+	f.gotDailyQ = q
+	return domain.DailySeries{Points: f.daily, Truncated: f.dailyTruncated}, f.err
 }
 
 func (f *fakeReader) GetCampaign(_ context.Context, id string) (domain.Campaign, error) {
