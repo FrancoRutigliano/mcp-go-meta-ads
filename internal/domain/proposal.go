@@ -78,6 +78,10 @@ type Proposal struct {
 	EntityName string       // nombre de la entidad afectada
 	Budget     *BudgetDelta // nil salvo que Kind sea ProposalBudget
 	Active     bool         // la entidad está activa: el cambio genera gasto ya (FR-004)
+
+	// DailyCost es lo que suma al gasto del día una activación: el presupuesto
+	// diario de la campaña. nil si no se puede saber (DECISIONES.md #26).
+	DailyCost *Money
 }
 
 // TargetID devuelve el id de la entidad sobre la que se aplica el cambio.

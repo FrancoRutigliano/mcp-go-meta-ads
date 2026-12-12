@@ -49,6 +49,10 @@ func NewRecommendation(in NewRecommendationInput, now time.Time) (Recommendation
 	if err := validateInput(in); err != nil {
 		return Recommendation{}, err
 	}
+	mainValue, err := CanonicalMainValue(in.Type, in.MainValue)
+	if err != nil {
+		return Recommendation{}, err
+	}
 	var cost *domain.Money
 	if in.CostEstimate != nil {
 		c := *in.CostEstimate
@@ -65,7 +69,7 @@ func NewRecommendation(in NewRecommendationInput, now time.Time) (Recommendation
 		Baseline:       in.Baseline.Clone(),
 		CostEstimate:   cost,
 		Status:         StatusProposed,
-		Fingerprint:    Fingerprint(in.Type, strings.TrimSpace(in.TargetID), in.MainValue),
+		Fingerprint:    Fingerprint(in.Type, strings.TrimSpace(in.TargetID), mainValue),
 	}, nil
 }
 

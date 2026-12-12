@@ -1,0 +1,40 @@
+package registry
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/mashats/meta-ads-manager/internal/domain"
+)
+
+func TestCanonicalMainValue(t *testing.T) {
+	tests := []struct {
+		typ     Type
+		in, out string
+		wantErr bool
+	}{
+		{TypeBudgetUp, " 12000 ", "12000.00", false},
+		{TypeBudgetDown, "8000.5", "8000.50", false},
+		{TypeBudgetUp, "12.000", "", true}, // separador de miles: ambiguo
+		{TypeBudgetUp, "12,000", "", true},
+		{TypeBudgetUp, "$12000", "", true},
+		{TypeBudgetUp, "0", "", true},
+		{TypeBudgetUp, "99999999999999999999", "", true},
+		{TypeBudgetUp, "", "", true},
+		{TypePause, "lo que sea", "", false},
+		{TypeActivate, "", "", false},
+		{TypeCopyChange, "  Nuevo texto ", "Nuevo texto", false},
+	}
+	for _, tt := range tests {
+		got, err := CanonicalMainValue(tt.typ, tt.in)
+		if (err != nil) != tt.wantErr || got != tt.out {
+			t.Errorf("%s %q → %q, %v", tt.typ, tt.in, got, err)
+		}
+		if err != nil && !errors.Is(err, ErrInvalidRecommendation) {
+			t.Errorf("%s %q: error %v", tt.typ, tt.in, err)
+		}
+	}
+	if BudgetMainValue(domain.MoneyFromPesos(12000)) != "12000.00" {
+		t.Error("BudgetMainValue")
+	}
+}

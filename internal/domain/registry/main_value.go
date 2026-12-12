@@ -1,0 +1,44 @@
+package registry
+
+import (
+	"fmt"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/mashats/meta-ads-manager/internal/domain"
+)
+
+var plainAmount = regexp.MustCompile(`^[0-9]{1,12}(\.[0-9]{1,2})?$`)
+
+// CanonicalMainValue lleva main_value a la forma con la que se calcula el
+// fingerprint, para que la recomendación y el cambio ejecutado se comparen
+// igual (DECISIONES.md #25):
+//   - presupuesto: el monto nuevo en pesos, sin separadores de miles, con 2
+//     decimales ("12000" → "12000.00");
+//   - pausar o activar: vacío (el tipo ya dice qué cambia);
+//   - el resto: tal cual.
+func CanonicalMainValue(t Type, v string) (string, error) {
+	v = strings.TrimSpace(v)
+	switch t {
+	case TypePause, TypeActivate:
+		return "", nil
+	case TypeBudgetUp, TypeBudgetDown:
+		if !plainAmount.MatchString(v) {
+			return "", fmt.Errorf("%w: para presupuesto, main_value es el monto nuevo en pesos sin separadores de miles (ej: 12000 o 12000.50), recibido %q", ErrInvalidRecommendation, v)
+		}
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || f <= 0 {
+			return "", fmt.Errorf("%w: el monto tiene que ser mayor a cero, recibido %q", ErrInvalidRecommendation, v)
+		}
+		return BudgetMainValue(domain.Money{Cents: int64(math.Round(f * 100))}), nil
+	default:
+		return v, nil
+	}
+}
+
+// BudgetMainValue es el main_value canónico de un presupuesto nuevo.
+func BudgetMainValue(m domain.Money) string {
+	return fmt.Sprintf("%d.%02d", m.Cents/100, m.Cents%100)
+}
