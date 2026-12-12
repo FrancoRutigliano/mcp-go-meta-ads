@@ -55,12 +55,13 @@ func (uc *GetInsights) Execute(ctx context.Context, campaignID string, rng *doma
 		return nil, domain.DateRange{}, err
 	}
 
+	objectives := objectivesFor(ctx, uc.reader, campaignID, "app.GetInsights")
 	days := applied.Days()
 	out := make([]CampaignInsight, 0, len(insights))
 	for _, in := range insights {
 		out = append(out, CampaignInsight{
 			Insight: in,
-			Eval:    Evaluate(in.Metrics, days, uc.th, uc.su),
+			Eval:    EvaluateFor(in.Metrics, days, objectives[in.CampaignID], uc.th, uc.su),
 		})
 	}
 	return out, applied, nil
