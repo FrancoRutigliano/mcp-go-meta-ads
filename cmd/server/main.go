@@ -60,6 +60,8 @@ func main() {
 	getFunnel := app.NewGetFunnel(reader)
 	getAdPerformance := app.NewGetAdPerformance(reader, cfg.Thresholds, cfg.Sufficiency)
 	getBudgets := app.NewGetBudgets(reader)
+	getAdSetPerformance := app.NewGetAdSetPerformance(reader, cfg.Thresholds, cfg.Sufficiency)
+	getDailyTrend := app.NewGetDailyTrend(reader)
 
 	// Escritura: store de propuestas en memoria + par propose/confirm. El mismo
 	// cliente Meta implementa lectura y escritura; el confirm audita vía slog.
@@ -75,6 +77,8 @@ func main() {
 		Audience:      getAudienceBreakdown,
 		Funnel:        getFunnel,
 		AdPerformance: getAdPerformance,
+		AdSetPerf:     getAdSetPerformance,
+		DailyTrend:    getDailyTrend,
 		Budgets:       getBudgets,
 		ProposeStatus: proposeStatus,
 		ProposeBudget: proposeBudget,
