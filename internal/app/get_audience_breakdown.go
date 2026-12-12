@@ -64,13 +64,19 @@ func (uc *GetAudienceBreakdown) Execute(ctx context.Context, campaignID string, 
 		return EvaluatedBreakdown{}, domain.DateRange{}, err
 	}
 
+	// Sin campaña el desglose mezcla objetivos distintos: se evalúa por ventas
+	// y no se gasta una llamada en leerlos.
+	objective := domain.ObjectiveUnknown
+	if campaignID != "" {
+		objective = objectivesFor(ctx, uc.reader, campaignID, op)[campaignID]
+	}
 	days := applied.Days()
 	segments := make([]EvaluatedSegment, 0, len(br.Segments))
 	for _, s := range br.Segments {
 		segments = append(segments, EvaluatedSegment{
 			Label:   s.Label,
 			Metrics: s.Metrics,
-			Eval:    Evaluate(s.Metrics, days, uc.th, uc.su),
+			Eval:    EvaluateFor(s.Metrics, days, objective, uc.th, uc.su),
 		})
 	}
 	return EvaluatedBreakdown{Dimension: br.Dimension, Segments: segments}, applied, nil
