@@ -25,4 +25,5 @@ func assertReadOnly(t *testing.T, tool mcp.Tool) {
 func TestTools_AreAnnotatedReadOnly(t *testing.T) {
 	assertReadOnly(t, campaignsTool())
 	assertReadOnly(t, insightsTool())
+	assertReadOnly(t, recommendationsTool())
 }
