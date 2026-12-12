@@ -24,6 +24,9 @@ type Store struct {
 	adStates   map[string]registry.AdStateRecord
 	history    []registry.AdStateChange
 	spend      map[string]registry.SpendGuard
+
+	lastApprovalStep int64
+	hasApprovalStep  bool
 }
 
 var _ ports.RegistryStore = (*Store)(nil)

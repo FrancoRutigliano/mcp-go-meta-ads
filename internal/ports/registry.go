@@ -101,8 +101,15 @@ type StockChecker interface {
 	InStock(ctx context.Context, productID string) (bool, error)
 }
 
+// ApprovalStepStore guarda el último código de aprobación usado, para que un
+// código de 6 dígitos sirva una sola vez.
+type ApprovalStepStore interface {
+	ConsumeApprovalStep(ctx context.Context, step int64) (bool, error)
+}
+
 // RegistryStore reúne todos los puertos del registro compartido.
 type RegistryStore interface {
+	ApprovalStepStore
 	RecommendationStore
 	ExecutionLog
 	SpendGuardStore
