@@ -1,0 +1,121 @@
+// Package registry modela el registro compartido del sistema de anuncios:
+// recomendaciones, resultados, lecciones, estados de anuncios y freno de gasto
+// (docs/ORQUESTACION.md, secciones 5.5 y 6). Es lógica pura: no conoce la base
+// de datos ni Meta.
+package registry
+
+// TargetType es el nivel de Meta sobre el que actúa una recomendación.
+type TargetType string
+
+const (
+	TargetCampaign TargetType = "campaign"
+	TargetAdSet    TargetType = "adset"
+	TargetAd       TargetType = "ad"
+)
+
+// Valid indica si el nivel está soportado.
+func (t TargetType) Valid() bool {
+	return t == TargetCampaign || t == TargetAdSet || t == TargetAd
+}
+
+// Variable es la única cosa que cambia una prueba (regla de oro, sección 8).
+type Variable string
+
+const (
+	VariableAudience Variable = "audience"
+	VariableCopy     Variable = "copy"
+	VariableCreative Variable = "creative"
+	VariableVoice    Variable = "voice"
+	VariableBudget   Variable = "budget"
+	VariableStatus   Variable = "status"
+)
+
+var validVariables = map[Variable]bool{
+	VariableAudience: true, VariableCopy: true, VariableCreative: true,
+	VariableVoice: true, VariableBudget: true, VariableStatus: true,
+}
+
+// Valid indica si la variable está soportada.
+func (v Variable) Valid() bool { return validVariables[v] }
+
+// Type es el tipo de cambio que propone una recomendación.
+type Type string
+
+const (
+	TypePause          Type = "pause"
+	TypeActivate       Type = "activate"
+	TypeBudgetUp       Type = "budget_up"
+	TypeBudgetDown     Type = "budget_down"
+	TypeNewCampaign    Type = "new_campaign"
+	TypeNewAd          Type = "new_ad"
+	TypeNewVariant     Type = "new_variant"
+	TypeAudienceChange Type = "audience_change"
+	TypeCopyChange     Type = "copy_change"
+	TypeKeep           Type = "keep"
+)
+
+// allowedVariables fija qué variable puede declarar cada tipo. Un tipo sin
+// entrada (nil) acepta cualquier variable válida: una campaña nueva no es una
+// prueba de una sola variable y "mantener" no cambia nada.
+var allowedVariables = map[Type][]Variable{
+	TypePause:          {VariableStatus},
+	TypeActivate:       {VariableStatus},
+	TypeBudgetUp:       {VariableBudget},
+	TypeBudgetDown:     {VariableBudget},
+	TypeNewAd:          {VariableCreative},
+	TypeNewVariant:     {VariableCreative, VariableVoice},
+	TypeAudienceChange: {VariableAudience},
+	TypeCopyChange:     {VariableCopy},
+	TypeNewCampaign:    nil,
+	TypeKeep:           nil,
+}
+
+// Valid indica si el tipo está soportado.
+func (t Type) Valid() bool {
+	_, ok := allowedVariables[t]
+	return ok
+}
+
+// Allows indica si el tipo puede declarar esa variable como la que cambia.
+func (t Type) Allows(v Variable) bool {
+	if !t.Valid() || !v.Valid() {
+		return false
+	}
+	allowed := allowedVariables[t]
+	if allowed == nil {
+		return true
+	}
+	for _, a := range allowed {
+		if a == v {
+			return true
+		}
+	}
+	return false
+}
+
+// Status es el estado de una recomendación en su ciclo de vida.
+type Status string
+
+const (
+	StatusProposed Status = "proposed"
+	StatusApproved Status = "approved"
+	StatusRejected Status = "rejected"
+	StatusExecuted Status = "executed"
+	StatusMeasured Status = "measured"
+	StatusFailed   Status = "failed"
+)
+
+// Metrics son métricas numéricas por nombre (ej. "ctr", "cpa").
+type Metrics map[string]float64
+
+// Clone devuelve una copia independiente.
+func (m Metrics) Clone() Metrics {
+	if m == nil {
+		return nil
+	}
+	out := make(Metrics, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
+}
