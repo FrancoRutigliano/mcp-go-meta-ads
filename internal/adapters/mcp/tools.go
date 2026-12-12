@@ -269,7 +269,7 @@ func campaignsTool() mcp.Tool {
 // insightsTool define el esquema de la tool get_campaigns_insights.
 func insightsTool() mcp.Tool {
 	return mcp.NewTool("get_campaigns_insights",
-		mcp.WithDescription("Devuelve el rendimiento (gasto, impresiones, clics, alcance, CTR, CPC) de las campañas para un período. Si no se indica período, usa los últimos 30 días."),
+		mcp.WithDescription("Devuelve el rendimiento (gasto, impresiones, clics, alcance, CTR, CPC, clics salientes y reproducciones completas) de las campañas para un período. Cada campaña se evalúa según su objetivo: las de ventas por ROAS y CPA; las de tráfico por costo por clic en enlace; las de reconocimiento, interacción o clientes potenciales por entrega y CPM. Si no se indica período, usa los últimos 30 días."),
 		// Es de solo lectura: no modifica nada (Constitución, solo lectura).
 		mcp.WithReadOnlyHintAnnotation(true),
 		mcp.WithDestructiveHintAnnotation(false),
