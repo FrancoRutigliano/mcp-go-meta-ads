@@ -3,6 +3,8 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,14 +34,47 @@ type envelope struct {
 
 func registryHandlers(t *testing.T, v registryapp.ApprovalVerifier) (map[string]server.ToolHandlerFunc, *memregistry.Store) {
 	t.Helper()
+	h, store, _ := registryFixture(t, v)
+	return h, store
+}
+
+// registryFixture devuelve también el servicio: aprobar y fijar el tope ya no
+// son herramientas (las hace Franco en la página), así que los tests los
+// hacen directo sobre el servicio.
+func registryFixture(t *testing.T, v registryapp.ApprovalVerifier) (map[string]server.ToolHandlerFunc, *memregistry.Store, *registryapp.Service) {
+	t.Helper()
 	loc, _ := time.LoadLocation("America/Argentina/Buenos_Aires")
 	store := memregistry.New()
 	svc := registryapp.New(store, v, loc, func() time.Time { return time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC) })
 	out := map[string]server.ToolHandlerFunc{}
-	for _, st := range registryTools(svc) {
+	for _, st := range registryTools(svc, fakeLinks{}) {
 		out[st.Tool.Name] = st.Handler
 	}
-	return out, store
+	return out, store, svc
+}
+
+type fakeLinks struct{}
+
+var linkExpiry = time.Date(2026, 12, 14, 15, 0, 0, 0, time.UTC)
+
+func (fakeLinks) Recommendation(id int64) (string, time.Time) {
+	return fmt.Sprintf("https://mcp.example/aprobar?t=rec-%d", id), linkExpiry
+}
+
+func (fakeLinks) DailyCap() (string, time.Time) { return "https://mcp.example/tope?t=cap", linkExpiry }
+
+func mustApprove(t *testing.T, svc *registryapp.Service, id int64) {
+	t.Helper()
+	if _, err := svc.ApproveRecommendation(context.Background(), id, "franco", "x"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustSetCap(t *testing.T, svc *registryapp.Service, pesos float64) {
+	t.Helper()
+	if _, err := svc.SetDailyCap(context.Background(), domain.MoneyFromPesos(pesos), "franco", "x"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func callTool(t *testing.T, h server.ToolHandlerFunc, args map[string]any) (envelope, *mcp.CallToolResult) {
@@ -65,8 +100,8 @@ func recArgs() map[string]any {
 
 func TestRegistryToolNames(t *testing.T) {
 	h, _ := registryHandlers(t, allowApprovals{})
-	want := []string{"log_recommendation", "get_recommendations_log", "approve_recommendation", "reject_recommendation",
-		"log_outcome", "get_learnings", "upsert_learning", "set_ad_state", "get_ad_states", "get_spend_guard", "set_daily_cap"}
+	want := []string{"log_recommendation", "get_recommendations_log", "get_approval_link", "reject_recommendation",
+		"log_outcome", "get_learnings", "upsert_learning", "set_ad_state", "get_ad_states", "get_spend_guard"}
 	for _, name := range want {
 		if h[name] == nil {
 			t.Errorf("falta la herramienta %s", name)
@@ -120,25 +155,86 @@ func TestLogRecommendationToolRejectsInvalid(t *testing.T) {
 	}
 }
 
-func TestApproveToolFailsClosed(t *testing.T) {
-	h, _ := registryHandlers(t, registryapp.DenyAll{})
+func TestAgentCannotApproveOrSetCap(t *testing.T) {
+	// Franco aprueba y fija el tope en la página con su código: ninguna
+	// herramienta acepta un código ni aprueba (DECISIONES.md #35).
+	loc, _ := time.LoadLocation("UTC")
+	svc := registryapp.New(memregistry.New(), allowApprovals{}, loc, time.Now)
+	for _, st := range registryTools(svc, fakeLinks{}) {
+		if st.Tool.Name == "approve_recommendation" || st.Tool.Name == "set_daily_cap" {
+			t.Errorf("%s no puede estar al alcance del agente", st.Tool.Name)
+		}
+		for name := range st.Tool.InputSchema.Properties {
+			if name == "proof" || name == "code" {
+				t.Errorf("%s acepta %q: el código lo pone sólo Franco", st.Tool.Name, name)
+			}
+		}
+	}
+}
+
+func TestApprovalLinkForPendingRecommendation(t *testing.T) {
+	h, _, _ := registryFixture(t, allowApprovals{})
 	callTool(t, h["log_recommendation"], recArgs())
 
-	env, _ := callTool(t, h["approve_recommendation"], map[string]any{"id": 1.0, "approved_by": "franco"})
+	env, _ := callTool(t, h["get_approval_link"], map[string]any{"for": "recommendation", "recommendation_id": 1.0})
 
-	if env.OK || env.Error.Code != "approval_unverified" {
-		t.Fatalf("respuesta: %+v", env)
+	var data map[string]any
+	_ = json.Unmarshal(env.Data, &data)
+	if !env.OK || data["url"] != "https://mcp.example/aprobar?t=rec-1" || data["expires_at"] != "2026-12-14T15:00:00Z" {
+		t.Fatalf("respuesta: %+v %v", data, env.Error)
+	}
+	rec, _ := data["recommendation"].(map[string]any)
+	if rec["main_value"] != "texto nuevo" || rec["status"] != "proposed" {
+		t.Errorf("recomendación: %+v", rec)
+	}
+	if !strings.Contains(fmt.Sprint(data["next_step"]), "get_recommendations_log") {
+		t.Errorf("tiene que decirle al agente cómo enterarse de la aprobación: %v", data["next_step"])
+	}
+}
+
+func TestApprovalLinkErrors(t *testing.T) {
+	h, _, svc := registryFixture(t, allowApprovals{})
+	callTool(t, h["log_recommendation"], recArgs())
+	mustApprove(t, svc, 1)
+
+	tests := []struct {
+		name string
+		args map[string]any
+		code string
+	}{
+		{"ya aprobada", map[string]any{"for": "recommendation", "recommendation_id": 1.0}, "invalid_input"},
+		{"inexistente", map[string]any{"for": "recommendation", "recommendation_id": 99.0}, "not_found"},
+		{"sin id", map[string]any{"for": "recommendation"}, "invalid_input"},
+		{"tipo de link desconocido", map[string]any{"for": "todo"}, "invalid_input"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env, _ := callTool(t, h["get_approval_link"], tt.args)
+			if env.OK || env.Error.Code != tt.code {
+				t.Errorf("respuesta: %+v", env.Error)
+			}
+		})
+	}
+}
+
+func TestApprovalLinkForDailyCap(t *testing.T) {
+	h, _, _ := registryFixture(t, allowApprovals{})
+
+	env, _ := callTool(t, h["get_approval_link"], map[string]any{"for": "daily_cap"})
+
+	var data map[string]any
+	_ = json.Unmarshal(env.Data, &data)
+	if !env.OK || data["url"] != "https://mcp.example/tope?t=cap" {
+		t.Fatalf("respuesta: %+v %v", data, env.Error)
 	}
 }
 
 func TestApproveRejectAndList(t *testing.T) {
-	h, _ := registryHandlers(t, allowApprovals{})
+	h, _, svc := registryFixture(t, allowApprovals{})
 	callTool(t, h["log_recommendation"], recArgs())
 	callTool(t, h["log_recommendation"], recArgs())
 
-	if env, _ := callTool(t, h["approve_recommendation"], map[string]any{"id": 1.0, "approved_by": "franco", "proof": "x"}); !env.OK {
-		t.Fatalf("aprobar: %+v", env.Error)
-	}
+	mustApprove(t, svc, 1)
 	if env, _ := callTool(t, h["reject_recommendation"], map[string]any{"id": 2.0, "reason": "repetida"}); !env.OK {
 		t.Fatalf("rechazar: %+v", env.Error)
 	}
@@ -148,28 +244,22 @@ func TestApproveRejectAndList(t *testing.T) {
 	if !env.OK || len(list) != 1 || list[0]["approved_by"] != "franco" {
 		t.Errorf("lista: %+v", list)
 	}
-	if env, _ := callTool(t, h["approve_recommendation"], map[string]any{"id": 99.0, "approved_by": "franco"}); env.Error.Code != "not_found" {
-		t.Errorf("inexistente: %+v", env.Error)
-	}
-	if env, _ := callTool(t, h["approve_recommendation"], map[string]any{"approved_by": "franco"}); env.Error.Code != "invalid_input" {
-		t.Errorf("sin id: %+v", env.Error)
-	}
 	if env, _ := callTool(t, h["get_recommendations_log"], map[string]any{"since": "ayer"}); env.Error.Code != "invalid_input" {
 		t.Errorf("fecha inválida: %+v", env.Error)
 	}
 }
 
 func TestLogOutcomeTool(t *testing.T) {
-	h, store := registryHandlers(t, allowApprovals{})
+	h, store, svc := registryFixture(t, allowApprovals{})
 	callTool(t, h["log_recommendation"], recArgs())
-	callTool(t, h["approve_recommendation"], map[string]any{"id": 1.0, "approved_by": "franco"})
+	mustApprove(t, svc, 1)
 
 	env, _ := callTool(t, h["log_outcome"], map[string]any{"recommendation_id": 1.0, "window_days": 7.0, "primary_metric": "ctr", "metrics_after": map[string]any{"ctr": 1.3}})
 	if env.OK || env.Error.Code != "invalid_input" {
 		t.Fatalf("sin ejecutar no se mide: %+v", env)
 	}
 
-	callTool(t, h["set_daily_cap"], map[string]any{"amount": 1000.0, "approved_by": "franco"})
+	mustSetCap(t, svc, 1000)
 	if err := store.ClaimExecution(context.Background(), 1, "2026-12-12", domain.Money{}); err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +312,7 @@ func TestAdStateTools(t *testing.T) {
 }
 
 func TestSpendGuardTools(t *testing.T) {
-	h, _ := registryHandlers(t, allowApprovals{})
+	h, _, svc := registryFixture(t, allowApprovals{})
 
 	env, _ := callTool(t, h["get_spend_guard"], nil)
 	var empty map[string]any
@@ -231,9 +321,7 @@ func TestSpendGuardTools(t *testing.T) {
 		t.Fatalf("sin tope: %+v", empty)
 	}
 
-	if env, _ := callTool(t, h["set_daily_cap"], map[string]any{"amount": 15000.0, "approved_by": "franco", "proof": "x"}); !env.OK {
-		t.Fatalf("fijar tope: %+v", env.Error)
-	}
+	mustSetCap(t, svc, 15000)
 	env, _ = callTool(t, h["get_spend_guard"], nil)
 	var g map[string]any
 	_ = json.Unmarshal(env.Data, &g)
@@ -245,8 +333,8 @@ func TestSpendGuardTools(t *testing.T) {
 func TestRegistryToolAnnotations(t *testing.T) {
 	loc, _ := time.LoadLocation("UTC")
 	svc := registryapp.New(memregistry.New(), registryapp.DenyAll{}, loc, time.Now)
-	readOnly := map[string]bool{"get_recommendations_log": true, "get_learnings": true, "get_ad_states": true, "get_spend_guard": true}
-	for _, st := range registryTools(svc) {
+	readOnly := map[string]bool{"get_recommendations_log": true, "get_learnings": true, "get_ad_states": true, "get_spend_guard": true, "get_approval_link": true}
+	for _, st := range registryTools(svc, fakeLinks{}) {
 		a := st.Tool.Annotations
 		if readOnly[st.Tool.Name] {
 			assertReadOnly(t, st.Tool)

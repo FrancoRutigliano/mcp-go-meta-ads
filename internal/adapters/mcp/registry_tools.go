@@ -11,12 +11,14 @@ import (
 )
 
 // registryTools devuelve las herramientas del registro compartido (sección 5.5).
-// Ninguna toca Meta: escriben sólo en la base del registro.
-func registryTools(svc *registryapp.Service) []server.ServerTool {
-	return []server.ServerTool{
+// Ninguna toca Meta: escriben sólo en la base del registro. Aprobar y fijar el
+// tope no son herramientas: los hace Franco en la página con su código
+// (DECISIONES.md #35). Sin links (falta PUBLIC_URL o la clave del código),
+// get_approval_link no se publica.
+func registryTools(svc *registryapp.Service, links ApprovalLinks) []server.ServerTool {
+	tools := []server.ServerTool{
 		{Tool: logRecommendationTool(), Handler: logRecommendationHandler(svc)},
 		{Tool: recommendationsLogTool(), Handler: recommendationsLogHandler(svc)},
-		{Tool: approveRecommendationTool(), Handler: approveRecommendationHandler(svc)},
 		{Tool: rejectRecommendationTool(), Handler: rejectRecommendationHandler(svc)},
 		{Tool: logOutcomeTool(), Handler: logOutcomeHandler(svc)},
 		{Tool: getLearningsTool(), Handler: getLearningsHandler(svc)},
@@ -24,8 +26,11 @@ func registryTools(svc *registryapp.Service) []server.ServerTool {
 		{Tool: setAdStateTool(), Handler: setAdStateHandler(svc)},
 		{Tool: getAdStatesTool(), Handler: getAdStatesHandler(svc)},
 		{Tool: getSpendGuardTool(), Handler: getSpendGuardHandler(svc)},
-		{Tool: setDailyCapTool(), Handler: setDailyCapHandler(svc)},
 	}
+	if links != nil {
+		tools = append(tools, server.ServerTool{Tool: approvalLinkTool(), Handler: approvalLinkHandler(svc, links)})
+	}
+	return tools
 }
 
 // Anotaciones: lectura del registro, o escritura en el registro sin tocar Meta.
@@ -107,31 +112,6 @@ func recommendationsLogHandler(svc *registryapp.Service) server.ToolHandlerFunc 
 			return jsonFail("get_recommendations_log", err), nil
 		}
 		return jsonOK(toRecDTOs(list), ""), nil
-	}
-}
-
-func approveRecommendationTool() mcp.Tool {
-	return newTool("approve_recommendation",
-		"Marca una recomendación como aprobada por Franco. Sólo funciona con una prueba verificable de que la aprobación es de Franco (proof); si no se puede verificar, responde approval_unverified y no aprueba nada. Una aprobación autoriza una sola ejecución y vence a las 48 horas. Responde JSON.",
-		registryWrite(),
-		mcp.WithNumber("id", mcp.Required(), mcp.Description("Id de la recomendación.")),
-		mcp.WithString("approved_by", mcp.Required(), mcp.Description("Quién aprueba.")),
-		mcp.WithString("proof", mcp.Description("Prueba de la aprobación de Franco.")),
-	)
-}
-
-func approveRecommendationHandler(svc *registryapp.Service) server.ToolHandlerFunc {
-	const tool = "approve_recommendation"
-	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		id, err := argID(req, "id", true)
-		if err != nil {
-			return jsonFail(tool, err), nil
-		}
-		rec, err := svc.ApproveRecommendation(ctx, id, req.GetString("approved_by", ""), req.GetString("proof", ""))
-		if err != nil {
-			return jsonFail(tool, err), nil
-		}
-		return jsonOK(toRecDTO(rec), ""), nil
 	}
 }
 

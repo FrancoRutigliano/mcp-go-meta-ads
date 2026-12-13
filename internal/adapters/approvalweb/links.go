@@ -1,0 +1,33 @@
+package approvalweb
+
+import (
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Links arma las URL completas que Duet le pasa a Franco.
+type Links struct {
+	base   string
+	signer *Signer
+}
+
+// NewLinks recibe la URL pública del servidor (PUBLIC_URL).
+func NewLinks(publicURL string, signer *Signer) Links {
+	return Links{base: strings.TrimSuffix(publicURL, "/"), signer: signer}
+}
+
+// Recommendation es el link para aprobar una recomendación.
+func (l Links) Recommendation(id int64) (string, time.Time) {
+	return l.build(PathApprove, SubjectRecommendation, id)
+}
+
+// DailyCap es el link para fijar el tope de gasto diario.
+func (l Links) DailyCap() (string, time.Time) {
+	return l.build(PathDailyCap, SubjectDailyCap, 0)
+}
+
+func (l Links) build(path string, s Subject, id int64) (string, time.Time) {
+	token, expires := l.signer.Sign(s, id)
+	return l.base + path + "?t=" + url.QueryEscape(token), expires
+}

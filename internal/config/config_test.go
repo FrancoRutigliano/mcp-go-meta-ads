@@ -271,3 +271,31 @@ func TestDefaultAPIVersion_IsCurrent(t *testing.T) {
 		t.Errorf("defaultAPIVersion = %q, want v25.0", defaultAPIVersion)
 	}
 }
+
+func TestLoad_PublicURLForApprovalPage(t *testing.T) {
+	base := map[string]string{"META_TOKEN": "t", "META_AD_ACCOUNT_ID": "act_1"}
+	tests := []struct {
+		name, value, want string
+		wantErr           bool
+	}{
+		{name: "vacía", value: "", want: ""},
+		{name: "https, sin barra final", value: " https://mcp.example.com/ ", want: "https://mcp.example.com"},
+		{name: "http plano", value: "http://mcp.example.com", wantErr: true},
+		{name: "no es URL", value: "mcp", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := map[string]string{"PUBLIC_URL": tt.value}
+			for k, v := range base {
+				env[k] = v
+			}
+			cfg, err := Load(envMap(env))
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("error = %v", err)
+			}
+			if err == nil && cfg.PublicURL != tt.want {
+				t.Errorf("PublicURL = %q, quería %q", cfg.PublicURL, tt.want)
+			}
+		})
+	}
+}

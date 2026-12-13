@@ -31,6 +31,9 @@ type Deps struct {
 	// Registry es el registro compartido (sección 5.5). nil = sin base: sus
 	// herramientas no se publican.
 	Registry *registryapp.Service
+	// ApprovalLinks arma los links de la página de aprobación. nil = la página
+	// está apagada y get_approval_link no se publica.
+	ApprovalLinks ApprovalLinks
 }
 
 // NewServer construye el servidor MCP con las tools registradas: lectura y el
@@ -62,7 +65,7 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 
 	// Registro compartido: memoria común de Duet (escribe sólo en la base).
 	if d.Registry != nil {
-		s.AddTools(registryTools(d.Registry)...)
+		s.AddTools(registryTools(d.Registry, d.ApprovalLinks)...)
 	}
 
 	// Tiendanube: sólo lectura.

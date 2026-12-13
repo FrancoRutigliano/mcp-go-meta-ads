@@ -359,7 +359,7 @@ func confirmActionTool() mcp.Tool {
 		),
 		mcp.WithNumber("recommendation_id",
 			mcp.Required(),
-			mcp.Description("El id de la recomendación aprobada (log_recommendation + approve_recommendation) que corresponde a este cambio."),
+			mcp.Description("El id de la recomendación aprobada (log_recommendation, y Franco la aprueba en el link de get_approval_link) que corresponde a este cambio."),
 		),
 		mcp.WithString("confirmed_by",
 			mcp.Description("Quién confirma el cambio (queda registrado en la auditoría). Opcional."),

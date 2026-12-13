@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"os"
 	"time"
 
+	"github.com/mashats/meta-ads-manager/internal/adapters/approvalweb"
+	mcpadapter "github.com/mashats/meta-ads-manager/internal/adapters/mcp"
 	"github.com/mashats/meta-ads-manager/internal/adapters/postgres"
 	"github.com/mashats/meta-ads-manager/internal/adapters/totp"
 	"github.com/mashats/meta-ads-manager/internal/app"
@@ -20,16 +23,29 @@ import (
 const (
 	migrateTimeout = 30 * time.Second
 	brakeInterval  = time.Hour
+	// approvalLinkTTL coincide con lo que dura una aprobación (DECISIONES.md #18).
+	approvalLinkTTL = 48 * time.Hour
 )
+
+// registryParts es lo que arma buildRegistry. Todo en nil si el registro está
+// apagado; pages y links en nil si la página de aprobación está apagada.
+type registryParts struct {
+	svc   *registryapp.Service
+	gate  app.ExecutionGate
+	brake brake.Store
+	pages http.Handler
+	links mcpadapter.ApprovalLinks
+	close func()
+}
 
 // buildRegistry abre la base del registro y aplica las migraciones. Sin
 // DATABASE_URL el registro queda apagado y se avisa en el log. Si la URL está
 // pero la base no responde, no se arranca: un registro roto en silencio haría
 // que los frenos fallen sin explicación.
-func buildRegistry(cfg *config.Config, stock ports.StockChecker) (*registryapp.Service, app.ExecutionGate, brake.Store, func()) {
+func buildRegistry(cfg *config.Config, stock ports.StockChecker) registryParts {
 	if cfg.DatabaseURL == "" {
 		slog.Warn("DATABASE_URL vacía: el registro compartido está apagado y sus herramientas no se publican")
-		return nil, nil, nil, func() {}
+		return registryParts{close: func() {}}
 	}
 	db, err := postgres.Open(cfg.DatabaseURL)
 	if err != nil {
@@ -48,17 +64,37 @@ func buildRegistry(cfg *config.Config, stock ports.StockChecker) (*registryapp.S
 	gate := guards.New(guards.Deps{Recs: store, Spend: store, Claimer: store, Stock: stock, Log: store},
 		cfg.Timezone, time.Now)
 	slog.Info("registro compartido listo", "timezone", cfg.Timezone.String(), "approvals", mode)
-	return svc, gate, store, func() {
+	parts := registryParts{svc: svc, gate: gate, brake: store, close: func() {
 		if err := db.Close(); err != nil {
 			slog.Error("no se pudo cerrar la base del registro", "error", err)
 		}
+	}}
+	parts.pages, parts.links = approvalPages(cfg, svc)
+	return parts
+}
+
+// approvalPages arma la página donde Franco aprueba con su código
+// (DECISIONES.md #35). Necesita la clave del código y la URL pública; sin
+// alguna de las dos queda apagada y el agente no recibe links.
+func approvalPages(cfg *config.Config, svc *registryapp.Service) (http.Handler, mcpadapter.ApprovalLinks) {
+	if cfg.ApprovalTOTPSecret == "" || cfg.PublicURL == "" {
+		slog.Warn("página de aprobación apagada: falta APPROVAL_TOTP_SECRET o PUBLIC_URL")
+		return nil, nil
 	}
+	key := approvalweb.DeriveKey(totp.NormalizeSecret(cfg.ApprovalTOTPSecret))
+	signer, err := approvalweb.NewSigner(key, approvalLinkTTL, time.Now)
+	if err != nil {
+		slog.Error("no se pudo armar la página de aprobación; no se puede arrancar", "error", err)
+		os.Exit(1)
+	}
+	slog.Info("página de aprobación lista", "url", cfg.PublicURL+approvalweb.PathApprove)
+	return approvalweb.NewHandler(signer, svc, cfg.PublicURL, slog.Default()), approvalweb.NewLinks(cfg.PublicURL, signer)
 }
 
 // approvalVerifier elige cómo se verifican las aprobaciones. Sin clave, se
 // rechaza todo (DECISIONES.md #3). Con una clave inválida no se arranca: sería
 // un freno roto que nadie ve.
-func approvalVerifier(cfg *config.Config, steps totp.StepStore) (registryapp.ApprovalVerifier, string) {
+func approvalVerifier(cfg *config.Config, steps totp.Store) (registryapp.ApprovalVerifier, string) {
 	if cfg.ApprovalTOTPSecret == "" {
 		slog.Warn("APPROVAL_TOTP_SECRET vacía: toda aprobación se rechaza; generala con go run ./cmd/totp-setup")
 		return registryapp.DenyAll{}, "deny_all"

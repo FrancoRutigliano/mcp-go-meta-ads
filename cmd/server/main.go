@@ -18,6 +18,7 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/mark3labs/mcp-go/server"
 
+	"github.com/mashats/meta-ads-manager/internal/adapters/approvalweb"
 	mcpadapter "github.com/mashats/meta-ads-manager/internal/adapters/mcp"
 	"github.com/mashats/meta-ads-manager/internal/adapters/memstore"
 	"github.com/mashats/meta-ads-manager/internal/adapters/meta"
@@ -73,12 +74,12 @@ func main() {
 	proposeBudget := app.NewProposeBudget(reader, proposals, cfg.Guardrails, cfg.Thresholds, cfg.Sufficiency)
 	// Sin registro, gate es nil y confirm_action rechaza todo (DECISIONES.md #26).
 	storeSvc, stock := buildStore(cfg)
-	registrySvc, gate, brakeStore, closeRegistry := buildRegistry(cfg, stock)
-	defer closeRegistry()
-	confirm := app.NewConfirmProposal(proposals, reader, reader, gate, slog.Default())
-	if gate != nil {
+	reg := buildRegistry(cfg, stock)
+	defer reg.close()
+	confirm := app.NewConfirmProposal(proposals, reader, reader, reg.gate, slog.Default())
+	if reg.gate != nil {
 		// Freno de emergencia cada hora (sección 11). Sin registro no hay tope.
-		brakeJob := brake.New(reader, brakeStore, cfg.Timezone, time.Now, brake.MaxNoSaleSpend(cfg.Thresholds))
+		brakeJob := brake.New(reader, reg.brake, cfg.Timezone, time.Now, brake.MaxNoSaleSpend(cfg.Thresholds))
 		brakeCtx, stopBrake := context.WithCancel(context.Background())
 		defer stopBrake()
 		go brakeJob.Every(brakeCtx, brakeInterval)
@@ -99,7 +100,8 @@ func main() {
 		ProposeStatus: proposeStatus,
 		ProposeBudget: proposeBudget,
 		Confirm:       confirm,
-		Registry:      registrySvc,
+		Registry:      reg.svc,
+		ApprovalLinks: reg.links,
 		Store:         storeSvc,
 	})
 
@@ -137,6 +139,9 @@ func main() {
 		MCPHandler: streamable,
 		Auth:       authCfg,
 		Metadata:   metadataConfig(cfg.OAuth),
+
+		ApprovalPages: reg.pages,
+		ApprovalPaths: []string{approvalweb.PathApprove, approvalweb.PathDailyCap},
 	})
 
 	addr := ":" + cfg.Port

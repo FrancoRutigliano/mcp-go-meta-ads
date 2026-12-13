@@ -43,6 +43,12 @@ type RouterConfig struct {
 	// OAuth configurado, anunciar un authorization server que no existe
 	// mandaría al cliente a un callejón sin salida.
 	Metadata *MetadataConfig
+
+	// ApprovalPages es la página donde Franco aprueba con su código, servida
+	// en ApprovalPaths sin el login del MCP: la protegen el link firmado y el
+	// código. Nil la omite.
+	ApprovalPages http.Handler
+	ApprovalPaths []string
 }
 
 // NewRouter compone el endpoint MCP, el documento de descubrimiento y el
@@ -69,6 +75,11 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// Tiendanube no manda nuestro bearer, y el handler no expone ni guarda nada.
 	root := http.NewServeMux()
 	root.Handle(webhookPrefix, tiendanubeWebhooks())
+	if cfg.ApprovalPages != nil {
+		for _, path := range cfg.ApprovalPaths {
+			root.Handle(path, cfg.ApprovalPages)
+		}
+	}
 	root.Handle("/", NewAuthMiddleware(cfg.Auth)(mux))
 	return root
 }

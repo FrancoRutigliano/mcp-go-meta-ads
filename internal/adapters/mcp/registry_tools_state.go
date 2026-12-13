@@ -7,7 +7,6 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
-	"github.com/mashats/meta-ads-manager/internal/domain"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 )
 
@@ -122,33 +121,5 @@ func getSpendGuardHandler(svc *registryapp.Service) server.ToolHandlerFunc {
 			return jsonFail("get_spend_guard", err), nil
 		}
 		return jsonOK(toSpendDTO(g, found), ""), nil
-	}
-}
-
-func setDailyCapTool() mcp.Tool {
-	return newTool("set_daily_cap",
-		"Fija el tope de gasto diario desde hoy, en la moneda de la cuenta. Sólo Franco: exige una prueba verificable (proof); si no se puede verificar, responde approval_unverified. Responde JSON.",
-		registryWrite(),
-		mcp.WithNumber("amount", mcp.Required(), mcp.Description("Tope diario, mayor a cero.")),
-		mcp.WithString("approved_by", mcp.Required()),
-		mcp.WithString("proof", mcp.Description("Prueba de la aprobación de Franco.")),
-	)
-}
-
-func setDailyCapHandler(svc *registryapp.Service) server.ToolHandlerFunc {
-	const tool = "set_daily_cap"
-	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		amount, err := argMoney(req, "amount")
-		if err != nil {
-			return jsonFail(tool, err), nil
-		}
-		if amount == nil {
-			amount = &domain.Money{}
-		}
-		g, err := svc.SetDailyCap(ctx, *amount, req.GetString("approved_by", ""), req.GetString("proof", ""))
-		if err != nil {
-			return jsonFail(tool, err), nil
-		}
-		return jsonOK(toSpendDTO(g, true), ""), nil
 	}
 }

@@ -124,3 +124,30 @@ func TestRouter_MCPEndpointStaysProtected(t *testing.T) {
 		})
 	}
 }
+
+// La página de aprobación queda fuera del login del MCP: Franco la abre desde
+// el teléfono con un link firmado. El resto sigue protegido.
+func TestRouter_ApprovalPagesArePublic(t *testing.T) {
+	pages := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+	})
+	h := NewRouter(RouterConfig{
+		Endpoint:      testEndpoint,
+		MCPHandler:    okHandler(),
+		Auth:          AuthConfig{Verifier: fakeVerifier{accept: testValidToken}},
+		ApprovalPages: pages,
+		ApprovalPaths: []string{"/aprobar", "/tope"},
+	})
+
+	for _, path := range []string{"/aprobar?t=x", "/tope?t=x"} {
+		if got := get(h, http.MethodGet, path, "").Code; got != http.StatusTeapot {
+			t.Errorf("%s: code = %d, tiene que llegar a la página sin token", path, got)
+		}
+	}
+	if got := get(h, http.MethodGet, "/aprobar/otra", "").Code; got != http.StatusUnauthorized {
+		t.Errorf("una ruta parecida no puede quedar abierta: code = %d", got)
+	}
+	if got := get(h, http.MethodPost, testEndpoint, "").Code; got != http.StatusUnauthorized {
+		t.Errorf("el MCP tiene que seguir protegido: code = %d", got)
+	}
+}

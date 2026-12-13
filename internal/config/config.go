@@ -49,6 +49,9 @@ type Config struct {
 	ApprovalTOTPSecret string
 	// Tiendanube es la conexión de sólo lectura con la tienda; apagada si falta.
 	Tiendanube TiendanubeConfig
+	// PublicURL es la URL pública del servidor (PUBLIC_URL), sin barra final.
+	// Con ella se arman los links de la página de aprobación; vacía = apagada.
+	PublicURL string
 }
 
 // Load lee la configuración usando la función getenv provista (normalmente
@@ -103,6 +106,11 @@ func Load(getenv func(string) string) (*Config, error) {
 		return nil, err
 	}
 
+	publicURL, err := loadPublicURL(getenv)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Config{
 		AccessToken: token,
 		AccountID:   account,
@@ -119,7 +127,21 @@ func Load(getenv func(string) string) (*Config, error) {
 
 		ApprovalTOTPSecret: strings.TrimSpace(getenv("APPROVAL_TOTP_SECRET")),
 		Tiendanube:         tn,
+		PublicURL:          publicURL,
 	}, nil
+}
+
+// loadPublicURL lee PUBLIC_URL. Es opcional, pero si está tiene que ser HTTPS:
+// por ahí viajan los links de aprobación.
+func loadPublicURL(getenv func(string) string) (string, error) {
+	raw := strings.TrimSpace(getenv("PUBLIC_URL"))
+	if raw == "" {
+		return "", nil
+	}
+	if err := requireHTTPS(raw, "PUBLIC_URL"); err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(raw, "/"), nil
 }
 
 // defaultTimezone es la zona horaria de la cuenta de Meta (DECISIONES.md #9).
