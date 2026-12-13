@@ -1,0 +1,160 @@
+// Package tiendanube es el adaptador de SÓLO LECTURA contra la API pública de
+// Tiendanube: productos, stock y pedidos. Es el único que conoce el token de la
+// tienda; nada de acá escribe en la tienda.
+package tiendanube
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mashats/meta-ads-manager/internal/domain"
+)
+
+const (
+	defaultBaseURL   = "https://api.tiendanube.com/v1"
+	defaultUserAgent = "Claude Duet Metrics"
+	defaultPerPage   = 200
+	// defaultMaxPages acota una consulta: 50 páginas de 200 son 10.000 pedidos.
+	defaultMaxPages = 50
+	requestTimeout  = 20 * time.Second
+	maxBodyBytes    = 20 << 20
+)
+
+// Client habla con la API de Tiendanube de una sola tienda.
+type Client struct {
+	token     string // secreto — no debe loguearse jamás
+	storeID   string
+	baseURL   string
+	userAgent string
+	http      *http.Client
+	perPage   int
+	maxPages  int
+}
+
+// Option configura el cliente.
+type Option func(*Client)
+
+// WithBaseURL cambia la URL de la API (tests).
+func WithBaseURL(u string) Option { return func(c *Client) { c.baseURL = strings.TrimRight(u, "/") } }
+
+// WithUserAgent cambia el User-Agent que exige Tiendanube.
+func WithUserAgent(ua string) Option {
+	return func(c *Client) {
+		if ua != "" {
+			c.userAgent = ua
+		}
+	}
+}
+
+// New arma el cliente para la tienda storeID.
+func New(token, storeID string, opts ...Option) *Client {
+	c := &Client{
+		token: token, storeID: storeID, baseURL: defaultBaseURL, userAgent: defaultUserAgent,
+		http: &http.Client{
+			Timeout: requestTimeout,
+			// El token va en un encabezado propio que Go no borra al redirigir:
+			// una redirección se trata como error y el token no sale de la API.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}, perPage: defaultPerPage, maxPages: defaultMaxPages,
+	}
+	for _, o := range opts {
+		o(c)
+	}
+	return c
+}
+
+// apiError es el cuerpo de error de Tiendanube.
+type apiError struct {
+	Code        int    `json:"code"`
+	Message     string `json:"message"`
+	Description string `json:"description"`
+}
+
+// errLastPage marca el 404 que Tiendanube devuelve al pasarse de la última página.
+var errLastPage = errors.New("última página")
+
+// get pide path con params y decodifica la respuesta en out.
+func (c *Client) get(ctx context.Context, op, path string, params url.Values, out any) error {
+	u := fmt.Sprintf("%s/%s%s", c.baseURL, c.storeID, path)
+	if len(params) > 0 {
+		u += "?" + params.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return domain.NewError(domain.KindInvalidInput, op, err)
+	}
+	req.Header.Set("Authentication", "bearer "+c.token)
+	req.Header.Set("User-Agent", c.userAgent)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return domain.NewError(domain.KindUpstream, op, fmt.Errorf("Tiendanube no respondió: %w", err))
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	if err != nil {
+		return domain.NewError(domain.KindUpstream, op, fmt.Errorf("no se pudo leer la respuesta: %w", err))
+	}
+	if resp.StatusCode != http.StatusOK {
+		return statusError(op, resp.StatusCode, body)
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		return domain.NewError(domain.KindUpstream, op, fmt.Errorf("respuesta ilegible de Tiendanube: %w", err))
+	}
+	return nil
+}
+
+func statusError(op string, status int, body []byte) error {
+	var ae apiError
+	_ = json.Unmarshal(body, &ae) // si no es JSON, queda el código HTTP
+	detail := fmt.Errorf("Tiendanube respondió %d: %s", status, strings.TrimSpace(ae.Message+" "+ae.Description))
+	switch {
+	case status == http.StatusNotFound && strings.HasPrefix(ae.Description, "Last page is"):
+		return errLastPage
+	case status == http.StatusNotFound:
+		return domain.NewError(domain.KindNotFound, op, detail)
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		return domain.NewError(domain.KindUnauthorized, op, detail)
+	case status == http.StatusTooManyRequests:
+		return domain.NewError(domain.KindRateLimited, op, detail)
+	case status == http.StatusBadRequest || status == http.StatusUnprocessableEntity:
+		return domain.NewError(domain.KindInvalidInput, op, detail)
+	}
+	return domain.NewError(domain.KindUpstream, op, detail)
+}
+
+// pages recorre las páginas de path hasta la última y junta los elementos.
+func pages[T any](ctx context.Context, c *Client, op, path string, params url.Values) ([]T, error) {
+	var all []T
+	for page := 1; ; page++ {
+		p := url.Values{}
+		for k, v := range params {
+			p[k] = v
+		}
+		p.Set("per_page", strconv.Itoa(c.perPage))
+		p.Set("page", strconv.Itoa(page))
+		var batch []T
+		err := c.get(ctx, op, path, p, &batch)
+		if errors.Is(err, errLastPage) {
+			return all, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, batch...)
+		if len(batch) < c.perPage {
+			return all, nil
+		}
+		if page == c.maxPages {
+			return nil, domain.NewError(domain.KindInvalidInput, op,
+				fmt.Errorf("la consulta trae más de %d resultados: acotá el período", c.maxPages*c.perPage))
+		}
+	}
+}
