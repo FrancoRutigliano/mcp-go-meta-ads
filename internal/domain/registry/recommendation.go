@@ -18,6 +18,7 @@ type Recommendation struct {
 	TargetID       string
 	Type           Type
 	Variable       Variable
+	MainValue      string // forma canónica; vacío en recomendaciones anteriores a la migración 00003
 	Hypothesis     string
 	ExpectedEffect string
 	Baseline       Metrics
@@ -64,6 +65,7 @@ func NewRecommendation(in NewRecommendationInput, now time.Time) (Recommendation
 		TargetID:       strings.TrimSpace(in.TargetID),
 		Type:           in.Type,
 		Variable:       in.Variable,
+		MainValue:      mainValue,
 		Hypothesis:     strings.TrimSpace(in.Hypothesis),
 		ExpectedEffect: strings.TrimSpace(in.ExpectedEffect),
 		Baseline:       in.Baseline.Clone(),

@@ -19,7 +19,7 @@ const (
 
 const recColumns = `id, created_at, target_type, target_id, type, variable_changed, hypothesis,
  expected_effect, baseline_metrics, (cost_estimate * 100)::bigint, status, approved_by,
- approved_at, rejected_reason, fingerprint`
+ approved_at, rejected_reason, fingerprint, main_value`
 
 // CreateRecommendation guarda una recomendación nueva.
 func (s *Store) CreateRecommendation(ctx context.Context, r registry.Recommendation) (registry.Recommendation, error) {
@@ -35,11 +35,11 @@ func (s *Store) CreateRecommendation(ctx context.Context, r registry.Recommendat
 	}
 	row := s.db.QueryRowContext(ctx, `INSERT INTO recommendations
  (created_at, target_type, target_id, type, variable_changed, hypothesis, expected_effect,
-  baseline_metrics, cost_estimate, status, fingerprint)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::numeric,$10,$11)
+  baseline_metrics, cost_estimate, status, fingerprint, main_value)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::numeric,$10,$11,$12)
  RETURNING `+recColumns,
 		r.CreatedAt, string(r.TargetType), r.TargetID, string(r.Type), string(r.Variable),
-		r.Hypothesis, r.ExpectedEffect, baseline, cost, string(r.Status), r.Fingerprint)
+		r.Hypothesis, r.ExpectedEffect, baseline, cost, string(r.Status), r.Fingerprint, nullable(r.MainValue))
 	out, err := scanRec(row)
 	if err != nil {
 		return registry.Recommendation{}, dbErr(op, err)
@@ -130,11 +130,11 @@ func scanRec(row scanner) (registry.Recommendation, error) {
 		targetType, typ, variable, status string
 		baseline                          []byte
 		cost                              sql.NullInt64
-		approvedBy, rejected              sql.NullString
+		approvedBy, rejected, mainValue   sql.NullString
 		approvedAt                        sql.NullTime
 	)
 	err := row.Scan(&r.ID, &r.CreatedAt, &targetType, &r.TargetID, &typ, &variable, &r.Hypothesis,
-		&r.ExpectedEffect, &baseline, &cost, &status, &approvedBy, &approvedAt, &rejected, &r.Fingerprint)
+		&r.ExpectedEffect, &baseline, &cost, &status, &approvedBy, &approvedAt, &rejected, &r.Fingerprint, &mainValue)
 	if err != nil {
 		return registry.Recommendation{}, err
 	}
@@ -143,7 +143,7 @@ func scanRec(row scanner) (registry.Recommendation, error) {
 	}
 	r.TargetType, r.Type = registry.TargetType(targetType), registry.Type(typ)
 	r.Variable, r.Status = registry.Variable(variable), registry.Status(status)
-	r.ApprovedBy, r.RejectedReason = approvedBy.String, rejected.String
+	r.ApprovedBy, r.RejectedReason, r.MainValue = approvedBy.String, rejected.String, mainValue.String
 	if cost.Valid {
 		r.CostEstimate = &domain.Money{Cents: cost.Int64}
 	}

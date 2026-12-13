@@ -16,6 +16,7 @@ type recDTO struct {
 	TargetID       string             `json:"target_id"`
 	Type           string             `json:"type"`
 	Variable       string             `json:"variable_changed"`
+	MainValue      string             `json:"main_value,omitempty"`
 	Hypothesis     string             `json:"hypothesis"`
 	ExpectedEffect string             `json:"expected_effect"`
 	Baseline       map[string]float64 `json:"baseline_metrics"`
@@ -30,7 +31,7 @@ type recDTO struct {
 func toRecDTO(r registry.Recommendation) recDTO {
 	return recDTO{
 		ID: r.ID, CreatedAt: r.CreatedAt, TargetType: string(r.TargetType), TargetID: r.TargetID,
-		Type: string(r.Type), Variable: string(r.Variable), Hypothesis: r.Hypothesis,
+		Type: string(r.Type), Variable: string(r.Variable), MainValue: r.MainValue, Hypothesis: r.Hypothesis,
 		ExpectedEffect: r.ExpectedEffect, Baseline: r.Baseline, CostEstimate: moneyPtr(r.CostEstimate),
 		Status: string(r.Status), ApprovedBy: r.ApprovedBy, ApprovedAt: r.ApprovedAt,
 		RejectedReason: r.RejectedReason, Fingerprint: r.Fingerprint,

@@ -40,6 +40,22 @@ func TestNewRecommendationAcceptsValidInput(t *testing.T) {
 	}
 }
 
+func TestNewRecommendationKeepsCanonicalMainValue(t *testing.T) {
+	// Franco tiene que ver en la página de aprobación el valor exacto que
+	// después comparan los frenos (ej. el presupuesto nuevo).
+	in := validInput()
+	in.Type, in.Variable, in.MainValue = TypeBudgetUp, VariableBudget, "12000"
+
+	r, err := NewRecommendation(in, time.Now())
+
+	if err != nil {
+		t.Fatalf("error inesperado: %v", err)
+	}
+	if r.MainValue != "12000.00" {
+		t.Errorf("main_value = %q, quería 12000.00", r.MainValue)
+	}
+}
+
 func TestNewRecommendationRejectsInvalidInput(t *testing.T) {
 	tests := []struct {
 		name   string
