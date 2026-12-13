@@ -75,3 +75,18 @@ func KindOf(err error) Kind {
 	}
 	return KindUnknown
 }
+
+// MetaRejection: Meta rechazó el pedido y explicó el motivo para el usuario
+// (error_user_msg). Va dentro de la causa de un *Error.
+type MetaRejection struct{ Message string }
+
+func (e *MetaRejection) Error() string { return "Meta lo rechazó: " + e.Message }
+
+// MetaUserMessage devuelve el motivo que dio Meta, si lo dio.
+func MetaUserMessage(err error) (string, bool) {
+	var r *MetaRejection
+	if errors.As(err, &r) && r.Message != "" {
+		return r.Message, true
+	}
+	return "", false
+}

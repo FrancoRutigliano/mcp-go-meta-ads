@@ -11,11 +11,14 @@ const (
 	TargetCampaign TargetType = "campaign"
 	TargetAdSet    TargetType = "adset"
 	TargetAd       TargetType = "ad"
+	// TargetAccount: la cuenta publicitaria (target_id "act_..."). Sólo para
+	// crear públicos, que no son de ninguna campaña (DECISIONES.md #38).
+	TargetAccount TargetType = "account"
 )
 
 // Valid indica si el nivel está soportado.
 func (t TargetType) Valid() bool {
-	return t == TargetCampaign || t == TargetAdSet || t == TargetAd
+	return t == TargetCampaign || t == TargetAdSet || t == TargetAd || t == TargetAccount
 }
 
 // Variable es la única cosa que cambia una prueba (regla de oro, sección 8).
@@ -52,6 +55,9 @@ const (
 	TypeAudienceChange Type = "audience_change"
 	TypeCopyChange     Type = "copy_change"
 	TypeKeep           Type = "keep"
+	// TypeNewAudience: crear un público personalizado o similar. No gasta ni
+	// cambia lo que se entrega hasta que un conjunto lo use.
+	TypeNewAudience Type = "new_audience"
 )
 
 // allowedVariables fija qué variable puede declarar cada tipo. Un tipo sin
@@ -66,6 +72,7 @@ var allowedVariables = map[Type][]Variable{
 	TypeNewVariant:     {VariableCreative, VariableVoice},
 	TypeAudienceChange: {VariableAudience},
 	TypeCopyChange:     {VariableCopy},
+	TypeNewAudience:    {VariableAudience},
 	TypeNewCampaign:    nil,
 	TypeKeep:           nil,
 }

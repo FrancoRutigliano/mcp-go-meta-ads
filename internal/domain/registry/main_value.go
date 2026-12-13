@@ -18,6 +18,8 @@ var plainAmount = regexp.MustCompile(`^[0-9]{1,12}(\.[0-9]{1,2})?$`)
 //   - presupuesto: el monto nuevo en pesos, sin separadores de miles, con 2
 //     decimales ("12000" → "12000.00");
 //   - pausar o activar: vacío (el tipo ya dice qué cambia);
+//   - público nuevo: la especificación canónica ("add_to_cart:30d",
+//     "lookalike:<origen>:AR:1%"); una inválida se rechaza;
 //   - el resto: tal cual.
 func CanonicalMainValue(t Type, v string) (string, error) {
 	v = strings.TrimSpace(v)
@@ -33,6 +35,12 @@ func CanonicalMainValue(t Type, v string) (string, error) {
 			return "", fmt.Errorf("%w: el monto tiene que ser mayor a cero, recibido %q", ErrInvalidRecommendation, v)
 		}
 		return BudgetMainValue(domain.Money{Cents: int64(math.Round(f * 100))}), nil
+	case TypeNewAudience:
+		spec, err := domain.ParseAudienceSpec(v)
+		if err != nil {
+			return "", fmt.Errorf("%w: %v", ErrInvalidRecommendation, err)
+		}
+		return spec.Canonical(), nil
 	default:
 		return v, nil
 	}

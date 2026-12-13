@@ -25,8 +25,11 @@ type Deps struct {
 	ProposeStatus *app.ProposeCampaignStatus
 	// ProposeEntity pausa o activa conjuntos y anuncios. nil = no se publican.
 	ProposeEntity *app.ProposeEntityStatus
-	ProposeBudget *app.ProposeBudget
-	Confirm       *app.ConfirmProposal
+	// Audiences lista públicos; ProposeAudience los crea. nil = no se publican.
+	Audiences       *app.GetAudiences
+	ProposeAudience *app.ProposeAudience
+	ProposeBudget   *app.ProposeBudget
+	Confirm         *app.ConfirmProposal
 	// Store es la tienda (sección 5.3). nil = Tiendanube sin conectar: sus
 	// herramientas no se publican.
 	Store *storeapp.Service
@@ -66,6 +69,12 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	if d.ProposeEntity != nil {
 		s.AddTool(proposeAdSetStatusTool(), proposeAdSetStatusHandler(d.ProposeEntity))
 		s.AddTool(proposeAdStatusTool(), proposeAdStatusHandler(d.ProposeEntity))
+	}
+	if d.Audiences != nil {
+		s.AddTool(getAudiencesTool(), getAudiencesHandler(d.Audiences))
+	}
+	if d.ProposeAudience != nil {
+		s.AddTool(proposeAudienceTool(), proposeAudienceHandler(d.ProposeAudience))
 	}
 	s.AddTool(confirmActionTool(), confirmActionHandler(d.Confirm))
 

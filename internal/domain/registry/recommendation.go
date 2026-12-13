@@ -79,7 +79,9 @@ func validateInput(in NewRecommendationInput) error {
 	invalid := func(msg string) error { return fmt.Errorf("%w: %s", ErrInvalidRecommendation, msg) }
 	switch {
 	case !in.TargetType.Valid():
-		return invalid("target_type debe ser campaign, adset o ad")
+		return invalid("target_type debe ser campaign, adset, ad o account")
+	case (in.TargetType == TargetAccount) != (in.Type == TypeNewAudience):
+		return invalid("target_type account va sólo con type new_audience, y new_audience sólo con account")
 	case strings.TrimSpace(in.TargetID) == "":
 		return invalid("falta target_id")
 	case !in.Type.Valid():

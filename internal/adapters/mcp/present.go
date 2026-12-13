@@ -112,6 +112,21 @@ func proposalMessage(err error) (string, bool) {
 	case errors.Is(err, domain.ErrStatusDrifted):
 		return "El estado cambió en Meta desde que armé la propuesta (alguien lo tocó desde el administrador de anuncios), " +
 			"así que no la aplico sobre información vieja. Pedime la propuesta de nuevo.", true
+	case errors.Is(err, domain.ErrInvalidAudience):
+		return "Ese público no es válido. Los tipos son visitors, add_to_cart, checkout, purchasers (del píxel, " +
+			"de 1 a 180 días), ig_engaged (Instagram, de 1 a 365 días), ig_followers (seguidores de Instagram, sin días) y lookalike (con origin_audience_id, " +
+			"país en 2 letras y de 1 a 10 %).", true
+	case errors.Is(err, domain.ErrNoAudienceSource):
+		return "La cuenta no tiene el píxel o la cuenta de Instagram que necesita ese público, así que no se puede crear.", true
+	case errors.Is(err, domain.ErrAmbiguousAudienceSource):
+		return "La cuenta tiene más de un píxel o más de una cuenta de Instagram, y no elijo uno a ciegas. " +
+			"Hay que sumar la opción de elegir cuál usar.", true
+	case errors.Is(err, domain.ErrBadLookalikeOrigin):
+		return "Ese público no sirve de origen para un similar: tiene que ser un público personalizado de esta cuenta " +
+			"(no un similar ni uno guardado) que Meta ya pueda usar. Mirá los públicos con get_audiences.", true
+	case errors.Is(err, domain.ErrAudienceSourceDrifted):
+		return "La fuente del público (píxel, Instagram o público de origen) cambió en Meta desde que armé la propuesta. " +
+			"Pedime la propuesta de nuevo.", true
 	case errors.Is(err, domain.ErrProposalExpired):
 		return "Esa propuesta venció por seguridad: sólo vale unos minutos desde que la pedís. " +
 			"Pedila de nuevo y confirmala enseguida.", true
@@ -202,7 +217,12 @@ func formatMoney(m domain.Money) string {
 		pesos = -pesos
 	}
 
-	digits := strconv.FormatInt(pesos, 10)
+	return sign + "$" + groupThousands(pesos)
+}
+
+// groupThousands escribe un entero no negativo con punto de miles (1.200.000).
+func groupThousands(n int64) string {
+	digits := strconv.FormatInt(n, 10)
 	var b strings.Builder
 	for i, d := range digits {
 		if i > 0 && (len(digits)-i)%3 == 0 {
@@ -210,7 +230,7 @@ func formatMoney(m domain.Money) string {
 		}
 		b.WriteRune(d)
 	}
-	return sign + "$" + b.String()
+	return b.String()
 }
 
 // formatCampaigns arma un resumen legible de las campañas. truncated indica que
@@ -352,6 +372,9 @@ func perfBlock(bp app.BudgetProposal) string {
 
 // formatConfirmation presenta el resultado de una escritura ya aplicada.
 func formatConfirmation(p domain.Proposal) string {
+	if p.Kind == domain.ProposalNewAudience {
+		return formatAudienceConfirmation(p)
+	}
 	if p.Kind == domain.ProposalAdSetStatus || p.Kind == domain.ProposalAdStatus {
 		return formatEntityStatusConfirmation(p)
 	}

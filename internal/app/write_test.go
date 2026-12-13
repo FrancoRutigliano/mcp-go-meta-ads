@@ -14,13 +14,14 @@ import (
 )
 
 type fakeWriter struct {
-	calls     int
-	gotID     string
-	gotStatus domain.CampaignStatus
-	gotBudget domain.Budget
-	gotLevel  domain.BudgetLevel
-	err       error
-	onCall    func()
+	calls       int
+	gotID       string
+	gotStatus   domain.CampaignStatus
+	gotBudget   domain.Budget
+	gotLevel    domain.BudgetLevel
+	gotAudience domain.NewAudience
+	err         error
+	onCall      func()
 }
 
 func (w *fakeWriter) hook() {
@@ -376,4 +377,14 @@ func TestConfirmProposal_IndependentProposalsDoNotInterfere(t *testing.T) {
 	if _, ok := store.Get("prop_suba"); !ok {
 		t.Error("la otra propuesta debe seguir pendiente e intacta")
 	}
+}
+
+func (w *fakeWriter) CreateCustomAudience(_ context.Context, in domain.NewAudience) (string, error) {
+	w.calls++
+	w.gotAudience = in
+	w.hook()
+	if w.err != nil {
+		return "", w.err
+	}
+	return "120000000000001", nil
 }

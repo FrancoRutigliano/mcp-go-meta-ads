@@ -69,6 +69,16 @@ type MetaReader interface {
 
 	// ListActivities devuelve los cambios registrados en la cuenta desde since.
 	ListActivities(ctx context.Context, since time.Time) ([]domain.Activity, error)
+
+	// ListAudiences devuelve los públicos personalizados, similares y guardados.
+	ListAudiences(ctx context.Context) ([]domain.AudienceInfo, error)
+
+	// GetCustomAudience devuelve un público personalizado o similar puntual.
+	GetCustomAudience(ctx context.Context, id string) (domain.AudienceInfo, error)
+
+	// GetAudienceSources devuelve los píxeles y cuentas de Instagram de la
+	// cuenta, de donde salen los públicos personalizados.
+	GetAudienceSources(ctx context.Context) (domain.AudienceSources, error)
 }
 
 // MetaWriter expone las operaciones de ESCRITURA contra Meta. Está separado de
@@ -92,4 +102,8 @@ type MetaWriter interface {
 
 	// UpdateAdStatus pausa o activa un anuncio.
 	UpdateAdStatus(ctx context.Context, adID string, status domain.AdStatus) error
+
+	// CreateCustomAudience crea un público personalizado o similar y devuelve
+	// su id. No gasta: el público se usa recién cuando un conjunto lo incluye.
+	CreateCustomAudience(ctx context.Context, in domain.NewAudience) (string, error)
 }

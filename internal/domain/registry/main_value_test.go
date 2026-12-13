@@ -24,6 +24,10 @@ func TestCanonicalMainValue(t *testing.T) {
 		{TypePause, "lo que sea", "", false},
 		{TypeActivate, "", "", false},
 		{TypeCopyChange, "  Nuevo texto ", "Nuevo texto", false},
+		{TypeNewAudience, " ADD_TO_CART:30d ", "add_to_cart:30d", false},
+		{TypeNewAudience, "lookalike:52524540392467:ar:1%", "lookalike:52524540392467:AR:1%", false},
+		{TypeNewAudience, "carrito 30 días", "", true},
+		{TypeNewAudience, "visitors:365d", "", true},
 	}
 	for _, tt := range tests {
 		got, err := CanonicalMainValue(tt.typ, tt.in)

@@ -15,6 +15,23 @@ type graphError struct {
 	Code         int    `json:"code"`
 	ErrorSubcode int    `json:"error_subcode"`
 	FBTraceID    string `json:"fbtrace_id"`
+	// UserTitle y UserMsg son la explicación que Meta arma para mostrar al
+	// usuario cuando rechaza un pedido por sus datos.
+	UserTitle string `json:"error_user_title"`
+	UserMsg   string `json:"error_user_msg"`
+	// IsTransient: Meta avisa que el error es pasajero (puede reintentarse).
+	IsTransient bool `json:"is_transient"`
+}
+
+// userMessage es el motivo para el usuario, con su título si lo hay.
+func (ge *graphError) userMessage() string {
+	if ge == nil || ge.UserMsg == "" {
+		return ""
+	}
+	if ge.UserTitle == "" {
+		return ge.UserMsg
+	}
+	return ge.UserTitle + ": " + ge.UserMsg
 }
 
 type errorEnvelope struct {
@@ -53,7 +70,17 @@ func translateError(status int, ge *graphError, op string) error {
 	if ge != nil {
 		cause = fmt.Errorf("graph error: http=%d code=%d subcode=%d type=%s fbtrace=%s msg=%q",
 			status, ge.Code, ge.ErrorSubcode, ge.Type, ge.FBTraceID, ge.Message)
-	} else {
+	}
+	if user := ge.userMessage(); user != "" {
+		// El motivo llega siempre al usuario. Sólo un 4xx no transitorio es un
+		// rechazo explícito por los datos (seguro no se aplicó); un 5xx o un
+		// error pasajero sigue siendo ambiguo, aunque traiga motivo.
+		if kind == domain.KindUpstream && status >= 400 && status < 500 && !ge.IsTransient {
+			kind = domain.KindInvalidInput
+		}
+		cause = fmt.Errorf("%w (%v)", &domain.MetaRejection{Message: user}, cause)
+	}
+	if ge == nil {
 		cause = fmt.Errorf("graph error: http=%d (sin cuerpo de error)", status)
 	}
 	return domain.NewError(kind, op, cause)

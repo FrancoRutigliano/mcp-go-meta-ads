@@ -72,6 +72,7 @@ func main() {
 	proposals := memstore.New()
 	proposeStatus := app.NewProposeCampaignStatus(reader, proposals)
 	proposeEntity := app.NewProposeEntityStatus(reader, proposals)
+	proposeAudience := app.NewProposeAudience(reader, proposals, cfg.AccountID)
 	proposeBudget := app.NewProposeBudget(reader, proposals, cfg.Guardrails, cfg.Thresholds, cfg.Sufficiency)
 	// Sin registro, gate es nil y confirm_action rechaza todo (DECISIONES.md #26).
 	storeSvc, stock := buildStore(cfg)
@@ -88,23 +89,25 @@ func main() {
 
 	// Adaptador de entrada: tools MCP.
 	mcpServer := mcpadapter.NewServer(serverName, serverVersion, mcpadapter.Deps{
-		ListCampaigns: listCampaigns,
-		Insights:      getInsights,
-		Audience:      getAudienceBreakdown,
-		Funnel:        getFunnel,
-		AdPerformance: getAdPerformance,
-		AdSetPerf:     getAdSetPerformance,
-		DailyTrend:    getDailyTrend,
-		Recommend:     getRecommendations,
-		Diagnosis:     getAccountDiagnosis,
-		Budgets:       getBudgets,
-		ProposeStatus: proposeStatus,
-		ProposeEntity: proposeEntity,
-		ProposeBudget: proposeBudget,
-		Confirm:       confirm,
-		Registry:      reg.svc,
-		ApprovalLinks: reg.links,
-		Store:         storeSvc,
+		ListCampaigns:   listCampaigns,
+		Insights:        getInsights,
+		Audience:        getAudienceBreakdown,
+		Funnel:          getFunnel,
+		AdPerformance:   getAdPerformance,
+		AdSetPerf:       getAdSetPerformance,
+		DailyTrend:      getDailyTrend,
+		Recommend:       getRecommendations,
+		Diagnosis:       getAccountDiagnosis,
+		Budgets:         getBudgets,
+		ProposeStatus:   proposeStatus,
+		ProposeEntity:   proposeEntity,
+		Audiences:       app.NewGetAudiences(reader),
+		ProposeAudience: proposeAudience,
+		ProposeBudget:   proposeBudget,
+		Confirm:         confirm,
+		Registry:        reg.svc,
+		ApprovalLinks:   reg.links,
+		Store:           storeSvc,
 	})
 
 	// Transporte Streamable HTTP sobre $PORT (apto para contenedor/Railway).

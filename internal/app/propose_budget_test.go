@@ -554,6 +554,18 @@ func (c *countingReader) GetAdSet(context.Context, string) (domain.AdSet, error)
 	return domain.AdSet{}, nil
 }
 
+func (c *countingReader) ListAudiences(context.Context) ([]domain.AudienceInfo, error) {
+	return nil, nil
+}
+
+func (c *countingReader) GetCustomAudience(context.Context, string) (domain.AudienceInfo, error) {
+	return domain.AudienceInfo{}, nil
+}
+
+func (c *countingReader) GetAudienceSources(context.Context) (domain.AudienceSources, error) {
+	return domain.AudienceSources{}, nil
+}
+
 func (c *countingReader) GetAd(context.Context, string) (domain.Ad, error) {
 	c.calls++
 	return domain.Ad{}, nil

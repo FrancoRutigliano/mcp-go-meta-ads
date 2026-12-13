@@ -76,15 +76,21 @@ func (uc *ConfirmProposal) Execute(ctx context.Context, proposalID string, recom
 		uc.gate.LogExecution(ctx, recID, confirmTool, params, nil, err)
 		return domain.Proposal{}, err
 	}
-	if err := uc.apply(ctx, p); err != nil {
+	createdID, err := uc.apply(ctx, p)
+	if err != nil {
 		return domain.Proposal{}, uc.afterFailure(ctx, rec, change, params, err)
 	}
+	p.ResultID = createdID
 
 	// Consumo de un solo uso: no se puede re-confirmar.
 	uc.store.Delete(p.ID)
 	bg, cancel := detached(ctx)
 	defer cancel()
-	uc.gate.LogExecution(bg, recID, confirmTool, params, map[string]any{"applied": true}, nil)
+	result := map[string]any{"applied": true}
+	if createdID != "" {
+		result["created_id"] = createdID
+	}
+	uc.gate.LogExecution(bg, recID, confirmTool, params, result, nil)
 	uc.auditApplied(p, recommendationID, confirmedBy)
 	return p, nil
 }
@@ -198,23 +204,46 @@ func (uc *ConfirmProposal) auditApplied(p domain.Proposal, recommendationID int6
 	)
 }
 
-func (uc *ConfirmProposal) apply(ctx context.Context, p domain.Proposal) error {
+// apply escribe en Meta. Devuelve el id de lo que se creó (sólo públicos).
+func (uc *ConfirmProposal) apply(ctx context.Context, p domain.Proposal) (string, error) {
 	const op = "app.ConfirmProposal"
 
 	switch p.Kind {
 	case domain.ProposalCampaignStatus:
 		if err := uc.checkActivationCost(ctx, p); err != nil {
-			return err
+			return "", err
 		}
-		return uc.writer.UpdateCampaignStatus(ctx, p.CampaignID, domain.CampaignStatus(p.After))
+		return "", uc.writer.UpdateCampaignStatus(ctx, p.CampaignID, domain.CampaignStatus(p.After))
 	case domain.ProposalBudget:
-		return uc.applyBudget(ctx, p)
+		return "", uc.applyBudget(ctx, p)
 	case domain.ProposalAdSetStatus, domain.ProposalAdStatus:
-		return uc.applyEntityStatus(ctx, p)
+		return "", uc.applyEntityStatus(ctx, p)
+	case domain.ProposalNewAudience:
+		return uc.applyNewAudience(ctx, p)
 	default:
-		return domain.NewError(domain.KindInvalidInput, op,
+		return "", domain.NewError(domain.KindInvalidInput, op,
 			fmt.Errorf("tipo de propuesta no soportado: %q", p.Kind))
 	}
+}
+
+// applyNewAudience relee la fuente antes de crear: si el píxel, la cuenta de
+// Instagram o el público de origen ya no son los de la propuesta, no se crea.
+func (uc *ConfirmProposal) applyNewAudience(ctx context.Context, p domain.Proposal) (string, error) {
+	const op = "app.ConfirmProposal"
+	if p.Audience == nil {
+		return "", domain.NewError(domain.KindInvalidInput, op, fmt.Errorf("la propuesta no trae el público"))
+	}
+	now, err := resolveAudienceSource(ctx, uc.reader, p.TargetID(), p.Audience.Spec)
+	if err != nil {
+		return "", notWritten(err)
+	}
+	if now.SourceID != p.Audience.SourceID {
+		return "", domain.NewError(domain.KindInvalidInput, op, domain.ErrAudienceSourceDrifted)
+	}
+	return uc.writer.CreateCustomAudience(ctx, domain.NewAudience{
+		Spec: p.Audience.Spec, Name: p.Audience.Name, SourceID: p.Audience.SourceID,
+		Description: fmt.Sprintf("Creado por el MCP de Más Hats (%s)", p.Audience.Spec.Canonical()),
+	})
 }
 
 // applyEntityStatus relee el conjunto o anuncio antes de escribir. Si alguien

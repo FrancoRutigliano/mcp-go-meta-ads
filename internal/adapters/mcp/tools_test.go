@@ -19,10 +19,11 @@ import (
 
 // noopWriter es un MetaWriter de prueba que registra la última escritura.
 type noopWriter struct {
-	calls  int
-	status domain.CampaignStatus
-	budget domain.Budget
-	err    error
+	audience domain.NewAudience
+	calls    int
+	status   domain.CampaignStatus
+	budget   domain.Budget
+	err      error
 }
 
 func (w *noopWriter) UpdateCampaignBudget(_ context.Context, _ string, b domain.Budget) error {
@@ -49,6 +50,12 @@ func (w *noopWriter) UpdateAdSetStatus(_ context.Context, _ string, s domain.AdS
 	return w.err
 }
 
+func (w *noopWriter) CreateCustomAudience(_ context.Context, in domain.NewAudience) (string, error) {
+	w.calls++
+	w.audience = in
+	return "120000000000001", nil
+}
+
 func (w *noopWriter) UpdateAdStatus(_ context.Context, _ string, s domain.AdStatus) error {
 	w.calls++
 	w.status = s
@@ -56,6 +63,9 @@ func (w *noopWriter) UpdateAdStatus(_ context.Context, _ string, s domain.AdStat
 }
 
 type fakeReader struct {
+	audiences []domain.AudienceInfo
+	audience  domain.AudienceInfo
+	sources   domain.AudienceSources
 	campaigns []domain.Campaign
 	campaign  domain.Campaign
 	insights  []domain.Insight
@@ -134,6 +144,18 @@ func (f *fakeReader) GetAdSets(context.Context, string) ([]domain.AdSet, error) 
 func (f *fakeReader) GetAdSet(context.Context, string) (domain.AdSet, error) {
 	return f.adSet, f.err
 }
+func (f *fakeReader) ListAudiences(context.Context) ([]domain.AudienceInfo, error) {
+	return f.audiences, f.err
+}
+
+func (f *fakeReader) GetCustomAudience(context.Context, string) (domain.AudienceInfo, error) {
+	return f.audience, f.err
+}
+
+func (f *fakeReader) GetAudienceSources(context.Context) (domain.AudienceSources, error) {
+	return f.sources, f.err
+}
+
 func (f *fakeReader) GetAd(context.Context, string) (domain.Ad, error) {
 	return f.ad, f.err
 }
@@ -379,20 +401,22 @@ func TestNewServer_BuildsWithAllUseCases(t *testing.T) {
 	fake := &fakeReader{}
 	store := memstore.New()
 	srv := NewServer("test", "0.0.0", Deps{
-		ListCampaigns: app.NewListCampaigns(fake),
-		Insights:      app.NewGetInsights(fake, th(), su()),
-		Audience:      app.NewGetAudienceBreakdown(fake, th(), su()),
-		Funnel:        app.NewGetFunnel(fake),
-		AdPerformance: app.NewGetAdPerformance(fake, th(), su()),
-		AdSetPerf:     app.NewGetAdSetPerformance(fake, th(), su()),
-		DailyTrend:    app.NewGetDailyTrend(fake),
-		Recommend:     app.NewGetRecommendations(fake),
-		Diagnosis:     app.NewGetAccountDiagnosis(fake),
-		Budgets:       app.NewGetBudgets(fake),
-		ProposeStatus: app.NewProposeCampaignStatus(fake, store),
-		ProposeEntity: app.NewProposeEntityStatus(fake, store),
-		ProposeBudget: app.NewProposeBudget(fake, store, domain.DefaultGuardrails(), th(), su()),
-		Confirm:       app.NewConfirmProposal(store, fake, &noopWriter{}, passGate{}, nil),
+		ListCampaigns:   app.NewListCampaigns(fake),
+		Insights:        app.NewGetInsights(fake, th(), su()),
+		Audience:        app.NewGetAudienceBreakdown(fake, th(), su()),
+		Funnel:          app.NewGetFunnel(fake),
+		AdPerformance:   app.NewGetAdPerformance(fake, th(), su()),
+		AdSetPerf:       app.NewGetAdSetPerformance(fake, th(), su()),
+		DailyTrend:      app.NewGetDailyTrend(fake),
+		Recommend:       app.NewGetRecommendations(fake),
+		Diagnosis:       app.NewGetAccountDiagnosis(fake),
+		Budgets:         app.NewGetBudgets(fake),
+		ProposeStatus:   app.NewProposeCampaignStatus(fake, store),
+		ProposeEntity:   app.NewProposeEntityStatus(fake, store),
+		Audiences:       app.NewGetAudiences(fake),
+		ProposeAudience: app.NewProposeAudience(fake, store, "act_331498724"),
+		ProposeBudget:   app.NewProposeBudget(fake, store, domain.DefaultGuardrails(), th(), su()),
+		Confirm:         app.NewConfirmProposal(store, fake, &noopWriter{}, passGate{}, nil),
 	})
 	if srv == nil {
 		t.Fatal("NewServer devolvió nil")
@@ -416,6 +440,7 @@ func TestOnlyConfirmActionIsDestructive(t *testing.T) {
 	tools := []mcp.Tool{
 		campaignsTool(), insightsTool(), audienceTool(), funnelTool(), adPerformanceTool(), budgetsTool(),
 		proposeCampaignStatusTool(), proposeBudgetTool(), confirmActionTool(),
+		getAudiencesTool(), proposeAudienceTool(), proposeAdSetStatusTool(), proposeAdStatusTool(),
 	}
 
 	for _, tool := range tools {

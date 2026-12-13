@@ -27,6 +27,17 @@ var (
 	ErrNotEditable = errors.New("está archivado o eliminado y no admite cambios")
 	// ErrStatusDrifted: el estado cambió entre el propose y el confirm.
 	ErrStatusDrifted = errors.New("el estado cambió desde que se armó la propuesta")
+	// ErrNoAudienceSource: la cuenta no tiene el píxel o la cuenta de
+	// Instagram que necesita el público.
+	ErrNoAudienceSource = errors.New("la cuenta no tiene la fuente que necesita ese público")
+	// ErrAmbiguousAudienceSource: hay más de un píxel o cuenta de Instagram y
+	// no se elige uno a ciegas.
+	ErrAmbiguousAudienceSource = errors.New("la cuenta tiene más de una fuente posible para ese público")
+	// ErrBadLookalikeOrigin: el origen de un similar no es un público
+	// personalizado de esta cuenta listo para usar.
+	ErrBadLookalikeOrigin = errors.New("el público de origen no sirve para un similar")
+	// ErrAudienceSourceDrifted: la fuente cambió entre el propose y el confirm.
+	ErrAudienceSourceDrifted = errors.New("la fuente del público cambió desde que se armó la propuesta")
 )
 
 // ProposalKind identifica el tipo de cambio propuesto.
@@ -42,6 +53,8 @@ const (
 	ProposalAdSetStatus ProposalKind = "adset_status"
 	// ProposalAdStatus: pausar o activar un anuncio.
 	ProposalAdStatus ProposalKind = "ad_status"
+	// ProposalNewAudience: crear un público personalizado o similar.
+	ProposalNewAudience ProposalKind = "new_audience"
 )
 
 // IsStatusChange indica si la propuesta pausa o activa algo (campaña,
@@ -104,6 +117,20 @@ type Proposal struct {
 	// DailyCost es lo que suma al gasto del día una activación: el presupuesto
 	// diario de la campaña. nil si no se puede saber (DECISIONES.md #26).
 	DailyCost *Money
+
+	// Audience es el público a crear; nil salvo que Kind sea ProposalNewAudience.
+	Audience *AudienceDraft
+	// ResultID es el id que devolvió Meta al crear algo (sólo al confirmar).
+	ResultID string
+}
+
+// AudienceDraft es el público que se crea al confirmar: la especificación
+// aprobada, el nombre y la fuente que se leyó en Meta al proponer.
+type AudienceDraft struct {
+	Spec       AudienceSpec
+	Name       string
+	SourceID   string // píxel, cuenta de Instagram o público de origen
+	SourceName string // nombre del público de origen (similares)
 }
 
 // TargetID devuelve el id de la entidad sobre la que se aplica el cambio.

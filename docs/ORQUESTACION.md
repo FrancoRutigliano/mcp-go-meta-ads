@@ -67,7 +67,8 @@ Convenciones para todas:
 | `propose_new_ad` | a construir | `adset_id`, `product_id` (Tiendanube), `creative_url`, `primary_text`, `headline`, `cta`, `link_url` | sin efecto; verifica stock del producto; devuelve `proposal_id` |
 | `propose_audience_change` | a construir | `adset_id`, `targeting` | sin efecto; devuelve `proposal_id` |
 | `propose_copy_change` | a construir | `ad_id`, `primary_text?`, `headline?` | sin efecto; devuelve `proposal_id` |
-| `get_audiences` | a construir | — | lista públicos guardados y personalizados |
+| `get_audiences` | existe | — | lista públicos personalizados, similares y guardados, con tamaño |
+| `propose_audience` | existe | `kind` (visitors, add_to_cart, checkout, purchasers, ig_engaged, ig_followers, lookalike), `days` o `origin_audience_id` + `country` + `percent` | sin efecto; devuelve `proposal_id` y la recomendación a aprobar (`target_type=account`, `type=new_audience`) |
 
 Reglas de `confirm_action`:
 1. El `recommendation_id` existe y está `approved`.

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/mashats/meta-ads-manager/internal/app"
+	"github.com/mashats/meta-ads-manager/internal/domain"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 )
 
@@ -19,6 +20,9 @@ func confirmErrorMessage(err error) string {
 		if errors.Is(err, known) {
 			return "No se ejecutó nada: " + known.Error()
 		}
+	}
+	if reason, ok := domain.MetaUserMessage(err); ok {
+		return "No se ejecutó nada: Meta lo rechazó. Motivo que dio Meta: " + reason
 	}
 	if errors.Is(err, registry.ErrConflict) {
 		return "No se ejecutó nada: otra operación cambió la recomendación al mismo tiempo. Volvé a leerla."

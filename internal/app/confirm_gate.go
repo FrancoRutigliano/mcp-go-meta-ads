@@ -34,6 +34,8 @@ func changeFor(p domain.Proposal) (guards.Change, error) {
 	switch {
 	case p.Kind.IsStatusChange():
 		return statusChange(p)
+	case p.Kind == domain.ProposalNewAudience:
+		return audienceChange(p)
 	case p.Kind == domain.ProposalBudget:
 		if p.Budget == nil {
 			return guards.Change{}, domain.NewError(domain.KindInvalidInput, op,
@@ -66,6 +68,17 @@ func statusChange(p domain.Proposal) (guards.Change, error) {
 	}
 	c.Type, c.Cost = registry.TypeActivate, *p.DailyCost
 	return c, nil
+}
+
+// audienceChange: crear un público no gasta (costo 0), pero no es una baja de
+// gasto: pasa por el tope y el freno como cualquier cambio (DECISIONES.md #38).
+func audienceChange(p domain.Proposal) (guards.Change, error) {
+	if p.Audience == nil {
+		return guards.Change{}, domain.NewError(domain.KindInvalidInput, "app.ConfirmProposal",
+			fmt.Errorf("la propuesta no trae el público"))
+	}
+	return guards.Change{TargetID: p.TargetID(), Type: registry.TypeNewAudience,
+		MainValue: p.Audience.Spec.Canonical(), Variables: []registry.Variable{registry.VariableAudience}}, nil
 }
 
 // executionParams es lo que queda en executions.params.

@@ -378,3 +378,27 @@ func TestApprovalFailuresAreCountedAndPruned(t *testing.T) {
 		t.Errorf("el fallo de hace 3 días tenía que borrarse: quedan %d", all)
 	}
 }
+
+// Migración 00005: una recomendación de crear un público actúa sobre la cuenta.
+func TestAccountTargetIsStored(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	r, err := registry.NewRecommendation(registry.NewRecommendationInput{
+		TargetType: registry.TargetAccount, TargetID: "act_331498724", Type: registry.TypeNewAudience,
+		Variable: registry.VariableAudience, MainValue: "Purchasers:180d", Hypothesis: "h", ExpectedEffect: "e",
+		Baseline: registry.Metrics{},
+	}, time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := s.CreateRecommendation(ctx, r)
+	if err != nil {
+		t.Fatalf("la base rechazó target_type account: %v", err)
+	}
+	got, err := s.GetRecommendation(ctx, saved.ID)
+	if err != nil || got.TargetType != registry.TargetAccount || got.MainValue != "purchasers:180d" {
+		t.Fatalf("got %+v, err %v", got, err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE recommendations SET target_type = 'otro' WHERE id = $1`, saved.ID); err == nil {
+		t.Error("la restricción tiene que seguir rechazando niveles desconocidos")
+	}
+}

@@ -97,12 +97,14 @@ var typeLabels = map[registry.Type]string{
 	registry.TypeAudienceChange: "Cambiar público",
 	registry.TypeCopyChange:     "Cambiar texto",
 	registry.TypeKeep:           "Dejar como está",
+	registry.TypeNewAudience:    "Crear público",
 }
 
 var targetLabels = map[registry.TargetType]string{
 	registry.TargetCampaign: "Campaña",
 	registry.TargetAdSet:    "Conjunto de anuncios",
 	registry.TargetAd:       "Anuncio",
+	registry.TargetAccount:  "Cuenta publicitaria",
 }
 
 var statusLabels = map[registry.Status]string{

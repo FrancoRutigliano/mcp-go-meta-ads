@@ -202,3 +202,32 @@ func TestBaselineIsCopied(t *testing.T) {
 		t.Error("la recomendación no debe compartir el mapa de la entrada")
 	}
 }
+
+func TestNewRecommendation_AccountOnlyForNewAudience(t *testing.T) {
+	cases := []struct {
+		name    string
+		target  TargetType
+		typ     Type
+		v       Variable
+		main    string
+		wantErr bool
+	}{
+		{"público nuevo en la cuenta", TargetAccount, TypeNewAudience, VariableAudience, "purchasers:180d", false},
+		{"público nuevo en una campaña", TargetCampaign, TypeNewAudience, VariableAudience, "purchasers:180d", true},
+		{"pausar la cuenta", TargetAccount, TypePause, VariableStatus, "", true},
+		{"público nuevo con otra variable", TargetAccount, TypeNewAudience, VariableCopy, "purchasers:180d", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := validInput()
+			in.TargetType, in.TargetID, in.Type, in.Variable, in.MainValue = tc.target, "act_331498724", tc.typ, tc.v, tc.main
+			_, err := NewRecommendation(in, time.Now())
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+			if err != nil && !errors.Is(err, ErrInvalidRecommendation) {
+				t.Errorf("err = %v", err)
+			}
+		})
+	}
+}
