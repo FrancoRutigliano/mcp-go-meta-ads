@@ -83,15 +83,15 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "12/12/2026, base de datos y código de aprobación listos";
-const NOW = "Base de datos y código de aprobación listos. Ahora: credenciales de Tiendanube. El tope diario espera a la dueña.";
+const UPDATED = "12/12/2026, Tiendanube conectado en sólo lectura";
+const NOW = "Tiendanube conectado y probado con la tienda real (90 días: $1.854.340, 27 ventas). Falta desplegar la rama. El tope diario espera a la dueña.";
 
 // s: done | doing | todo | blocked
 const STEPS = [
  {n:"0", name:"Preparación", tasks:[
   {t:"Plan v2 guardado en docs/ORQUESTACION.md y CLAUDE.md al día", s:"done"},
   {t:"Tablero de progreso", s:"done"},
-  {t:"DECISIONES.md con las decisiones de diseño tomadas (30 hasta ahora)", s:"done"}]},
+  {t:"DECISIONES.md con las decisiones de diseño tomadas (33 hasta ahora)", s:"done"}]},
  {n:"1", name:"Base de datos Postgres", tasks:[
   {t:"Migración versionada y reversible con el esquema de la sección 14", s:"done"},
   {t:"Test de la migración desde cero contra un Postgres local en Docker", s:"done"},
@@ -113,12 +113,15 @@ const STEPS = [
   {t:"Crear anuncios en vivo: página de Facebook e Instagram visibles para el token", s:"blocked", b:"El token actual no ve ninguna página. Sin eso, Meta no deja crear anuncios."},
   {t:"Prueba en vivo de las escrituras nuevas (creadas en pausa)", s:"blocked", b:"Tu OK para crear una campaña de prueba pausada en la cuenta real."}]},
  {n:"4", name:"Tiendanube", tasks:[
-  {t:"Adaptador de lectura: productos con caché de 15 min y pedidos paginados", s:"todo"},
-  {t:"tn_get_products, tn_get_product, tn_get_orders, tn_get_sales_summary", s:"todo"},
-  {t:"Ver si la API expone visitas y carritos (tn_get_store_analytics)", s:"todo"},
-  {t:"Plantilla de archivo de costos y tn_get_product_costs", s:"todo"},
-  {t:"Credenciales de la API de Tiendanube", s:"blocked", b:"Creás una app en el portal de partners, la instalás en la tienda y cargás TIENDANUBE_ACCESS_TOKEN y TIENDANUBE_STORE_ID en Railway."},
-  {t:"Costo de cada producto", s:"blocked", b:"Completás la plantilla de costos que te paso."}]},
+  {t:"Adaptador de lectura: productos con caché de 15 min y pedidos paginados", s:"done"},
+  {t:"tn_get_products, tn_get_product, tn_get_orders, tn_get_sales_summary", s:"done"},
+  {t:"Criterio de aceptación: resumen de 90 días contra la tienda real", s:"done"},
+  {t:"Freno de stock real (reemplaza al que rechazaba todo)", s:"done"},
+  {t:"Webhooks de privacidad que exige Tiendanube", s:"done"},
+  {t:"tn_get_product_costs con el costo cargado en Tiendanube", s:"done"},
+  {t:"tn_get_store_analytics: la API no expone visitas ni conversión", s:"done"},
+  {t:"App de Tiendanube con permisos de sólo lectura y token en Railway", s:"done"},
+  {t:"Costo de cada producto (faltan 220 de 290 variantes)", s:"blocked", b:"Cargás el costo en Tiendanube (en cada producto) o me pasás una planilla con los costos."}]},
  {n:"5", name:"Registro y aprendizaje", tasks:[
   {t:"log_recommendation con aviso repeated_failed_fingerprint", s:"done"},
   {t:"get_recommendations_log, reject_recommendation", s:"done"},
