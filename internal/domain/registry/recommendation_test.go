@@ -70,6 +70,15 @@ func TestNewRecommendationRejectsInvalidInput(t *testing.T) {
 		{"sin efecto esperado", func(in *NewRecommendationInput) { in.ExpectedEffect = "" }},
 		{"sin línea base", func(in *NewRecommendationInput) { in.Baseline = nil }},
 		{"costo negativo", func(in *NewRecommendationInput) { c := domain.Money{Cents: -1}; in.CostEstimate = &c }},
+		{"duplicar una campaña", func(in *NewRecommendationInput) {
+			in.TargetType, in.Type, in.Variable, in.MainValue = TargetCampaign, TypeDuplicate, VariableBudget, "123"
+		}},
+		{"duplicar un anuncio declarando presupuesto", func(in *NewRecommendationInput) {
+			in.Type, in.Variable, in.MainValue = TypeDuplicate, VariableBudget, "123"
+		}},
+		{"duplicar un conjunto declarando público", func(in *NewRecommendationInput) {
+			in.TargetType, in.Type, in.Variable, in.MainValue = TargetAdSet, TypeDuplicate, VariableAudience, "123"
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

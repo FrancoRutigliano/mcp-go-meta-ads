@@ -106,6 +106,7 @@ func main() {
 		AdSetTargeting:   app.NewGetAdSetTargeting(reader),
 		SearchTargeting:  app.NewSearchTargeting(reader),
 		ProposeTargeting: app.NewProposeTargeting(reader, proposals, cfg.AccountID),
+		ProposeDuplicate: app.NewProposeDuplicate(reader, proposals),
 		ProposeBudget:    proposeBudget,
 		Confirm:          confirm,
 		Registry:         reg.svc,

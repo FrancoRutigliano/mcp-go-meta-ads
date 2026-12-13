@@ -98,6 +98,7 @@ var typeLabels = map[registry.Type]string{
 	registry.TypeCopyChange:     "Cambiar texto",
 	registry.TypeKeep:           "Dejar como está",
 	registry.TypeNewAudience:    "Crear público",
+	registry.TypeDuplicate:      "Duplicar (nace pausado)",
 }
 
 var targetLabels = map[registry.TargetType]string{

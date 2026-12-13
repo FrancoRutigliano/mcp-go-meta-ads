@@ -90,6 +90,8 @@ func validateInput(in NewRecommendationInput) error {
 		return invalid(fmt.Sprintf("variable desconocida %q", in.Variable))
 	case !in.Type.Allows(in.Variable):
 		return invalid(fmt.Sprintf("el tipo %s no cambia la variable %s", in.Type, in.Variable))
+	case in.Type == TypeDuplicate && !duplicateFits(in.TargetType, in.Variable):
+		return invalid("duplicate va con target_type ad y variable audience (anuncio a otro conjunto), o con adset y budget (conjunto con sus anuncios)")
 	case strings.TrimSpace(in.Hypothesis) == "":
 		return invalid("falta la hipótesis")
 	case strings.TrimSpace(in.ExpectedEffect) == "":
@@ -173,4 +175,10 @@ func (r Recommendation) withStatus(s Status) Recommendation {
 	out.Baseline = r.Baseline.Clone()
 	out.Status = s
 	return out
+}
+
+// duplicateFits: copiar un anuncio a otro conjunto prueba otro público;
+// copiar un conjunto escala con otro presupuesto (DECISIONES.md #41).
+func duplicateFits(t TargetType, v Variable) bool {
+	return (t == TargetAd && v == VariableAudience) || (t == TargetAdSet && v == VariableBudget)
 }

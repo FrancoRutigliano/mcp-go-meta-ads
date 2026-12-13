@@ -122,6 +122,10 @@ func proposalMessage(err error) (string, bool) {
 			return "Ese cambio de segmentación no es válido: " + te.Reason + ".", true
 		}
 		return "Ese cambio de segmentación no es válido.", true
+	case errors.Is(err, domain.ErrSameDestination):
+		return "Ese anuncio ya está en ese conjunto: copiarlo al mismo conjunto no prueba nada distinto. Elegí otro conjunto destino.", true
+	case errors.Is(err, domain.ErrDuplicateDrifted):
+		return "Lo que querías copiar cambió de conjunto o de campaña desde que armé la propuesta, así que no lo copio. Pedime la propuesta de nuevo.", true
 	case errors.Is(err, domain.ErrTargetingUnchanged):
 		return "La segmentación ya es esa, no hay nada que cambiar.", true
 	case errors.Is(err, domain.ErrTargetingDrifted):
@@ -391,6 +395,9 @@ func formatConfirmation(p domain.Proposal) string {
 	}
 	if p.Kind == domain.ProposalTargeting {
 		return formatTargetingConfirmation(p)
+	}
+	if p.Kind == domain.ProposalDuplicate {
+		return formatDuplicateConfirmation(p)
 	}
 	if p.Kind == domain.ProposalAdSetStatus || p.Kind == domain.ProposalAdStatus {
 		return formatEntityStatusConfirmation(p)

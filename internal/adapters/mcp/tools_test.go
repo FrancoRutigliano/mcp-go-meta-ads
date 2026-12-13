@@ -436,6 +436,7 @@ func TestNewServer_BuildsWithAllUseCases(t *testing.T) {
 		AdSetTargeting:   app.NewGetAdSetTargeting(fake),
 		SearchTargeting:  app.NewSearchTargeting(fake),
 		ProposeTargeting: app.NewProposeTargeting(fake, store, "act_331498724"),
+		ProposeDuplicate: app.NewProposeDuplicate(fake, store),
 		ProposeBudget:    app.NewProposeBudget(fake, store, domain.DefaultGuardrails(), th(), su()),
 		Confirm:          app.NewConfirmProposal(store, fake, &noopWriter{}, passGate{}, nil),
 	})
@@ -462,7 +463,7 @@ func TestOnlyConfirmActionIsDestructive(t *testing.T) {
 		campaignsTool(), insightsTool(), audienceTool(), funnelTool(), adPerformanceTool(), budgetsTool(),
 		proposeCampaignStatusTool(), proposeBudgetTool(), confirmActionTool(),
 		getAudiencesTool(), proposeAudienceTool(), proposeAdSetStatusTool(), proposeAdStatusTool(),
-		getAdSetTargetingTool(), searchTargetingTool(), proposeAudienceChangeTool(),
+		getAdSetTargetingTool(), searchTargetingTool(), proposeAudienceChangeTool(), proposeDuplicateTool(),
 	}
 
 	for _, tool := range tools {

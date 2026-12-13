@@ -33,6 +33,8 @@ type Deps struct {
 	AdSetTargeting   *app.GetAdSetTargeting
 	SearchTargeting  *app.SearchTargeting
 	ProposeTargeting *app.ProposeTargeting
+	// ProposeDuplicate propone copiar un anuncio o un conjunto (pausado).
+	ProposeDuplicate *app.ProposeDuplicate
 	ProposeBudget    *app.ProposeBudget
 	Confirm          *app.ConfirmProposal
 	// Store es la tienda (sección 5.3). nil = Tiendanube sin conectar: sus
@@ -89,6 +91,9 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	}
 	if d.ProposeTargeting != nil {
 		s.AddTool(proposeAudienceChangeTool(), proposeAudienceChangeHandler(d.ProposeTargeting))
+	}
+	if d.ProposeDuplicate != nil {
+		s.AddTool(proposeDuplicateTool(), proposeDuplicateHandler(d.ProposeDuplicate))
 	}
 	s.AddTool(confirmActionTool(), confirmActionHandler(d.Confirm))
 
