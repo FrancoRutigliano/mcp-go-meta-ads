@@ -43,6 +43,18 @@ func (w *noopWriter) UpdateCampaignStatus(_ context.Context, _ string, s domain.
 	return w.err
 }
 
+func (w *noopWriter) UpdateAdSetStatus(_ context.Context, _ string, s domain.AdSetStatus) error {
+	w.calls++
+	w.status = s
+	return w.err
+}
+
+func (w *noopWriter) UpdateAdStatus(_ context.Context, _ string, s domain.AdStatus) error {
+	w.calls++
+	w.status = s
+	return w.err
+}
+
 type fakeReader struct {
 	campaigns []domain.Campaign
 	campaign  domain.Campaign
@@ -51,6 +63,7 @@ type fakeReader struct {
 	ads       []domain.AdInsight
 	adSets    []domain.AdSet
 	adSet     domain.AdSet
+	ad        domain.Ad
 	listed    []domain.AdSet
 	adSetIns  []domain.AdSetInsight
 	daily     []domain.DailyPoint
@@ -120,6 +133,9 @@ func (f *fakeReader) GetAdSets(context.Context, string) ([]domain.AdSet, error) 
 }
 func (f *fakeReader) GetAdSet(context.Context, string) (domain.AdSet, error) {
 	return f.adSet, f.err
+}
+func (f *fakeReader) GetAd(context.Context, string) (domain.Ad, error) {
+	return f.ad, f.err
 }
 func (f *fakeReader) GetCampaign(context.Context, string) (domain.Campaign, error) {
 	return f.campaign, f.err
@@ -374,6 +390,7 @@ func TestNewServer_BuildsWithAllUseCases(t *testing.T) {
 		Diagnosis:     app.NewGetAccountDiagnosis(fake),
 		Budgets:       app.NewGetBudgets(fake),
 		ProposeStatus: app.NewProposeCampaignStatus(fake, store),
+		ProposeEntity: app.NewProposeEntityStatus(fake, store),
 		ProposeBudget: app.NewProposeBudget(fake, store, domain.DefaultGuardrails(), th(), su()),
 		Confirm:       app.NewConfirmProposal(store, fake, &noopWriter{}, passGate{}, nil),
 	})

@@ -61,7 +61,8 @@ Convenciones para todas:
 | `propose_budget` | existe | `campaign_id`, `adset_id?`, `amount` o `percent_change` | sin efecto; devuelve `proposal_id` |
 | `propose_campaign_status` | existe | `campaign_id`, `action` (pause/activate) | sin efecto; devuelve `proposal_id` |
 | `confirm_action` | existe, **modificar** | `proposal_id`, **`recommendation_id`** | ejecuta solo si la recomendación está aprobada y el cambio no supera el tope diario |
-| `propose_ad_status` | a construir | `ad_id`, `action` (pause/activate) | sin efecto; devuelve `proposal_id` |
+| `propose_adset_status` | existe | `adset_id`, `action` (pause/activate) | sin efecto; devuelve `proposal_id`; activar reserva el presupuesto diario |
+| `propose_ad_status` | existe | `ad_id`, `action` (pause/activate) | sin efecto; devuelve `proposal_id`; activar reserva el presupuesto diario |
 | `propose_new_campaign` | a construir | `name`, `objective` (ventas), `daily_budget`, `targeting` (edad, género, regiones, intereses o públicos guardados) | sin efecto; devuelve `proposal_id` |
 | `propose_new_ad` | a construir | `adset_id`, `product_id` (Tiendanube), `creative_url`, `primary_text`, `headline`, `cta`, `link_url` | sin efecto; verifica stock del producto; devuelve `proposal_id` |
 | `propose_audience_change` | a construir | `adset_id`, `targeting` | sin efecto; devuelve `proposal_id` |
@@ -110,7 +111,7 @@ Claude Duet nunca escribe SQL. El MCP escribe en Postgres con consultas fijas y 
 | `log_outcome` | `recommendation_id`, `window_days`, `metrics_after` | calcula `delta_pct` contra la línea base y guarda el veredicto |
 | `get_learnings` | `variable?`, `min_confidence?` | lecciones activas |
 | `upsert_learning` | `variable`, `statement`, `evidence_ids`, `effect_pct_avg`, `n_tests`, `confidence` | crea o actualiza una lección |
-| `set_ad_state` | `ad_id`, `state`, `reason` | cambia el estado y guarda el historial |
+| `set_ad_state` | `ad_id`, `state`, `reason` | cambia el estado y guarda el historial; `paused` sólo si Meta confirma que el anuncio no entrega |
 | `get_ad_states` | — | estado actual de cada anuncio y gasto desde el último cambio de estado |
 | `get_spend_guard` | — | gasto del día, tope y si el freno está activo |
 

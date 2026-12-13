@@ -16,11 +16,15 @@ import (
 
 // allowGate deja pasar todo; sirve para los tests de la mecánica de propuestas.
 type allowGate struct {
-	released int
-	logged   []error
+	released   int
+	logged     []error
+	authorized bool
+	last       guards.Change
 }
 
-func (g *allowGate) Authorize(_ context.Context, id int64, _ guards.Change) (registry.Recommendation, error) {
+func (g *allowGate) Authorize(_ context.Context, id int64, c guards.Change) (registry.Recommendation, error) {
+	g.authorized = true
+	g.last = c
 	return registry.Recommendation{ID: id}, nil
 }
 

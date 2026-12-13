@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -111,6 +112,10 @@ func (uc *ConfirmProposal) afterFailure(ctx context.Context, rec registry.Recomm
 // definitelyNotApplied: errores en los que el cambio seguro no ocurrió
 // (deriva detectada antes de escribir, o Meta lo rechazó explícitamente).
 func definitelyNotApplied(err error) bool {
+	var nw notWrittenError
+	if errors.As(err, &nw) {
+		return true
+	}
 	switch domain.KindOf(err) {
 	case domain.KindInvalidInput, domain.KindNotFound, domain.KindUnauthorized, domain.KindRateLimited:
 		return true
@@ -118,6 +123,16 @@ func definitelyNotApplied(err error) bool {
 		return false
 	}
 }
+
+// notWrittenError marca un error de una lectura previa a la escritura: la
+// escritura no llegó a mandarse, así que la reserva de gasto se puede liberar
+// aunque la lectura haya fallado por una caída de Meta.
+type notWrittenError struct{ err error }
+
+func (e notWrittenError) Error() string { return e.err.Error() }
+func (e notWrittenError) Unwrap() error { return e.err }
+
+func notWritten(err error) error { return notWrittenError{err: err} }
 
 // detached sigue registrando aunque quien llamó haya cortado la conexión.
 func detached(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -134,7 +149,7 @@ func (uc *ConfirmProposal) checkActivationCost(ctx context.Context, p domain.Pro
 	}
 	campaign, err := uc.reader.GetCampaign(ctx, p.CampaignID)
 	if err != nil {
-		return err
+		return notWritten(err)
 	}
 	now := activationCost(campaign, domain.ActionActivate)
 	if now == nil || p.DailyCost == nil || now.Cents != p.DailyCost.Cents {
@@ -194,10 +209,39 @@ func (uc *ConfirmProposal) apply(ctx context.Context, p domain.Proposal) error {
 		return uc.writer.UpdateCampaignStatus(ctx, p.CampaignID, domain.CampaignStatus(p.After))
 	case domain.ProposalBudget:
 		return uc.applyBudget(ctx, p)
+	case domain.ProposalAdSetStatus, domain.ProposalAdStatus:
+		return uc.applyEntityStatus(ctx, p)
 	default:
 		return domain.NewError(domain.KindInvalidInput, op,
 			fmt.Errorf("tipo de propuesta no soportado: %q", p.Kind))
 	}
+}
+
+// applyEntityStatus relee el conjunto o anuncio antes de escribir. Si alguien
+// cambió su estado, o el presupuesto que se reservó al activar, desde que se
+// armó la propuesta, no se aplica: lo aprobado ya no es lo que se haría.
+func (uc *ConfirmProposal) applyEntityStatus(ctx context.Context, p domain.Proposal) error {
+	const op = "app.ConfirmProposal"
+
+	next := domain.CampaignStatus(p.After)
+	t, err := loadStatusTarget(ctx, uc.reader, p.Kind, p.TargetID(), next == domain.CampaignActive)
+	if err != nil {
+		return notWritten(err)
+	}
+	if string(t.Status) != p.Before {
+		return domain.NewError(domain.KindInvalidInput, op, domain.ErrStatusDrifted)
+	}
+	if next == domain.CampaignActive && !sameMoney(t.DailyCost, p.DailyCost) {
+		return domain.NewError(domain.KindInvalidInput, op, domain.ErrBudgetDrifted)
+	}
+	if p.Kind == domain.ProposalAdSetStatus {
+		return uc.writer.UpdateAdSetStatus(ctx, t.ID, next)
+	}
+	return uc.writer.UpdateAdStatus(ctx, t.ID, next)
+}
+
+func sameMoney(a, b *domain.Money) bool {
+	return a != nil && b != nil && a.Cents == b.Cents
 }
 
 // applyBudget relee el presupuesto vigente antes de escribir. Si cambió desde
@@ -214,7 +258,7 @@ func (uc *ConfirmProposal) applyBudget(ctx context.Context, p domain.Proposal) e
 
 	current, err := uc.currentBudget(ctx, p)
 	if err != nil {
-		return err
+		return notWritten(err)
 	}
 	if current.Amount.Cents != p.Budget.Before.Cents || current.Type != p.Budget.Type {
 		return domain.NewError(domain.KindInvalidInput, op, domain.ErrBudgetDrifted)

@@ -18,6 +18,7 @@ type fakeWriter struct {
 	gotID     string
 	gotStatus domain.CampaignStatus
 	gotBudget domain.Budget
+	gotLevel  domain.BudgetLevel
 	err       error
 	onCall    func()
 }
@@ -49,6 +50,24 @@ func (w *fakeWriter) UpdateCampaignBudget(_ context.Context, id string, b domain
 	w.hook()
 	w.gotID = id
 	w.gotBudget = b
+	return w.err
+}
+
+func (w *fakeWriter) UpdateAdSetStatus(_ context.Context, id string, s domain.AdSetStatus) error {
+	w.calls++
+	w.hook()
+	w.gotID = id
+	w.gotStatus = s
+	w.gotLevel = domain.LevelAdSet
+	return w.err
+}
+
+func (w *fakeWriter) UpdateAdStatus(_ context.Context, id string, s domain.AdStatus) error {
+	w.calls++
+	w.hook()
+	w.gotID = id
+	w.gotStatus = s
+	w.gotLevel = domain.LevelAd
 	return w.err
 }
 

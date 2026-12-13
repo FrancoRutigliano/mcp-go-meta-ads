@@ -42,7 +42,7 @@ type registryParts struct {
 // DATABASE_URL el registro queda apagado y se avisa en el log. Si la URL está
 // pero la base no responde, no se arranca: un registro roto en silencio haría
 // que los frenos fallen sin explicación.
-func buildRegistry(cfg *config.Config, stock ports.StockChecker) registryParts {
+func buildRegistry(cfg *config.Config, stock ports.StockChecker, ads registryapp.AdReader) registryParts {
 	if cfg.DatabaseURL == "" {
 		slog.Warn("DATABASE_URL vacía: el registro compartido está apagado y sus herramientas no se publican")
 		return registryParts{close: func() {}}
@@ -60,7 +60,7 @@ func buildRegistry(cfg *config.Config, stock ports.StockChecker) registryParts {
 	}
 	store := postgres.NewStore(db)
 	verifier, mode := approvalVerifier(cfg, store)
-	svc := registryapp.New(store, verifier, cfg.Timezone, time.Now)
+	svc := registryapp.New(store, verifier, cfg.Timezone, time.Now).WithAdReader(ads)
 	gate := guards.New(guards.Deps{Recs: store, Spend: store, Claimer: store, Stock: stock, Log: store},
 		cfg.Timezone, time.Now)
 	slog.Info("registro compartido listo", "timezone", cfg.Timezone.String(), "approvals", mode)

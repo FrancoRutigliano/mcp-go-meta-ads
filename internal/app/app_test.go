@@ -19,6 +19,7 @@ type fakeReader struct {
 	ads            []domain.AdInsight
 	adSets         []domain.AdSet
 	adSet          domain.AdSet
+	ad             domain.Ad
 	listedAdSets   []domain.AdSet
 	listErr        error
 	campaignsErr   error
@@ -85,6 +86,11 @@ func (f *fakeReader) GetAdSets(_ context.Context, _ string) ([]domain.AdSet, err
 func (f *fakeReader) GetAdSet(_ context.Context, _ string) (domain.AdSet, error) {
 	f.called = true
 	return f.adSet, f.err
+}
+
+func (f *fakeReader) GetAd(_ context.Context, _ string) (domain.Ad, error) {
+	f.called = true
+	return f.ad, f.err
 }
 
 func (f *fakeReader) ListAdSets(_ context.Context, q domain.AdSetQuery) ([]domain.AdSet, error) {

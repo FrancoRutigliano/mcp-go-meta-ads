@@ -71,10 +71,11 @@ func main() {
 	// cliente Meta implementa lectura y escritura; el confirm audita vía slog.
 	proposals := memstore.New()
 	proposeStatus := app.NewProposeCampaignStatus(reader, proposals)
+	proposeEntity := app.NewProposeEntityStatus(reader, proposals)
 	proposeBudget := app.NewProposeBudget(reader, proposals, cfg.Guardrails, cfg.Thresholds, cfg.Sufficiency)
 	// Sin registro, gate es nil y confirm_action rechaza todo (DECISIONES.md #26).
 	storeSvc, stock := buildStore(cfg)
-	reg := buildRegistry(cfg, stock)
+	reg := buildRegistry(cfg, stock, reader)
 	defer reg.close()
 	confirm := app.NewConfirmProposal(proposals, reader, reader, reg.gate, slog.Default())
 	if reg.gate != nil {
@@ -98,6 +99,7 @@ func main() {
 		Diagnosis:     getAccountDiagnosis,
 		Budgets:       getBudgets,
 		ProposeStatus: proposeStatus,
+		ProposeEntity: proposeEntity,
 		ProposeBudget: proposeBudget,
 		Confirm:       confirm,
 		Registry:      reg.svc,

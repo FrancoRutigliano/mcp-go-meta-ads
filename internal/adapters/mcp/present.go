@@ -100,6 +100,18 @@ func proposalMessage(err error) (string, bool) {
 	switch {
 	case errors.Is(err, domain.ErrCampaignAlreadyInState):
 		return "Esa campaña ya está en ese estado, así que no hay nada que cambiar.", true
+	case errors.Is(err, domain.ErrAlreadyInState):
+		return "Eso ya está en ese estado, así que no hay nada que cambiar.", true
+	case errors.Is(err, domain.ErrWrongEntity):
+		return "Ese id no es de lo que pediste: fijate que sea de un anuncio (propose_ad_status) o de un conjunto (propose_adset_status).", true
+	case errors.Is(err, domain.ErrParentPaused):
+		return "Ya está activo, pero no entrega porque su conjunto o su campaña están pausados. " +
+			"Lo que hay que activar es eso (propose_adset_status o propose_campaign_status).", true
+	case errors.Is(err, domain.ErrNotEditable):
+		return "Eso está archivado o eliminado en Meta, así que no se puede pausar ni activar.", true
+	case errors.Is(err, domain.ErrStatusDrifted):
+		return "El estado cambió en Meta desde que armé la propuesta (alguien lo tocó desde el administrador de anuncios), " +
+			"así que no la aplico sobre información vieja. Pedime la propuesta de nuevo.", true
 	case errors.Is(err, domain.ErrProposalExpired):
 		return "Esa propuesta venció por seguridad: sólo vale unos minutos desde que la pedís. " +
 			"Pedila de nuevo y confirmala enseguida.", true
@@ -340,6 +352,9 @@ func perfBlock(bp app.BudgetProposal) string {
 
 // formatConfirmation presenta el resultado de una escritura ya aplicada.
 func formatConfirmation(p domain.Proposal) string {
+	if p.Kind == domain.ProposalAdSetStatus || p.Kind == domain.ProposalAdStatus {
+		return formatEntityStatusConfirmation(p)
+	}
 	if p.Kind == domain.ProposalBudget && p.Budget != nil {
 		return fmt.Sprintf("✅ Hecho. El presupuesto %s de %s \"%s\" pasó de %s a %s.",
 			budgetTypeES(p.Budget.Type), nivelES(p.Level), entityNameOf(p),
@@ -364,10 +379,14 @@ func variacionES(before, after domain.Money) string {
 }
 
 func nivelES(l domain.BudgetLevel) string {
-	if l == domain.LevelAdSet {
+	switch l {
+	case domain.LevelAdSet:
 		return "conjunto de anuncios"
+	case domain.LevelAd:
+		return "anuncio"
+	default:
+		return "campaña"
 	}
-	return "campaña"
 }
 
 func budgetTypeES(t domain.BudgetType) string {

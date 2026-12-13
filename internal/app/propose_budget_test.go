@@ -554,6 +554,11 @@ func (c *countingReader) GetAdSet(context.Context, string) (domain.AdSet, error)
 	return domain.AdSet{}, nil
 }
 
+func (c *countingReader) GetAd(context.Context, string) (domain.Ad, error) {
+	c.calls++
+	return domain.Ad{}, nil
+}
+
 func (c *countingReader) ListAdSets(context.Context, domain.AdSetQuery) ([]domain.AdSet, error) {
 	c.calls++
 	return nil, nil

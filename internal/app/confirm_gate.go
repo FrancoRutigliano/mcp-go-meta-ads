@@ -23,7 +23,7 @@ var (
 	// no se ejecuta nada (DECISIONES.md #26).
 	ErrRegistryOff = errors.New("el registro está apagado (falta DATABASE_URL): no se ejecuta ningún cambio")
 	// ErrUnknownDailyCost: no se sabe cuánto va a gastar por día una activación.
-	ErrUnknownDailyCost = errors.New("no se puede calcular cuánto gasta por día esta campaña (presupuesto total o por conjunto): no se activa desde acá")
+	ErrUnknownDailyCost = errors.New("no se puede calcular cuánto gasta por día lo que se activa (presupuesto total, o repartido entre conjuntos): no se activa desde acá")
 )
 
 const confirmTool = "confirm_action"
@@ -31,19 +31,10 @@ const confirmTool = "confirm_action"
 // changeFor traduce una propuesta al cambio que comparan los frenos.
 func changeFor(p domain.Proposal) (guards.Change, error) {
 	const op = "app.ConfirmProposal"
-	switch p.Kind {
-	case domain.ProposalCampaignStatus:
-		c := guards.Change{TargetID: p.TargetID(), Type: registry.TypePause, Variables: []registry.Variable{registry.VariableStatus}}
-		if domain.CampaignStatus(p.After) != domain.CampaignActive {
-			c.ReducesSpend = true
-			return c, nil
-		}
-		if p.DailyCost == nil {
-			return guards.Change{}, domain.NewError(domain.KindInvalidInput, op, ErrUnknownDailyCost)
-		}
-		c.Type, c.Cost = registry.TypeActivate, *p.DailyCost
-		return c, nil
-	case domain.ProposalBudget:
+	switch {
+	case p.Kind.IsStatusChange():
+		return statusChange(p)
+	case p.Kind == domain.ProposalBudget:
 		if p.Budget == nil {
 			return guards.Change{}, domain.NewError(domain.KindInvalidInput, op,
 				fmt.Errorf("la propuesta de presupuesto no trae el cambio calculado"))
@@ -60,6 +51,21 @@ func changeFor(p domain.Proposal) (guards.Change, error) {
 		return guards.Change{}, domain.NewError(domain.KindInvalidInput, op,
 			fmt.Errorf("tipo de propuesta no soportado: %q", p.Kind))
 	}
+}
+
+// statusChange: pausar baja el gasto; activar reserva el presupuesto diario y,
+// si no se puede calcular, no se activa desde acá.
+func statusChange(p domain.Proposal) (guards.Change, error) {
+	c := guards.Change{TargetID: p.TargetID(), Type: registry.TypePause, Variables: []registry.Variable{registry.VariableStatus}}
+	if domain.CampaignStatus(p.After) != domain.CampaignActive {
+		c.ReducesSpend = true
+		return c, nil
+	}
+	if p.DailyCost == nil {
+		return guards.Change{}, domain.NewError(domain.KindInvalidInput, "app.ConfirmProposal", ErrUnknownDailyCost)
+	}
+	c.Type, c.Cost = registry.TypeActivate, *p.DailyCost
+	return c, nil
 }
 
 // executionParams es lo que queda en executions.params.

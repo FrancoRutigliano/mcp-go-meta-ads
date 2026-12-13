@@ -90,9 +90,12 @@ type BudgetLevel string
 const (
 	LevelCampaign BudgetLevel = "campaign"
 	LevelAdSet    BudgetLevel = "adset"
+	// LevelAd sólo aparece en propuestas de estado de un anuncio: un anuncio no
+	// tiene presupuesto, así que Valid no lo acepta como nivel de presupuesto.
+	LevelAd BudgetLevel = "ad"
 )
 
-// Valid indica si el nivel está soportado.
+// Valid indica si el nivel de presupuesto está soportado.
 func (l BudgetLevel) Valid() bool { return l == LevelCampaign || l == LevelAdSet }
 
 // BudgetChange es el cambio pedido por el usuario, expresado como monto absoluto

@@ -23,6 +23,8 @@ type Deps struct {
 	Diagnosis     *app.GetAccountDiagnosis
 	Budgets       *app.GetBudgets
 	ProposeStatus *app.ProposeCampaignStatus
+	// ProposeEntity pausa o activa conjuntos y anuncios. nil = no se publican.
+	ProposeEntity *app.ProposeEntityStatus
 	ProposeBudget *app.ProposeBudget
 	Confirm       *app.ConfirmProposal
 	// Store es la tienda (sección 5.3). nil = Tiendanube sin conectar: sus
@@ -61,6 +63,10 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	// Escritura: dos pasos (propose sin efecto → confirm aplica).
 	s.AddTool(proposeCampaignStatusTool(), proposeCampaignStatusHandler(d.ProposeStatus))
 	s.AddTool(proposeBudgetTool(), proposeBudgetHandler(d.ProposeBudget))
+	if d.ProposeEntity != nil {
+		s.AddTool(proposeAdSetStatusTool(), proposeAdSetStatusHandler(d.ProposeEntity))
+		s.AddTool(proposeAdStatusTool(), proposeAdStatusHandler(d.ProposeEntity))
+	}
 	s.AddTool(confirmActionTool(), confirmActionHandler(d.Confirm))
 
 	// Registro compartido: memoria común de Duet (escribe sólo en la base).

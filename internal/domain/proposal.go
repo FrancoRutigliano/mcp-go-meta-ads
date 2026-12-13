@@ -15,6 +15,18 @@ var (
 	// ErrCampaignAlreadyInState: se pidió pausar algo ya pausado (o activar algo
 	// ya activo). No es un error de datos: no hay nada que hacer.
 	ErrCampaignAlreadyInState = errors.New("la campaña ya está en ese estado")
+	// ErrAlreadyInState: lo mismo para un conjunto o un anuncio.
+	ErrAlreadyInState = errors.New("ya está en ese estado")
+	// ErrParentPaused: ya está activo, pero no entrega porque su conjunto o su
+	// campaña están pausados.
+	ErrParentPaused = errors.New("ya está activo, pero su conjunto o su campaña están pausados")
+	// ErrWrongEntity: el id no es del tipo pedido (un conjunto donde se
+	// esperaba un anuncio, o al revés).
+	ErrWrongEntity = errors.New("ese id no corresponde a lo pedido")
+	// ErrNotEditable: el conjunto o anuncio está archivado o eliminado.
+	ErrNotEditable = errors.New("está archivado o eliminado y no admite cambios")
+	// ErrStatusDrifted: el estado cambió entre el propose y el confirm.
+	ErrStatusDrifted = errors.New("el estado cambió desde que se armó la propuesta")
 )
 
 // ProposalKind identifica el tipo de cambio propuesto.
@@ -26,7 +38,17 @@ const (
 	// ProposalBudget: cambiar el monto de presupuesto de una campaña o de un
 	// conjunto de anuncios.
 	ProposalBudget ProposalKind = "budget"
+	// ProposalAdSetStatus: pausar o activar un conjunto de anuncios.
+	ProposalAdSetStatus ProposalKind = "adset_status"
+	// ProposalAdStatus: pausar o activar un anuncio.
+	ProposalAdStatus ProposalKind = "ad_status"
 )
+
+// IsStatusChange indica si la propuesta pausa o activa algo (campaña,
+// conjunto o anuncio).
+func (k ProposalKind) IsStatusChange() bool {
+	return k == ProposalCampaignStatus || k == ProposalAdSetStatus || k == ProposalAdStatus
+}
 
 // BudgetDelta es el cambio de presupuesto calculado, con los montos tipados. Se
 // guarda aparte de los campos Before/After (que son de presentación) porque el

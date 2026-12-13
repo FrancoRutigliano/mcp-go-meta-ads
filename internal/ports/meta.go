@@ -40,6 +40,9 @@ type MetaReader interface {
 	// GetAdSet devuelve un conjunto de anuncios puntual.
 	GetAdSet(ctx context.Context, id string) (domain.AdSet, error)
 
+	// GetAd devuelve un anuncio puntual con su estado configurado y de entrega.
+	GetAd(ctx context.Context, id string) (domain.Ad, error)
+
 	// ListAdSets lista los conjuntos de una campaña (o de la cuenta) con su
 	// estado de entrega, fase de aprendizaje y configuración de puja.
 	ListAdSets(ctx context.Context, q domain.AdSetQuery) ([]domain.AdSet, error)
@@ -83,4 +86,10 @@ type MetaWriter interface {
 	// UpdateAdSetBudget fija el presupuesto de un conjunto de anuncios. Mueve
 	// gasto real: sólo el confirm puede invocarlo.
 	UpdateAdSetBudget(ctx context.Context, adSetID string, budget domain.Budget) error
+
+	// UpdateAdSetStatus pausa o activa un conjunto de anuncios.
+	UpdateAdSetStatus(ctx context.Context, adSetID string, status domain.AdSetStatus) error
+
+	// UpdateAdStatus pausa o activa un anuncio.
+	UpdateAdStatus(ctx context.Context, adID string, status domain.AdStatus) error
 }
