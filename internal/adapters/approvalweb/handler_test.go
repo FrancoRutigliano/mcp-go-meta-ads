@@ -117,8 +117,10 @@ func TestApprovePageShowsRecommendationWithSafeHeaders(t *testing.T) {
 		t.Error("la hipótesis tiene que salir escapada")
 	}
 	headers := map[string]string{
-		"Cache-Control":              "no-store",
-		"Referrer-Policy":            "no-referrer",
+		"Cache-Control": "no-store",
+		// same-origin y no no-referrer: con no-referrer el navegador manda
+		// Origin: null en el POST y sameOrigin lo rechaza (pasó en producción).
+		"Referrer-Policy":            "same-origin",
 		"X-Frame-Options":            "DENY",
 		"X-Content-Type-Options":     "nosniff",
 		"Content-Security-Policy":    "default-src 'none'",

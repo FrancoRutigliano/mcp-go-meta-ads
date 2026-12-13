@@ -211,13 +211,15 @@ func statusFor(err error) int {
 	}
 }
 
-// securityHeaders: sin caché (el token va en la URL), sin referer, sin
-// marcos, sin scripts.
+// securityHeaders: sin caché (el token va en la URL), sin referer hacia otros
+// sitios, sin marcos, sin scripts. Referrer-Policy es same-origin y no
+// no-referrer: con no-referrer el navegador manda Origin: null en el POST del
+// formulario y sameOrigin lo rechaza.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
-		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
