@@ -58,6 +58,10 @@ const (
 	// TypeNewAudience: crear un público personalizado o similar. No gasta ni
 	// cambia lo que se entrega hasta que un conjunto lo use.
 	TypeNewAudience Type = "new_audience"
+	// TypeDuplicate: copiar un anuncio a otro conjunto (cambia el público) o
+	// un conjunto con sus anuncios (escala con otro presupuesto). La copia nace
+	// pausada (DECISIONES.md #41).
+	TypeDuplicate Type = "duplicate"
 )
 
 // allowedVariables fija qué variable puede declarar cada tipo. Un tipo sin
@@ -73,6 +77,7 @@ var allowedVariables = map[Type][]Variable{
 	TypeAudienceChange: {VariableAudience},
 	TypeCopyChange:     {VariableCopy},
 	TypeNewAudience:    {VariableAudience},
+	TypeDuplicate:      {VariableAudience, VariableBudget},
 	TypeNewCampaign:    nil,
 	TypeKeep:           nil,
 }

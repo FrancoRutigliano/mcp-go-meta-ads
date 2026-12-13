@@ -38,6 +38,8 @@ func changeFor(p domain.Proposal) (guards.Change, error) {
 		return audienceChange(p)
 	case p.Kind == domain.ProposalTargeting:
 		return targetingChange(p)
+	case p.Kind == domain.ProposalDuplicate:
+		return duplicateChange(p)
 	case p.Kind == domain.ProposalBudget:
 		if p.Budget == nil {
 			return guards.Change{}, domain.NewError(domain.KindInvalidInput, op,
@@ -92,6 +94,22 @@ func targetingChange(p domain.Proposal) (guards.Change, error) {
 	}
 	return guards.Change{TargetID: p.TargetID(), Type: registry.TypeAudienceChange,
 		MainValue: p.Targeting.Change.Canonical(), Variables: []registry.Variable{registry.VariableAudience}}, nil
+}
+
+// duplicateChange: la copia nace pausada (costo 0), pero no baja el gasto:
+// pasa por el tope y el freno. Copiar un anuncio a otro conjunto prueba otro
+// público; copiar un conjunto escala con otro presupuesto (DECISIONES.md #41).
+func duplicateChange(p domain.Proposal) (guards.Change, error) {
+	if p.Duplicate == nil {
+		return guards.Change{}, domain.NewError(domain.KindInvalidInput, "app.ConfirmProposal",
+			fmt.Errorf("la propuesta no trae la copia"))
+	}
+	v := registry.VariableBudget
+	if p.Duplicate.Level == domain.LevelAd {
+		v = registry.VariableAudience
+	}
+	return guards.Change{TargetID: p.TargetID(), Type: registry.TypeDuplicate,
+		MainValue: p.Duplicate.DestID, Variables: []registry.Variable{v}}, nil
 }
 
 // executionParams es lo que queda en executions.params.

@@ -207,7 +207,7 @@ func (uc *ConfirmProposal) auditApplied(p domain.Proposal, recommendationID int6
 	)
 }
 
-// apply escribe en Meta. Devuelve el id de lo que se creó (sólo públicos).
+// apply escribe en Meta. Devuelve el id de lo que se creó (públicos y copias).
 func (uc *ConfirmProposal) apply(ctx context.Context, p domain.Proposal) (string, error) {
 	const op = "app.ConfirmProposal"
 
@@ -225,6 +225,8 @@ func (uc *ConfirmProposal) apply(ctx context.Context, p domain.Proposal) (string
 		return uc.applyNewAudience(ctx, p)
 	case domain.ProposalTargeting:
 		return "", uc.applyTargeting(ctx, p)
+	case domain.ProposalDuplicate:
+		return uc.applyDuplicate(ctx, p)
 	default:
 		return "", domain.NewError(domain.KindInvalidInput, op,
 			fmt.Errorf("tipo de propuesta no soportado: %q", p.Kind))

@@ -22,6 +22,8 @@ var plainAmount = regexp.MustCompile(`^[0-9]{1,12}(\.[0-9]{1,2})?$`)
 //     "countries:AR,UY"); uno inválido se rechaza;
 //   - público nuevo: la especificación canónica ("add_to_cart:30d",
 //     "lookalike:<origen>:AR:1%"); una inválida se rechaza;
+//   - duplicar: el id del destino (el conjunto al que va el anuncio, o la
+//     campaña a la que va el conjunto);
 //   - el resto: tal cual.
 func CanonicalMainValue(t Type, v string) (string, error) {
 	v = strings.TrimSpace(v)
@@ -49,6 +51,11 @@ func CanonicalMainValue(t Type, v string) (string, error) {
 			return "", fmt.Errorf("%w: %v", ErrInvalidRecommendation, err)
 		}
 		return spec.Canonical(), nil
+	case TypeDuplicate:
+		if !domain.ValidMetaID(v) {
+			return "", fmt.Errorf("%w: para duplicar, main_value es el id del destino (conjunto o campaña), recibido %q", ErrInvalidRecommendation, v)
+		}
+		return v, nil
 	default:
 		return v, nil
 	}

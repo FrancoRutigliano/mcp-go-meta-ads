@@ -104,6 +104,10 @@ func TestTypeVariableCompatibility(t *testing.T) {
 		{TypeNewAd, VariableCreative, true},
 		{TypeNewCampaign, VariableAudience, true},
 		{TypeKeep, VariableBudget, true},
+		{TypeDuplicate, VariableAudience, true},
+		{TypeDuplicate, VariableBudget, true},
+		{TypeDuplicate, VariableCopy, false},
+		{TypeDuplicate, VariableStatus, false},
 	}
 	for _, tt := range tests {
 		if got := tt.typ.Allows(tt.v); got != tt.want {

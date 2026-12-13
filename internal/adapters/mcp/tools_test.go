@@ -19,6 +19,7 @@ import (
 
 // noopWriter es un MetaWriter de prueba que registra la última escritura.
 type noopWriter struct {
+	copied    string
 	targeting domain.Targeting
 	audience  domain.NewAudience
 	calls     int
@@ -755,4 +756,16 @@ func TestConfirmRequiresRecommendationIDParam(t *testing.T) {
 	if !res2.IsError {
 		t.Fatal("sin recommendation_id no se ejecuta")
 	}
+}
+
+func (w *noopWriter) CopyAd(_ context.Context, id, dest string) (string, error) {
+	w.calls++
+	w.copied = "ad:" + id + "->" + dest
+	return "120000000000010", w.err
+}
+
+func (w *noopWriter) CopyAdSet(_ context.Context, id, dest string) (string, error) {
+	w.calls++
+	w.copied = "adset:" + id + "->" + dest
+	return "120000000000020", w.err
 }

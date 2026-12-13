@@ -21,6 +21,8 @@ type fakeWriter struct {
 	gotLevel     domain.BudgetLevel
 	gotAudience  domain.NewAudience
 	gotTargeting domain.Targeting
+	copyID       string
+	gotCopy      string
 	err          error
 	onCall       func()
 }
@@ -395,4 +397,18 @@ func (w *fakeWriter) UpdateAdSetTargeting(_ context.Context, id string, t domain
 	w.gotID, w.gotTargeting = id, t
 	w.hook()
 	return w.err
+}
+
+func (w *fakeWriter) CopyAd(_ context.Context, id, dest string) (string, error) {
+	w.calls++
+	w.hook()
+	w.gotCopy = "ad:" + id + "->" + dest
+	return w.copyID, w.err
+}
+
+func (w *fakeWriter) CopyAdSet(_ context.Context, id, dest string) (string, error) {
+	w.calls++
+	w.hook()
+	w.gotCopy = "adset:" + id + "->" + dest
+	return w.copyID, w.err
 }

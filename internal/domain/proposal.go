@@ -46,6 +46,12 @@ var (
 	// ErrBadTargetingAudience: un público a incluir o excluir no es de la
 	// cuenta, es un guardado o Meta no lo puede usar.
 	ErrBadTargetingAudience = errors.New("ese público no se puede usar en la segmentación")
+	// ErrSameDestination: se pidió copiar un anuncio al mismo conjunto donde
+	// ya está; la copia no probaría nada distinto.
+	ErrSameDestination = errors.New("el destino es el mismo conjunto donde ya está el anuncio")
+	// ErrDuplicateDrifted: lo que se copia cambió de lugar entre el propose y
+	// el confirm.
+	ErrDuplicateDrifted = errors.New("lo que se copia cambió de conjunto o de campaña desde que se armó la propuesta")
 )
 
 // ProposalKind identifica el tipo de cambio propuesto.
@@ -65,6 +71,9 @@ const (
 	ProposalNewAudience ProposalKind = "new_audience"
 	// ProposalTargeting: cambiar una dimensión de la segmentación de un conjunto.
 	ProposalTargeting ProposalKind = "targeting"
+	// ProposalDuplicate: copiar un anuncio a otro conjunto, o un conjunto con
+	// sus anuncios a una campaña. La copia nace pausada.
+	ProposalDuplicate ProposalKind = "duplicate"
 )
 
 // IsStatusChange indica si la propuesta pausa o activa algo (campaña,
@@ -133,6 +142,8 @@ type Proposal struct {
 	// Targeting es el cambio de segmentación; nil salvo que Kind sea
 	// ProposalTargeting.
 	Targeting *TargetingDraft
+	// Duplicate es la copia a crear; nil salvo que Kind sea ProposalDuplicate.
+	Duplicate *DuplicateDraft
 	// ResultID es el id que devolvió Meta al crear algo (sólo al confirmar).
 	ResultID string
 }
@@ -152,6 +163,18 @@ type TargetingDraft struct {
 	// ReplacedLocations son las ubicaciones que el MCP no edita (radio,
 	// códigos postales) y que el cambio de ubicación reemplaza.
 	ReplacedLocations []string
+}
+
+// DuplicateDraft es la copia que se crea al confirmar. Level es LevelAd
+// (anuncio a otro conjunto) o LevelAdSet (conjunto con sus anuncios a una
+// campaña).
+type DuplicateDraft struct {
+	Level BudgetLevel
+	// SourceParentID es donde está hoy lo que se copia: el conjunto del
+	// anuncio o la campaña del conjunto.
+	SourceParentID string
+	DestID         string
+	DestName       string
 }
 
 // AudienceDraft es el público que se crea al confirmar: la especificación

@@ -115,4 +115,11 @@ type MetaWriter interface {
 
 	// UpdateAdSetTargeting reemplaza la segmentación entera de un conjunto.
 	UpdateAdSetTargeting(ctx context.Context, adSetID string, t domain.Targeting) error
+
+	// CopyAd copia un anuncio a otro conjunto, pausado. Devuelve el id nuevo.
+	CopyAd(ctx context.Context, adID, destAdSetID string) (string, error)
+
+	// CopyAdSet copia un conjunto con sus anuncios a una campaña, todo
+	// pausado. Devuelve el id del conjunto nuevo.
+	CopyAdSet(ctx context.Context, adSetID, destCampaignID string) (string, error)
 }
