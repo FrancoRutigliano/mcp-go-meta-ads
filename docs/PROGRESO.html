@@ -83,7 +83,7 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "13/12/2026, fases 1 a 4 de herramientas en producción";
+const UPDATED = "13/12/2026, tope de $6.000 confirmado";
 const NOW = "En producción: aprobación por página, pausar y activar conjuntos y anuncios, públicos y similares, y cambio de segmentación. En pausa a pedido tuyo; lo próximo es la fase 5: duplicar un anuncio o conjunto ganador.";
 
 // s: done | doing | todo | blocked
@@ -91,7 +91,7 @@ const STEPS = [
  {n:"0", name:"Preparación", tasks:[
   {t:"Plan v2 guardado en docs/ORQUESTACION.md y CLAUDE.md al día", s:"done"},
   {t:"Tablero de progreso", s:"done"},
-  {t:"DECISIONES.md con las decisiones de diseño tomadas (39 hasta ahora)", s:"done"},
+  {t:"DECISIONES.md con las decisiones de diseño tomadas (40 hasta ahora)", s:"done"},
   {t:"README simple y .env.example completo", s:"done"}]},
  {n:"1", name:"Base de datos Postgres", tasks:[
   {t:"Migración versionada y reversible con el esquema de la sección 14", s:"done"},
@@ -138,12 +138,12 @@ const STEPS = [
   {t:"Aprobación con código de 6 dígitos: un solo uso, 5 errores bloquean 15 min, clave cargada en Railway", s:"done"},
   {t:"Pausar y bajar presupuesto pasan aunque el freno esté activo (decisión 27)", s:"done"},
   {t:"Prueba juntos: un código bueno aprueba; uno viejo o repetido no", s:"todo"},
-  {t:"Tope de gasto diario", s:"blocked", b:"Lo fijás en /tope (propuesta: $6.000). Sin tope, todo lo que no baja el gasto se rechaza."}]},
+  {t:"Tope de gasto diario: $6.000 confirmado", s:"blocked", b:"Falta que lo fijes con tu código en el link de /tope. Sin tope, todo lo que no baja el gasto se rechaza."}]},
  {n:"6", name:"Higgsfield y voz", tasks:[
   {t:"Conector de Higgsfield disponible", s:"done"},
   {t:"Fase 8: generar video con freno de créditos y aprobación, guardarlo en el bucket y devolver el link", s:"todo"},
   {t:"Voz en off (Higgsfield o ElevenLabs)", s:"blocked", b:"API key de ElevenLabs y muestra de la voz, si Higgsfield no clona."},
-  {t:"Prompt base en prompts/higgsfield_base.md", s:"blocked", b:"Me pasás tu prompt base."}]},
+  {t:"Prompt base de Higgsfield: lo arma Duet con una guía inicial tuya (decisión 40)", s:"todo"}]},
  {n:"7", name:"Trabajos fijos", tasks:[
   {t:"Freno de emergencia cada hora (tope y gasto sin ventas)", s:"done"},
   {t:"Con gasto por encima del tope, confirm_action rechaza todo salvo pausar y bajar presupuesto", s:"done"},
