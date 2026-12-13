@@ -14,14 +14,15 @@ import (
 )
 
 type fakeWriter struct {
-	calls       int
-	gotID       string
-	gotStatus   domain.CampaignStatus
-	gotBudget   domain.Budget
-	gotLevel    domain.BudgetLevel
-	gotAudience domain.NewAudience
-	err         error
-	onCall      func()
+	calls        int
+	gotID        string
+	gotStatus    domain.CampaignStatus
+	gotBudget    domain.Budget
+	gotLevel     domain.BudgetLevel
+	gotAudience  domain.NewAudience
+	gotTargeting domain.Targeting
+	err          error
+	onCall       func()
 }
 
 func (w *fakeWriter) hook() {
@@ -387,4 +388,11 @@ func (w *fakeWriter) CreateCustomAudience(_ context.Context, in domain.NewAudien
 		return "", w.err
 	}
 	return "120000000000001", nil
+}
+
+func (w *fakeWriter) UpdateAdSetTargeting(_ context.Context, id string, t domain.Targeting) error {
+	w.calls++
+	w.gotID, w.gotTargeting = id, t
+	w.hook()
+	return w.err
 }

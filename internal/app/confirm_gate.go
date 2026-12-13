@@ -36,6 +36,8 @@ func changeFor(p domain.Proposal) (guards.Change, error) {
 		return statusChange(p)
 	case p.Kind == domain.ProposalNewAudience:
 		return audienceChange(p)
+	case p.Kind == domain.ProposalTargeting:
+		return targetingChange(p)
 	case p.Kind == domain.ProposalBudget:
 		if p.Budget == nil {
 			return guards.Change{}, domain.NewError(domain.KindInvalidInput, op,
@@ -79,6 +81,17 @@ func audienceChange(p domain.Proposal) (guards.Change, error) {
 	}
 	return guards.Change{TargetID: p.TargetID(), Type: registry.TypeNewAudience,
 		MainValue: p.Audience.Spec.Canonical(), Variables: []registry.Variable{registry.VariableAudience}}, nil
+}
+
+// targetingChange: cambiar la segmentación no suma presupuesto (costo 0) y
+// pasa por el tope y el freno como cualquier cambio (DECISIONES.md #39).
+func targetingChange(p domain.Proposal) (guards.Change, error) {
+	if p.Targeting == nil {
+		return guards.Change{}, domain.NewError(domain.KindInvalidInput, "app.ConfirmProposal",
+			fmt.Errorf("la propuesta no trae el cambio de segmentación"))
+	}
+	return guards.Change{TargetID: p.TargetID(), Type: registry.TypeAudienceChange,
+		MainValue: p.Targeting.Change.Canonical(), Variables: []registry.Variable{registry.VariableAudience}}, nil
 }
 
 // executionParams es lo que queda en executions.params.

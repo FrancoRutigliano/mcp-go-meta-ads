@@ -116,7 +116,7 @@ func TestGetAdInsights_HappyPath(t *testing.T) {
 	var gotPath, gotQuery string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
-		gotQuery = r.URL.RawQuery
+		gotQuery = formOf(r).Encode()
 		w.Write([]byte(`{"data":[
 			{"ad_id":"111","ad_name":"Piluso Rafia","campaign_name":"Ventas","spend":"5000",
 			 "purchase_roas":[{"action_type":"omni_purchase","value":"4.2"}]}
@@ -148,7 +148,7 @@ func TestGetAdInsights_HappyPath(t *testing.T) {
 func TestGetAudienceBreakdown_HappyPath(t *testing.T) {
 	var gotQuery string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotQuery = r.URL.RawQuery
+		gotQuery = formOf(r).Encode()
 		w.Write([]byte(`{"data":[
 			{"age":"25-34","spend":"1000","impressions":"20000","inline_link_clicks":"300","inline_link_click_ctr":"1.5",
 			 "actions":[{"action_type":"purchase","value":"5"}],"action_values":[{"action_type":"purchase","value":"400000"}],
@@ -186,7 +186,7 @@ func TestGetAudienceBreakdown_HappyPath(t *testing.T) {
 func TestGetAudienceBreakdown_PlatformPositionPideAmbasDimensiones(t *testing.T) {
 	var gotQuery string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotQuery = r.URL.RawQuery
+		gotQuery = formOf(r).Encode()
 		w.Write([]byte(`{"data":[
 			{"publisher_platform":"instagram","platform_position":"instagram_reels","spend":"1000","impressions":"20000"}
 		]}`))

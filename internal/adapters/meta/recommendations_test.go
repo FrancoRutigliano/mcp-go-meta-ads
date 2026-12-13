@@ -73,7 +73,7 @@ func TestGetOpportunityScore(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var gotFields string
 			client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-				gotFields = r.URL.Query().Get("fields")
+				gotFields = formOf(r).Get("fields")
 				w.Write([]byte(tc.body))
 			})
 
@@ -141,7 +141,7 @@ func TestGetRecommendations_FollowsPagination(t *testing.T) {
 	calls := 0
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		if r.URL.Query().Get("after") == "" {
+		if formOf(r).Get("after") == "" {
 			w.Write([]byte(`{"data":[{"recommendations":[{"type":"MUSIC"}]}],"paging":{"cursors":{"after":"p2"},"next":"https://graph.facebook.com/x"}}`))
 			return
 		}

@@ -13,7 +13,7 @@ import (
 func TestGetAccountInfo(t *testing.T) {
 	var gotFields string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotFields = r.URL.Query().Get("fields")
+		gotFields = formOf(r).Get("fields")
 		w.Write([]byte(`{"id":"act_331498724","name":"Mas Hats","account_status":1,"disable_reason":0,
 			"spend_cap":"50000000","amount_spent":"31314101","currency":"ARS"}`))
 	})
@@ -53,7 +53,7 @@ func TestGetAccountInfo_NoSpendCap(t *testing.T) {
 func TestListAdIssues(t *testing.T) {
 	var gotStatus string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotStatus = r.URL.Query().Get("effective_status")
+		gotStatus = formOf(r).Get("effective_status")
 		w.Write([]byte(`{"data":[
 			{"id":"a1","name":"Gorra","campaign_id":"c1","effective_status":"WITH_ISSUES",
 			 "issues_info":[{"error_summary":"Revisión rechazada","error_message":"Tu anuncio se rechazó."}]},
@@ -82,7 +82,7 @@ func TestListAdIssues(t *testing.T) {
 func TestListActivities(t *testing.T) {
 	var gotSince string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotSince = r.URL.Query().Get("since")
+		gotSince = formOf(r).Get("since")
 		w.Write([]byte(`{"data":[
 			{"event_type":"update_campaign_run_status","translated_event_type":"Se ha actualizado el estado de la campaña",
 			 "event_time":"2026-12-08T13:10:02+0000","object_id":"c1","object_name":"Ventas","object_type":"CAMPAIGN_GROUP",

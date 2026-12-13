@@ -28,8 +28,13 @@ type Deps struct {
 	// Audiences lista públicos; ProposeAudience los crea. nil = no se publican.
 	Audiences       *app.GetAudiences
 	ProposeAudience *app.ProposeAudience
-	ProposeBudget   *app.ProposeBudget
-	Confirm         *app.ConfirmProposal
+	// AdSetTargeting y SearchTargeting leen; ProposeTargeting propone el
+	// cambio de segmentación. nil = no se publican.
+	AdSetTargeting   *app.GetAdSetTargeting
+	SearchTargeting  *app.SearchTargeting
+	ProposeTargeting *app.ProposeTargeting
+	ProposeBudget    *app.ProposeBudget
+	Confirm          *app.ConfirmProposal
 	// Store es la tienda (sección 5.3). nil = Tiendanube sin conectar: sus
 	// herramientas no se publican.
 	Store *storeapp.Service
@@ -75,6 +80,15 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	}
 	if d.ProposeAudience != nil {
 		s.AddTool(proposeAudienceTool(), proposeAudienceHandler(d.ProposeAudience))
+	}
+	if d.AdSetTargeting != nil {
+		s.AddTool(getAdSetTargetingTool(), getAdSetTargetingHandler(d.AdSetTargeting))
+	}
+	if d.SearchTargeting != nil {
+		s.AddTool(searchTargetingTool(), searchTargetingHandler(d.SearchTargeting))
+	}
+	if d.ProposeTargeting != nil {
+		s.AddTool(proposeAudienceChangeTool(), proposeAudienceChangeHandler(d.ProposeTargeting))
 	}
 	s.AddTool(confirmActionTool(), confirmActionHandler(d.Confirm))
 

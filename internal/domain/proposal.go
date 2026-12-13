@@ -38,6 +38,14 @@ var (
 	ErrBadLookalikeOrigin = errors.New("el público de origen no sirve para un similar")
 	// ErrAudienceSourceDrifted: la fuente cambió entre el propose y el confirm.
 	ErrAudienceSourceDrifted = errors.New("la fuente del público cambió desde que se armó la propuesta")
+	// ErrTargetingUnchanged: lo pedido ya es la segmentación actual.
+	ErrTargetingUnchanged = errors.New("la segmentación ya es esa")
+	// ErrTargetingDrifted: esa parte de la segmentación cambió entre el
+	// propose y el confirm.
+	ErrTargetingDrifted = errors.New("la segmentación cambió desde que se armó la propuesta")
+	// ErrBadTargetingAudience: un público a incluir o excluir no es de la
+	// cuenta, es un guardado o Meta no lo puede usar.
+	ErrBadTargetingAudience = errors.New("ese público no se puede usar en la segmentación")
 )
 
 // ProposalKind identifica el tipo de cambio propuesto.
@@ -55,6 +63,8 @@ const (
 	ProposalAdStatus ProposalKind = "ad_status"
 	// ProposalNewAudience: crear un público personalizado o similar.
 	ProposalNewAudience ProposalKind = "new_audience"
+	// ProposalTargeting: cambiar una dimensión de la segmentación de un conjunto.
+	ProposalTargeting ProposalKind = "targeting"
 )
 
 // IsStatusChange indica si la propuesta pausa o activa algo (campaña,
@@ -120,8 +130,28 @@ type Proposal struct {
 
 	// Audience es el público a crear; nil salvo que Kind sea ProposalNewAudience.
 	Audience *AudienceDraft
+	// Targeting es el cambio de segmentación; nil salvo que Kind sea
+	// ProposalTargeting.
+	Targeting *TargetingDraft
 	// ResultID es el id que devolvió Meta al crear algo (sólo al confirmar).
 	ResultID string
+}
+
+// TargetingDraft es el cambio de segmentación que se aplica al confirmar.
+type TargetingDraft struct {
+	Change TargetingChange
+	// Suggestion: con Advantage+ audiencia, la edad y el sexo son sugerencias.
+	Suggestion bool
+	// AccountID es la cuenta, para volver a verificar los públicos al confirmar.
+	AccountID string
+	// AudienceNames son los nombres de los públicos incluidos o excluidos.
+	AudienceNames map[string]string
+	// LocationBefore es toda la ubicación al proponer; si la propuesta cambia
+	// la ubicación y esto cambió, no se aplica.
+	LocationBefore string
+	// ReplacedLocations son las ubicaciones que el MCP no edita (radio,
+	// códigos postales) y que el cambio de ubicación reemplaza.
+	ReplacedLocations []string
 }
 
 // AudienceDraft es el público que se crea al confirmar: la especificación

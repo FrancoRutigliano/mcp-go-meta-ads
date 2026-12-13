@@ -19,11 +19,12 @@ import (
 
 // noopWriter es un MetaWriter de prueba que registra la última escritura.
 type noopWriter struct {
-	audience domain.NewAudience
-	calls    int
-	status   domain.CampaignStatus
-	budget   domain.Budget
-	err      error
+	targeting domain.Targeting
+	audience  domain.NewAudience
+	calls     int
+	status    domain.CampaignStatus
+	budget    domain.Budget
+	err       error
 }
 
 func (w *noopWriter) UpdateCampaignBudget(_ context.Context, _ string, b domain.Budget) error {
@@ -56,6 +57,12 @@ func (w *noopWriter) CreateCustomAudience(_ context.Context, in domain.NewAudien
 	return "120000000000001", nil
 }
 
+func (w *noopWriter) UpdateAdSetTargeting(_ context.Context, _ string, t domain.Targeting) error {
+	w.calls++
+	w.targeting = t
+	return nil
+}
+
 func (w *noopWriter) UpdateAdStatus(_ context.Context, _ string, s domain.AdStatus) error {
 	w.calls++
 	w.status = s
@@ -63,6 +70,8 @@ func (w *noopWriter) UpdateAdStatus(_ context.Context, _ string, s domain.AdStat
 }
 
 type fakeReader struct {
+	targeting domain.AdSetTargeting
+	options   []domain.TargetingOption
 	audiences []domain.AudienceInfo
 	audience  domain.AudienceInfo
 	sources   domain.AudienceSources
@@ -154,6 +163,14 @@ func (f *fakeReader) GetCustomAudience(context.Context, string) (domain.Audience
 
 func (f *fakeReader) GetAudienceSources(context.Context) (domain.AudienceSources, error) {
 	return f.sources, f.err
+}
+
+func (f *fakeReader) GetAdSetTargeting(context.Context, string) (domain.AdSetTargeting, error) {
+	return f.targeting, f.err
+}
+
+func (f *fakeReader) SearchTargeting(context.Context, domain.TargetingSearch) ([]domain.TargetingOption, error) {
+	return f.options, f.err
 }
 
 func (f *fakeReader) GetAd(context.Context, string) (domain.Ad, error) {
@@ -401,22 +418,25 @@ func TestNewServer_BuildsWithAllUseCases(t *testing.T) {
 	fake := &fakeReader{}
 	store := memstore.New()
 	srv := NewServer("test", "0.0.0", Deps{
-		ListCampaigns:   app.NewListCampaigns(fake),
-		Insights:        app.NewGetInsights(fake, th(), su()),
-		Audience:        app.NewGetAudienceBreakdown(fake, th(), su()),
-		Funnel:          app.NewGetFunnel(fake),
-		AdPerformance:   app.NewGetAdPerformance(fake, th(), su()),
-		AdSetPerf:       app.NewGetAdSetPerformance(fake, th(), su()),
-		DailyTrend:      app.NewGetDailyTrend(fake),
-		Recommend:       app.NewGetRecommendations(fake),
-		Diagnosis:       app.NewGetAccountDiagnosis(fake),
-		Budgets:         app.NewGetBudgets(fake),
-		ProposeStatus:   app.NewProposeCampaignStatus(fake, store),
-		ProposeEntity:   app.NewProposeEntityStatus(fake, store),
-		Audiences:       app.NewGetAudiences(fake),
-		ProposeAudience: app.NewProposeAudience(fake, store, "act_331498724"),
-		ProposeBudget:   app.NewProposeBudget(fake, store, domain.DefaultGuardrails(), th(), su()),
-		Confirm:         app.NewConfirmProposal(store, fake, &noopWriter{}, passGate{}, nil),
+		ListCampaigns:    app.NewListCampaigns(fake),
+		Insights:         app.NewGetInsights(fake, th(), su()),
+		Audience:         app.NewGetAudienceBreakdown(fake, th(), su()),
+		Funnel:           app.NewGetFunnel(fake),
+		AdPerformance:    app.NewGetAdPerformance(fake, th(), su()),
+		AdSetPerf:        app.NewGetAdSetPerformance(fake, th(), su()),
+		DailyTrend:       app.NewGetDailyTrend(fake),
+		Recommend:        app.NewGetRecommendations(fake),
+		Diagnosis:        app.NewGetAccountDiagnosis(fake),
+		Budgets:          app.NewGetBudgets(fake),
+		ProposeStatus:    app.NewProposeCampaignStatus(fake, store),
+		ProposeEntity:    app.NewProposeEntityStatus(fake, store),
+		Audiences:        app.NewGetAudiences(fake),
+		ProposeAudience:  app.NewProposeAudience(fake, store, "act_331498724"),
+		AdSetTargeting:   app.NewGetAdSetTargeting(fake),
+		SearchTargeting:  app.NewSearchTargeting(fake),
+		ProposeTargeting: app.NewProposeTargeting(fake, store, "act_331498724"),
+		ProposeBudget:    app.NewProposeBudget(fake, store, domain.DefaultGuardrails(), th(), su()),
+		Confirm:          app.NewConfirmProposal(store, fake, &noopWriter{}, passGate{}, nil),
 	})
 	if srv == nil {
 		t.Fatal("NewServer devolvió nil")
@@ -441,6 +461,7 @@ func TestOnlyConfirmActionIsDestructive(t *testing.T) {
 		campaignsTool(), insightsTool(), audienceTool(), funnelTool(), adPerformanceTool(), budgetsTool(),
 		proposeCampaignStatusTool(), proposeBudgetTool(), confirmActionTool(),
 		getAudiencesTool(), proposeAudienceTool(), proposeAdSetStatusTool(), proposeAdStatusTool(),
+		getAdSetTargetingTool(), searchTargetingTool(), proposeAudienceChangeTool(),
 	}
 
 	for _, tool := range tools {

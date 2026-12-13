@@ -33,6 +33,12 @@ func (a AudienceInfo) CanSeedLookalike(accountID string) bool {
 	return a.Kind == AudienceListCustom && a.AccountID == strings.TrimPrefix(accountID, "act_")
 }
 
+// UsableIn indica si se puede incluir o excluir en un conjunto de esa cuenta:
+// es de la cuenta, no es un guardado y Meta lo puede usar.
+func (a AudienceInfo) UsableIn(accountID string) bool {
+	return a.Kind != AudienceListSaved && a.Ready && a.AccountID != "" && a.AccountID == strings.TrimPrefix(accountID, "act_")
+}
+
 // AudienceSources son las fuentes de la cuenta para crear públicos.
 type AudienceSources struct {
 	PixelIDs     []string // píxeles disponibles

@@ -12,7 +12,7 @@ import (
 func TestGetAdSets_ParsesBudgets(t *testing.T) {
 	var gotPath, gotQuery string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotPath, gotQuery = r.URL.Path, r.URL.RawQuery
+		gotPath, gotQuery = r.URL.Path, formOf(r).Encode()
 		w.Write([]byte(`{"data":[
 			{"id":"as1","name":"Público frío","status":"ACTIVE","campaign_id":"c1","daily_budget":"150000"},
 			{"id":"as2","name":"Remarketing","status":"PAUSED","campaign_id":"c1","daily_budget":"80000"}
@@ -102,7 +102,7 @@ func TestGetAdSet_NoBudgetMeansCampaignLevel(t *testing.T) {
 func TestUpdateAdSetBudget_PostsToAdSetNode(t *testing.T) {
 	var gotMethod, gotPath, gotQuery string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotMethod, gotPath, gotQuery = r.Method, r.URL.Path, r.URL.RawQuery
+		gotMethod, gotPath, gotQuery = r.Method, r.URL.Path, formOf(r).Encode()
 		w.Write([]byte(`{"success":true}`))
 	})
 

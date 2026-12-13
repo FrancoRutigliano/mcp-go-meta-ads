@@ -30,7 +30,7 @@ func TestListCampaigns_HappyPath(t *testing.T) {
 	var gotPath, gotQuery string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
-		gotQuery = r.URL.RawQuery
+		gotQuery = formOf(r).Encode()
 		w.Write([]byte(`{"data":[
 			{"id":"6960821349863","name":"Campaña Ventas","status":"ACTIVE","objective":"OUTCOME_SALES"},
 			{"id":"6614037282863","name":"Mensajes IG","status":"ACTIVE","objective":"MESSAGES"}
@@ -61,7 +61,7 @@ func TestListCampaigns_HappyPath(t *testing.T) {
 func TestGetInsights_HappyPathParsesStringNumbers(t *testing.T) {
 	var gotQuery string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotQuery = r.URL.RawQuery
+		gotQuery = formOf(r).Encode()
 		w.Write([]byte(`{"data":[
 			{"campaign_id":"6960821349863","campaign_name":"Campaña Ventas",
 			 "spend":"12345.67","impressions":"100000","clicks":"2500","reach":"80000",
@@ -209,7 +209,7 @@ func TestRequest_SendsTokenInAuthorizationHeader(t *testing.T) {
 	var gotAuth, gotQuery string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
-		gotQuery = r.URL.RawQuery
+		gotQuery = formOf(r).Encode()
 		w.Write([]byte(`{"data":[]}`))
 	})
 

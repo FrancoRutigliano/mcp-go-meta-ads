@@ -436,9 +436,18 @@ func (c *Client) do(ctx context.Context, method, path string, params url.Values,
 	q := url.Values{}
 	maps.Copy(q, params)
 
-	req, err := http.NewRequestWithContext(ctx, method, full+"?"+q.Encode(), nil)
+	// Las escrituras van en el cuerpo: una segmentación entera no entra en una
+	// URL (DECISIONES.md #39).
+	target, body := full+"?"+q.Encode(), io.Reader(nil)
+	if method == http.MethodPost {
+		target, body = full, strings.NewReader(q.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, body)
 	if err != nil {
 		return nil, domain.NewError(domain.KindUpstream, op, c.sanitize(err))
+	}
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 
@@ -448,17 +457,17 @@ func (c *Client) do(ctx context.Context, method, path string, params url.Values,
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, domain.NewError(domain.KindUpstream, op, c.sanitize(err))
 	}
 
 	if resp.StatusCode >= http.StatusBadRequest {
 		var env errorEnvelope
-		_ = json.Unmarshal(body, &env) // si no parsea, env.Error queda nil
+		_ = json.Unmarshal(respBody, &env) // si no parsea, env.Error queda nil
 		return nil, translateError(resp.StatusCode, env.Error, op)
 	}
-	return body, nil
+	return respBody, nil
 }
 
 func (c *Client) backoffFor(attempt int) time.Duration {

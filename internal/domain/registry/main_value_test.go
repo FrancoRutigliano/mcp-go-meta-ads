@@ -27,6 +27,9 @@ func TestCanonicalMainValue(t *testing.T) {
 		{TypeNewAudience, " ADD_TO_CART:30d ", "add_to_cart:30d", false},
 		{TypeNewAudience, "lookalike:52524540392467:ar:1%", "lookalike:52524540392467:AR:1%", false},
 		{TypeNewAudience, "carrito 30 días", "", true},
+		{TypeAudienceChange, " AGE:25-45 ", "age:25-45", false},
+		{TypeAudienceChange, "countries:uy,ar", "countries:AR,UY", false},
+		{TypeAudienceChange, "mujeres de 25 a 45", "", true},
 		{TypeNewAudience, "visitors:365d", "", true},
 	}
 	for _, tt := range tests {

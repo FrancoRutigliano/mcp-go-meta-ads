@@ -84,7 +84,7 @@ func TestGetCampaign_NoBudgetMeansAdSetLevel(t *testing.T) {
 func TestListCampaigns_ParsesBudgets(t *testing.T) {
 	var gotQuery string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotQuery = r.URL.RawQuery
+		gotQuery = formOf(r).Encode()
 		w.Write([]byte(`{"data":[
 			{"id":"c1","name":"Ventas","status":"ACTIVE","daily_budget":"300000"},
 			{"id":"c2","name":"Remarketing","status":"PAUSED"}
@@ -123,7 +123,7 @@ func TestGetCampaign_InvalidBudgetIsUpstreamError(t *testing.T) {
 func TestUpdateCampaignBudget_PostsDailyBudgetInMinorUnits(t *testing.T) {
 	var gotMethod, gotQuery, gotPath string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotMethod, gotQuery, gotPath = r.Method, r.URL.RawQuery, r.URL.Path
+		gotMethod, gotQuery, gotPath = r.Method, formOf(r).Encode(), r.URL.Path
 		w.Write([]byte(`{"success":true}`))
 	})
 
@@ -153,7 +153,7 @@ func TestUpdateCampaignBudget_PostsDailyBudgetInMinorUnits(t *testing.T) {
 func TestUpdateCampaignBudget_PostsLifetimeBudget(t *testing.T) {
 	var gotQuery string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotQuery = r.URL.RawQuery
+		gotQuery = formOf(r).Encode()
 		w.Write([]byte(`{"success":true}`))
 	})
 

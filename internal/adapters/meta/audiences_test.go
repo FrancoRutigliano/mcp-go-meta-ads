@@ -93,7 +93,9 @@ func captureCreate(t *testing.T, reply string) (*Client, *http.Request) {
 	t.Helper()
 	got := &http.Request{}
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		form := formOf(r)
 		*got = *r.Clone(context.Background())
+		got.Form = form
 		w.Write([]byte(reply))
 	})
 	return client, got
@@ -139,7 +141,7 @@ func TestCreateCustomAudience_Rules(t *testing.T) {
 			if err != nil || id != "120000000000001" {
 				t.Fatalf("id = %q, err = %v", id, err)
 			}
-			q := got.URL.Query()
+			q := got.Form
 			if got.Method != http.MethodPost || !strings.HasSuffix(got.URL.Path, "/act_331498724/customaudiences") || q.Get("name") != tc.in.Name {
 				t.Fatalf("%s %s name=%q", got.Method, got.URL.Path, q.Get("name"))
 			}
@@ -166,7 +168,7 @@ func TestCreateCustomAudience_Lookalike(t *testing.T) {
 	if _, err := client.CreateCustomAudience(context.Background(), in); err != nil {
 		t.Fatal(err)
 	}
-	q := got.URL.Query()
+	q := got.Form
 	var spec struct {
 		Ratio   float64 `json:"ratio"`
 		Country string  `json:"country"`

@@ -12,7 +12,7 @@ import (
 func TestGetAd_ParsesStatusAndParents(t *testing.T) {
 	var gotPath, gotFields string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotPath, gotFields = r.URL.Path, r.URL.Query().Get("fields")
+		gotPath, gotFields = r.URL.Path, formOf(r).Get("fields")
 		w.Write([]byte(`{"id":"301","name":"Video sombreros","status":"ACTIVE","effective_status":"ADSET_PAUSED","adset_id":"s1","campaign_id":"c1"}`))
 	})
 
@@ -60,7 +60,7 @@ func TestUpdateStatus_PostsToTheEntityNode(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var gotMethod, gotPath, gotStatus string
 			client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-				gotMethod, gotPath, gotStatus = r.Method, r.URL.Path, r.URL.Query().Get("status")
+				gotMethod, gotPath, gotStatus = r.Method, r.URL.Path, formOf(r).Get("status")
 				w.Write([]byte(`{"success":true}`))
 			})
 			if err := tc.call(client); err != nil {

@@ -32,7 +32,7 @@ func TestUpdateCampaignStatus_PostsStatus(t *testing.T) {
 	var gotMethod, gotQuery string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotMethod = r.Method
-		gotQuery = r.URL.RawQuery
+		gotQuery = formOf(r).Encode()
 		w.Write([]byte(`{"success":true}`))
 	})
 

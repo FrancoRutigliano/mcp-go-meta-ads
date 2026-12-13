@@ -24,6 +24,10 @@ type fakeReader struct {
 	audience       domain.AudienceInfo
 	sources        domain.AudienceSources
 	gotAudienceID  string
+	targeting      domain.AdSetTargeting
+	options        []domain.TargetingOption
+	gotSearch      domain.TargetingSearch
+	audienceByID   map[string]domain.AudienceInfo
 	listedAdSets   []domain.AdSet
 	listErr        error
 	campaignsErr   error
@@ -105,7 +109,21 @@ func (f *fakeReader) ListAudiences(context.Context) ([]domain.AudienceInfo, erro
 func (f *fakeReader) GetCustomAudience(_ context.Context, id string) (domain.AudienceInfo, error) {
 	f.called = true
 	f.gotAudienceID = id
+	if a, ok := f.audienceByID[id]; ok {
+		return a, f.err
+	}
 	return f.audience, f.err
+}
+
+func (f *fakeReader) GetAdSetTargeting(context.Context, string) (domain.AdSetTargeting, error) {
+	f.called = true
+	return f.targeting, f.err
+}
+
+func (f *fakeReader) SearchTargeting(_ context.Context, s domain.TargetingSearch) ([]domain.TargetingOption, error) {
+	f.called = true
+	f.gotSearch = s
+	return f.options, f.err
 }
 
 func (f *fakeReader) GetAudienceSources(context.Context) (domain.AudienceSources, error) {

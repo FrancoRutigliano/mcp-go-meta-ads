@@ -566,6 +566,14 @@ func (c *countingReader) GetAudienceSources(context.Context) (domain.AudienceSou
 	return domain.AudienceSources{}, nil
 }
 
+func (c *countingReader) GetAdSetTargeting(context.Context, string) (domain.AdSetTargeting, error) {
+	return domain.AdSetTargeting{}, nil
+}
+
+func (c *countingReader) SearchTargeting(context.Context, domain.TargetingSearch) ([]domain.TargetingOption, error) {
+	return nil, nil
+}
+
 func (c *countingReader) GetAd(context.Context, string) (domain.Ad, error) {
 	c.calls++
 	return domain.Ad{}, nil

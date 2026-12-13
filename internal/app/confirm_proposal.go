@@ -23,6 +23,9 @@ type ConfirmProposal struct {
 	writer ports.MetaWriter
 	now    func() time.Time
 	audit  *slog.Logger
+	// adSets serializa leer y reescribir la segmentación de un mismo conjunto
+	// (Meta la reemplaza entera).
+	adSets *keyedLock
 }
 
 // NewConfirmProposal construye el caso de uso con reloj real. El reader se usa
@@ -37,7 +40,7 @@ func NewConfirmProposalWithClock(store ProposalStore, reader ports.MetaReader, w
 	if audit == nil {
 		audit = slog.Default()
 	}
-	return &ConfirmProposal{store: store, gate: gate, reader: reader, writer: writer, audit: audit, now: now}
+	return &ConfirmProposal{store: store, gate: gate, reader: reader, writer: writer, audit: audit, now: now, adSets: newKeyedLock()}
 }
 
 // Execute aplica la propuesta identificada por proposalID, sólo si la
@@ -220,10 +223,54 @@ func (uc *ConfirmProposal) apply(ctx context.Context, p domain.Proposal) (string
 		return "", uc.applyEntityStatus(ctx, p)
 	case domain.ProposalNewAudience:
 		return uc.applyNewAudience(ctx, p)
+	case domain.ProposalTargeting:
+		return "", uc.applyTargeting(ctx, p)
 	default:
 		return "", domain.NewError(domain.KindInvalidInput, op,
 			fmt.Errorf("tipo de propuesta no soportado: %q", p.Kind))
 	}
+}
+
+// applyTargeting relee la segmentación y aplica el cambio sobre la actual, así
+// no se pisa lo que otro cambió en otras partes. Si cambió esa misma parte, no
+// se aplica.
+func (uc *ConfirmProposal) applyTargeting(ctx context.Context, p domain.Proposal) error {
+	const op = "app.ConfirmProposal"
+	if p.Targeting == nil {
+		return domain.NewError(domain.KindInvalidInput, op, fmt.Errorf("la propuesta no trae el cambio de segmentación"))
+	}
+	change := p.Targeting.Change
+	defer uc.adSets.Lock(p.TargetID())()
+	set, err := uc.reader.GetAdSetTargeting(ctx, p.TargetID())
+	if err != nil {
+		return notWritten(err)
+	}
+	if set.Status == domain.CampaignArchived || set.Status == domain.CampaignDeleted {
+		return domain.NewError(domain.KindInvalidInput, op, domain.ErrNotEditable)
+	}
+	if targetingDrifted(set.Targeting, p) {
+		return domain.NewError(domain.KindInvalidInput, op, domain.ErrTargetingDrifted)
+	}
+	if _, err := checkTargetingAudiences(ctx, uc.reader, p.Targeting.AccountID, change); err != nil {
+		if domain.KindOf(err) == domain.KindInvalidInput {
+			return err
+		}
+		return notWritten(err)
+	}
+	next, err := set.Targeting.Apply(change)
+	if err != nil {
+		return domain.NewError(domain.KindInvalidInput, op, err)
+	}
+	return uc.writer.UpdateAdSetTargeting(ctx, set.ID, next)
+}
+
+// targetingDrifted: cambió esa parte, toda la ubicación (si el cambio es de
+// ubicación) o si Advantage+ convierte el cambio en sugerencia (o al revés).
+func targetingDrifted(now domain.Targeting, p domain.Proposal) bool {
+	change := p.Targeting.Change
+	return now.Current(change.Dimension) != p.Before ||
+		change.IsSuggestionUnder(now) != p.Targeting.Suggestion ||
+		(change.Dimension.IsLocation() && now.LocationFingerprint() != p.Targeting.LocationBefore)
 }
 
 // applyNewAudience relee la fuente antes de crear: si el píxel, la cuenta de

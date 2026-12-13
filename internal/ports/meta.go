@@ -79,6 +79,12 @@ type MetaReader interface {
 	// GetAudienceSources devuelve los píxeles y cuentas de Instagram de la
 	// cuenta, de donde salen los públicos personalizados.
 	GetAudienceSources(ctx context.Context) (domain.AudienceSources, error)
+
+	// GetAdSetTargeting devuelve un conjunto con su segmentación entera.
+	GetAdSetTargeting(ctx context.Context, id string) (domain.AdSetTargeting, error)
+
+	// SearchTargeting busca intereses, regiones o ciudades para segmentar.
+	SearchTargeting(ctx context.Context, s domain.TargetingSearch) ([]domain.TargetingOption, error)
 }
 
 // MetaWriter expone las operaciones de ESCRITURA contra Meta. Está separado de
@@ -106,4 +112,7 @@ type MetaWriter interface {
 	// CreateCustomAudience crea un público personalizado o similar y devuelve
 	// su id. No gasta: el público se usa recién cuando un conjunto lo incluye.
 	CreateCustomAudience(ctx context.Context, in domain.NewAudience) (string, error)
+
+	// UpdateAdSetTargeting reemplaza la segmentación entera de un conjunto.
+	UpdateAdSetTargeting(ctx context.Context, adSetID string, t domain.Targeting) error
 }

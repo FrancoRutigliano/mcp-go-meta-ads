@@ -17,7 +17,7 @@ func TestListAdSets_ParsesDeliveryAndLearning(t *testing.T) {
 	var gotPath string
 	var gotQuery url.Values
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotPath, gotQuery = r.URL.Path, r.URL.Query()
+		gotPath, gotQuery = r.URL.Path, formOf(r)
 		w.Write([]byte(`{"data":[
 			{"id":"as1","name":"Frío","status":"ACTIVE","effective_status":"ACTIVE","campaign_id":"c1",
 			 "daily_budget":"150000","bid_strategy":"LOWEST_COST_WITHOUT_CAP",
@@ -86,12 +86,12 @@ func TestGetAdSetInsights_LevelAdSetAndFollowsPages(t *testing.T) {
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		if calls == 1 {
-			firstQuery = r.URL.Query()
+			firstQuery = formOf(r)
 			w.Write([]byte(`{"data":[{"adset_id":"as1","adset_name":"Frío","campaign_id":"c1","campaign_name":"Ventas","spend":"100.5","impressions":"2000"}],
 				"paging":{"cursors":{"after":"CUR1"},"next":"https://graph.facebook.com/next"}}`))
 			return
 		}
-		secondQuery = r.URL.Query()
+		secondQuery = formOf(r)
 		w.Write([]byte(`{"data":[{"adset_id":"as2","adset_name":"Cálido","spend":"50","impressions":"900"}],
 			"paging":{"cursors":{"after":"CUR2"}}}`))
 	})
@@ -146,7 +146,7 @@ func TestGetDailyInsights_RequestsOneDayIncrementPerLevel(t *testing.T) {
 			var got url.Values
 			var gotPath string
 			client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-				got, gotPath = r.URL.Query(), r.URL.Path
+				got, gotPath = formOf(r), r.URL.Path
 				w.Write([]byte(`{"data":[{` + c.row + `,"date_start":"2026-05-02","date_stop":"2026-05-02","spend":"10","inline_link_clicks":"4"}]}`))
 			})
 

@@ -116,6 +116,20 @@ func proposalMessage(err error) (string, bool) {
 		return "Ese público no es válido. Los tipos son visitors, add_to_cart, checkout, purchasers (del píxel, " +
 			"de 1 a 180 días), ig_engaged (Instagram, de 1 a 365 días), ig_followers (seguidores de Instagram, sin días) y lookalike (con origin_audience_id, " +
 			"país en 2 letras y de 1 a 10 %).", true
+	case errors.Is(err, domain.ErrInvalidTargeting):
+		var te *domain.TargetingError
+		if errors.As(err, &te) {
+			return "Ese cambio de segmentación no es válido: " + te.Reason + ".", true
+		}
+		return "Ese cambio de segmentación no es válido.", true
+	case errors.Is(err, domain.ErrTargetingUnchanged):
+		return "La segmentación ya es esa, no hay nada que cambiar.", true
+	case errors.Is(err, domain.ErrTargetingDrifted):
+		return "Esa parte de la segmentación cambió en Meta desde que armé la propuesta, así que no la aplico sobre información vieja. " +
+			"Pedime la propuesta de nuevo.", true
+	case errors.Is(err, domain.ErrBadTargetingAudience):
+		return "Uno de esos públicos no se puede usar en la segmentación: tiene que ser un público personalizado o similar " +
+			"de esta cuenta (no uno guardado) que Meta ya pueda usar. Mirá los públicos con get_audiences.", true
 	case errors.Is(err, domain.ErrNoAudienceSource):
 		return "La cuenta no tiene el píxel o la cuenta de Instagram que necesita ese público, así que no se puede crear.", true
 	case errors.Is(err, domain.ErrAmbiguousAudienceSource):
@@ -374,6 +388,9 @@ func perfBlock(bp app.BudgetProposal) string {
 func formatConfirmation(p domain.Proposal) string {
 	if p.Kind == domain.ProposalNewAudience {
 		return formatAudienceConfirmation(p)
+	}
+	if p.Kind == domain.ProposalTargeting {
+		return formatTargetingConfirmation(p)
 	}
 	if p.Kind == domain.ProposalAdSetStatus || p.Kind == domain.ProposalAdStatus {
 		return formatEntityStatusConfirmation(p)
