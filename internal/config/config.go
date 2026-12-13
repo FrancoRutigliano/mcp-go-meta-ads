@@ -47,6 +47,8 @@ type Config struct {
 	// ApprovalTOTPSecret es secreto: la clave del código de 6 dígitos con el que
 	// Franco aprueba. Vacía = toda aprobación se rechaza (DECISIONES.md #24).
 	ApprovalTOTPSecret string
+	// Tiendanube es la conexión de sólo lectura con la tienda; apagada si falta.
+	Tiendanube TiendanubeConfig
 }
 
 // Load lee la configuración usando la función getenv provista (normalmente
@@ -96,6 +98,11 @@ func Load(getenv func(string) string) (*Config, error) {
 		return nil, err
 	}
 
+	tn, err := loadTiendanube(getenv)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Config{
 		AccessToken: token,
 		AccountID:   account,
@@ -111,6 +118,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		Timezone:    tz,
 
 		ApprovalTOTPSecret: strings.TrimSpace(getenv("APPROVAL_TOTP_SECRET")),
+		Tiendanube:         tn,
 	}, nil
 }
 
@@ -230,8 +238,9 @@ func intEnv(getenv func(string) string, key string, def int64) (int64, error) {
 // secreto (Constitución, Principio I).
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"Config{AccountID:%s APIVersion:%s Port:%s Endpoint:%s AccessToken:%s Registry:%s Approvals:%s}",
+		"Config{AccountID:%s APIVersion:%s Port:%s Endpoint:%s AccessToken:%s Registry:%s Approvals:%s Tiendanube:%s}",
 		c.AccountID, c.APIVersion, c.Port, c.Endpoint, redact(c.AccessToken), registryState(c.DatabaseURL), approvalState(c.ApprovalTOTPSecret),
+		c.Tiendanube.state(),
 	)
 }
 

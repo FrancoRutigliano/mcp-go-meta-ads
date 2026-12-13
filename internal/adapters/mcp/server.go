@@ -7,6 +7,7 @@ import (
 
 	"github.com/mashats/meta-ads-manager/internal/app"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
+	"github.com/mashats/meta-ads-manager/internal/app/storeapp"
 )
 
 // Deps reúne los casos de uso que el servidor MCP expone como tools.
@@ -24,6 +25,9 @@ type Deps struct {
 	ProposeStatus *app.ProposeCampaignStatus
 	ProposeBudget *app.ProposeBudget
 	Confirm       *app.ConfirmProposal
+	// Store es la tienda (sección 5.3). nil = Tiendanube sin conectar: sus
+	// herramientas no se publican.
+	Store *storeapp.Service
 	// Registry es el registro compartido (sección 5.5). nil = sin base: sus
 	// herramientas no se publican.
 	Registry *registryapp.Service
@@ -59,6 +63,11 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	// Registro compartido: memoria común de Duet (escribe sólo en la base).
 	if d.Registry != nil {
 		s.AddTools(registryTools(d.Registry)...)
+	}
+
+	// Tiendanube: sólo lectura.
+	if d.Store != nil {
+		s.AddTools(storeTools(d.Store)...)
 	}
 
 	return s

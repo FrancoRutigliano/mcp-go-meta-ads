@@ -72,7 +72,8 @@ func main() {
 	proposeStatus := app.NewProposeCampaignStatus(reader, proposals)
 	proposeBudget := app.NewProposeBudget(reader, proposals, cfg.Guardrails, cfg.Thresholds, cfg.Sufficiency)
 	// Sin registro, gate es nil y confirm_action rechaza todo (DECISIONES.md #26).
-	registrySvc, gate, brakeStore, closeRegistry := buildRegistry(cfg)
+	storeSvc, stock := buildStore(cfg)
+	registrySvc, gate, brakeStore, closeRegistry := buildRegistry(cfg, stock)
 	defer closeRegistry()
 	confirm := app.NewConfirmProposal(proposals, reader, reader, gate, slog.Default())
 	if gate != nil {
@@ -99,6 +100,7 @@ func main() {
 		ProposeBudget: proposeBudget,
 		Confirm:       confirm,
 		Registry:      registrySvc,
+		Store:         storeSvc,
 	})
 
 	// Transporte Streamable HTTP sobre $PORT (apto para contenedor/Railway).

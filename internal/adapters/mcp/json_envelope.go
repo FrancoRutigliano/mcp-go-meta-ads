@@ -68,6 +68,12 @@ func classify(err error) (code, message string) {
 		return "not_found", err.Error()
 	case domain.KindInvalidInput:
 		return "invalid_input", err.Error()
+	case domain.KindUpstream:
+		return "upstream_error", "la fuente externa falló o no respondió; reintentar más tarde"
+	case domain.KindRateLimited:
+		return "rate_limited", "la fuente externa pidió bajar el ritmo; reintentar en un minuto"
+	case domain.KindUnauthorized:
+		return "unauthorized", "la credencial de la fuente externa no es válida o le faltan permisos"
 	}
 	return "internal_error", "error interno del registro; el detalle quedó en el log del servidor"
 }

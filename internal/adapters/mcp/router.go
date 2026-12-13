@@ -65,5 +65,10 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			}))
 	}
 
-	return NewAuthMiddleware(cfg.Auth)(mux)
+	// Los webhooks de privacidad de Tiendanube quedan fuera de la autenticación:
+	// Tiendanube no manda nuestro bearer, y el handler no expone ni guarda nada.
+	root := http.NewServeMux()
+	root.Handle(webhookPrefix, tiendanubeWebhooks())
+	root.Handle("/", NewAuthMiddleware(cfg.Auth)(mux))
+	return root
 }
