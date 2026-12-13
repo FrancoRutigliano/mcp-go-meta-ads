@@ -120,14 +120,74 @@ func TestTooManyWrongCodesLocksOut(t *testing.T) {
 	}
 }
 
-type brokenSteps struct{}
+// brokenSteps falla al registrar el código usado; los fallos andan bien.
+type brokenSteps struct{ *memregistry.Store }
 
 func (brokenSteps) ConsumeApprovalStep(context.Context, int64) (bool, error) {
 	return false, errors.New("base caída")
 }
 
+// brokenFailures no puede contar ni guardar los códigos incorrectos.
+type brokenFailures struct{ *memregistry.Store }
+
+func (brokenFailures) CountApprovalFailures(context.Context, time.Time) (int, error) {
+	return 0, errors.New("base caída")
+}
+
+func (brokenFailures) RecordApprovalFailure(context.Context, time.Time) error {
+	return errors.New("base caída")
+}
+
+func TestLockoutSurvivesRestart(t *testing.T) {
+	// El agente tiene el link: si un despliegue borrara los fallos, podría
+	// seguir probando códigos al azar.
+	store := memregistry.New()
+	c := &clock{now: t0}
+	first, _ := New(testSecret, store, c.Now)
+	for range MaxFailures {
+		_, _ = first.Verify(context.Background(), req("000000"))
+	}
+
+	restarted, _ := New(testSecret, store, c.Now)
+	_, err := restarted.Verify(context.Background(), req(codeAt(t, t0)))
+
+	if !errors.Is(err, registryapp.ErrApprovalUnverified) {
+		t.Fatalf("tras reiniciar sigue bloqueado: %v", err)
+	}
+}
+
+func TestDailyLimitOfWrongCodes(t *testing.T) {
+	v, c := newVerifier(t)
+	// Un fallo cada 20 minutos nunca llena la ventana de 15, pero sí el día.
+	for i := range MaxDailyFailures {
+		c.now = t0.Add(time.Duration(i) * 20 * time.Minute)
+		_, _ = v.Verify(context.Background(), req("000000"))
+	}
+	c.now = c.now.Add(20 * time.Minute)
+
+	if _, err := v.Verify(context.Background(), req(codeAt(t, c.now))); !errors.Is(err, registryapp.ErrApprovalUnverified) {
+		t.Fatalf("tras %d errores en el día, se bloquea: %v", MaxDailyFailures, err)
+	}
+
+	c.now = t0.Add(DailyFailureWindow + 10*time.Hour)
+	if _, err := v.Verify(context.Background(), req(codeAt(t, c.now))); err != nil {
+		t.Fatalf("pasado el día vuelve a funcionar: %v", err)
+	}
+}
+
+func TestFailureStoreErrorFailsClosed(t *testing.T) {
+	v, err := New(testSecret, brokenFailures{memregistry.New()}, func() time.Time { return t0 })
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if id, err := v.Verify(context.Background(), req(codeAt(t, t0))); err == nil || id != "" {
+		t.Fatalf("sin poder contar los fallos no se aprueba: %q %v", id, err)
+	}
+}
+
 func TestStepStoreFailureFailsClosed(t *testing.T) {
-	v, err := New(testSecret, brokenSteps{}, func() time.Time { return t0 })
+	v, err := New(testSecret, brokenSteps{memregistry.New()}, func() time.Time { return t0 })
 	if err != nil {
 		t.Fatal(err)
 	}

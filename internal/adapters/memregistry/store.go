@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
@@ -27,6 +28,7 @@ type Store struct {
 
 	lastApprovalStep int64
 	hasApprovalStep  bool
+	approvalFailures []time.Time
 }
 
 var _ ports.RegistryStore = (*Store)(nil)

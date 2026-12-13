@@ -259,3 +259,23 @@ func TestSetDailyCapRejectsZero(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+func TestApprovalChecksStateBeforeSpendingTheCode(t *testing.T) {
+	// Un código de 6 dígitos sirve una sola vez: no se gasta en una
+	// recomendación que ya no se puede aprobar.
+	v := &allowAll{}
+	s, _ := newService(t, v)
+	rec, _, _ := s.LogRecommendation(context.Background(), input())
+	if _, err := s.RejectRecommendation(context.Background(), rec.ID, "no"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := s.ApproveRecommendation(context.Background(), rec.ID, "franco", "123456")
+
+	if err == nil || len(v.got) != 0 {
+		t.Errorf("error %v, pedidos al verificador %d: tenía que rechazarse sin verificar", err, len(v.got))
+	}
+	if _, err := s.ApproveRecommendation(context.Background(), 999, "franco", "123456"); domain.KindOf(err) != domain.KindNotFound || len(v.got) != 0 {
+		t.Errorf("inexistente: %v, pedidos %d", err, len(v.got))
+	}
+}

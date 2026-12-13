@@ -43,7 +43,7 @@ func TestRecommendationRoundTripAndLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.ID == 0 || created.CostEstimate == nil || created.CostEstimate.Cents != 150050 || created.Baseline["cpa"] != 9000.5 {
+	if created.ID == 0 || created.CostEstimate == nil || created.CostEstimate.Cents != 150050 || created.Baseline["cpa"] != 9000.5 || created.MainValue != "12000.00" {
 		t.Fatalf("ida y vuelta: %+v", created)
 	}
 
@@ -356,5 +356,25 @@ func TestClaimReductionIgnoresCapButIsSingleUse(t *testing.T) {
 	}
 	if got, _ := s.GetRecommendation(ctx, rec.ID); got.Status != registry.StatusExecuted {
 		t.Fatalf("estado %s", got.Status)
+	}
+}
+
+func TestApprovalFailuresAreCountedAndPruned(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	t0 := time.Date(2026, 12, 12, 20, 0, 0, 0, time.UTC)
+
+	for _, at := range []time.Time{t0.Add(-72 * time.Hour), t0.Add(-time.Hour), t0} {
+		if err := s.RecordApprovalFailure(ctx, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	day, err := s.CountApprovalFailures(ctx, t0.Add(-24*time.Hour))
+	if err != nil || day != 2 {
+		t.Errorf("fallos del día = %d (%v), quería 2", day, err)
+	}
+	all, _ := s.CountApprovalFailures(ctx, time.Time{})
+	if all != 2 {
+		t.Errorf("el fallo de hace 3 días tenía que borrarse: quedan %d", all)
 	}
 }

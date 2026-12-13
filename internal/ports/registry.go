@@ -106,9 +106,12 @@ type StockChecker interface {
 }
 
 // ApprovalStepStore guarda el último código de aprobación usado, para que un
-// código de 6 dígitos sirva una sola vez.
+// código de 6 dígitos sirva una sola vez, y los códigos incorrectos, para que
+// el bloqueo sobreviva a un reinicio.
 type ApprovalStepStore interface {
 	ConsumeApprovalStep(ctx context.Context, step int64) (bool, error)
+	RecordApprovalFailure(ctx context.Context, at time.Time) error
+	CountApprovalFailures(ctx context.Context, since time.Time) (int, error)
 }
 
 // RegistryStore reúne todos los puertos del registro compartido.

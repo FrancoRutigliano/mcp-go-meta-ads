@@ -59,14 +59,19 @@ func (s *Service) ListRecommendations(ctx context.Context, q RecommendationQuery
 }
 
 // ApproveRecommendation aprueba una recomendación, sólo si el verificador
-// confirma que la aprobación es de Franco.
+// confirma que la aprobación es de Franco. El estado se revisa antes de
+// verificar: un código sirve una sola vez y no se gasta en una recomendación
+// que ya no se puede aprobar.
 func (s *Service) ApproveRecommendation(ctx context.Context, id int64, by, proof string) (registry.Recommendation, error) {
-	req := ApprovalRequest{Action: ActionApproveRecommendation, SubjectID: id, ApprovedBy: by, Proof: proof}
-	identity, err := s.verify(ctx, req)
+	rec, err := s.store.GetRecommendation(ctx, id)
 	if err != nil {
 		return registry.Recommendation{}, err
 	}
-	rec, err := s.store.GetRecommendation(ctx, id)
+	if _, err := rec.Approve("pendiente de verificar", s.now()); err != nil {
+		return registry.Recommendation{}, err
+	}
+	req := ApprovalRequest{Action: ActionApproveRecommendation, SubjectID: id, ApprovedBy: by, Proof: proof}
+	identity, err := s.verify(ctx, req)
 	if err != nil {
 		return registry.Recommendation{}, err
 	}
@@ -109,4 +114,9 @@ func (s *Service) LogOutcome(ctx context.Context, id int64, in registry.OutcomeI
 	}
 	// Guarda el resultado y marca la recomendación como medida en una transacción.
 	return s.store.RecordOutcome(ctx, o)
+}
+
+// GetRecommendation devuelve una recomendación por id.
+func (s *Service) GetRecommendation(ctx context.Context, id int64) (registry.Recommendation, error) {
+	return s.store.GetRecommendation(ctx, id)
 }
