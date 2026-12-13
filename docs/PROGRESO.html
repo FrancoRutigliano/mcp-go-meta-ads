@@ -83,8 +83,8 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "13/12/2026, tope de $6.000 confirmado";
-const NOW = "En producción: aprobación por página, pausar y activar conjuntos y anuncios, públicos y similares, y cambio de segmentación. En pausa a pedido tuyo; lo próximo es la fase 5: duplicar un anuncio o conjunto ganador.";
+const UPDATED = "13/12/2026, tope de $6.000 fijado";
+const NOW = "Tope diario de $6.000 fijado con tu código: ya pasan los cambios de segmentación y públicos. Fases 1 a 4 en producción; lo próximo es la fase 5, duplicar un anuncio o conjunto ganador, cuando me des el OK.";
 
 // s: done | doing | todo | blocked
 const STEPS = [
@@ -112,12 +112,12 @@ const STEPS = [
   {t:"Fase 2: pausar y activar conjuntos y anuncios (propose_adset_status, propose_ad_status)", s:"done"},
   {t:"Fase 3: públicos personalizados y similares (get_audiences, propose_audience)", s:"done"},
   {t:"Fase 4: cambiar la segmentación de un conjunto (get_adset_targeting, search_targeting, propose_audience_change)", s:"done"},
-  {t:"Fase 5: duplicar un anuncio o conjunto ganador", s:"todo"},
-  {t:"Fase 6: bucket de Railway y crear anuncios (propose_new_ad, con chequeo de stock)", s:"todo"},
+  {t:"Fase 5: duplicar un anuncio o conjunto ganador", s:"blocked", b:"Tu OK para retomar: pausaste después de la fase 4."},
+  {t:"Fase 6: bucket de Railway y crear anuncios (propose_new_ad, con chequeo de stock)", s:"blocked", b:"Tu OK para crear el bucket en Railway (cobra por lo que se guarda) y de dónde salen las fotos y videos de los anuncios."},
   {t:"Fase 7: campañas de ventas completas que nacen pausadas (propose_new_campaign)", s:"todo"},
   {t:"propose_copy_change: cambiar el texto de un anuncio", s:"todo"},
   {t:"Prueba en vivo de las escrituras nuevas con una campaña de prueba pausada (ya autorizada)", s:"todo"},
-  {t:"Confirmar el id de Instagram con el primer público de Instagram que apruebes", s:"blocked", b:"Necesita el tope diario fijado."}]},
+  {t:"Confirmar el id de Instagram con el primer público de Instagram que apruebes", s:"todo"}]},
  {n:"4", name:"Tiendanube", tasks:[
   {t:"Adaptador de lectura: productos con caché de 15 min y pedidos paginados", s:"done"},
   {t:"tn_get_products, tn_get_product, tn_get_orders, tn_get_sales_summary", s:"done"},
@@ -137,8 +137,10 @@ const STEPS = [
   {t:"Test del flujo completo: propuesta, aprobación, ejecución y medición (también contra Postgres)", s:"done"},
   {t:"Aprobación con código de 6 dígitos: un solo uso, 5 errores bloquean 15 min, clave cargada en Railway", s:"done"},
   {t:"Pausar y bajar presupuesto pasan aunque el freno esté activo (decisión 27)", s:"done"},
-  {t:"Prueba juntos: un código bueno aprueba; uno viejo o repetido no", s:"todo"},
-  {t:"Tope de gasto diario: $6.000 confirmado", s:"blocked", b:"Falta que lo fijes con tu código en el link de /tope. Sin tope, todo lo que no baja el gasto se rechaza."}]},
+  {t:"Código bueno aprueba (probado al fijar el tope)", s:"done"},
+  {t:"Prueba: un código viejo o repetido no aprueba", s:"todo"},
+  {t:"Tope de gasto diario: $6.000, fijado con tu código en /tope", s:"done"},
+  {t:"Arreglo de la página /tope: el navegador mandaba Origin null y se rechazaba el envío", s:"done"}]},
  {n:"6", name:"Higgsfield y voz", tasks:[
   {t:"Conector de Higgsfield disponible", s:"done"},
   {t:"Fase 8: generar video con freno de créditos y aprobación, guardarlo en el bucket y devolver el link", s:"todo"},
