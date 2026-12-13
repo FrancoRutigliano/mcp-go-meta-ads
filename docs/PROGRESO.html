@@ -83,19 +83,20 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "12/12/2026, Tiendanube conectado en sólo lectura";
-const NOW = "Tiendanube conectado y probado con la tienda real (90 días: $1.854.340, 27 ventas). Desplegado en Railway (sin subir a main todavía). El tope diario espera a la dueña.";
+const UPDATED = "13/12/2026, fases 1 a 4 de herramientas en producción";
+const NOW = "En producción: aprobación por página, pausar y activar conjuntos y anuncios, públicos y similares, y cambio de segmentación. En pausa a pedido tuyo; lo próximo es la fase 5: duplicar un anuncio o conjunto ganador.";
 
 // s: done | doing | todo | blocked
 const STEPS = [
  {n:"0", name:"Preparación", tasks:[
   {t:"Plan v2 guardado en docs/ORQUESTACION.md y CLAUDE.md al día", s:"done"},
   {t:"Tablero de progreso", s:"done"},
-  {t:"DECISIONES.md con las decisiones de diseño tomadas (33 hasta ahora)", s:"done"}]},
+  {t:"DECISIONES.md con las decisiones de diseño tomadas (39 hasta ahora)", s:"done"},
+  {t:"README simple y .env.example completo", s:"done"}]},
  {n:"1", name:"Base de datos Postgres", tasks:[
   {t:"Migración versionada y reversible con el esquema de la sección 14", s:"done"},
   {t:"Test de la migración desde cero contra un Postgres local en Docker", s:"done"},
-  {t:"Servicio Postgres en Railway, migrado (9 tablas) y conectado al MCP por red privada", s:"done"}]},
+  {t:"Servicio Postgres en Railway, migrado y conectado al MCP por red privada", s:"done"}]},
  {n:"2", name:"Capa de frenos", tasks:[
   {t:"Dominio: recomendación, estados, variables y fingerprint", s:"done"},
   {t:"require_approved y require_single_variable con tests", s:"done"},
@@ -106,12 +107,17 @@ const STEPS = [
   {t:"confirm_action exige recommendation_id aprobado y aplica los frenos en orden", s:"done"},
   {t:"Sin aprobación no ejecuta y queda en executions con error (criterio de aceptación)", s:"done"},
   {t:"El monto ejecutado tiene que ser el aprobado; activar cuenta el presupuesto diario", s:"done"},
-  {t:"propose_ad_status, propose_audience_change, propose_copy_change", s:"todo"},
-  {t:"get_audiences (públicos guardados y personalizados)", s:"todo"},
-  {t:"propose_new_campaign", s:"todo"},
-  {t:"propose_new_ad (con chequeo de stock)", s:"todo"},
-  {t:"Crear anuncios en vivo: página de Facebook e Instagram visibles para el token", s:"blocked", b:"El token actual no ve ninguna página. Sin eso, Meta no deja crear anuncios."},
-  {t:"Prueba en vivo de las escrituras nuevas (creadas en pausa)", s:"blocked", b:"Tu OK para crear una campaña de prueba pausada en la cuenta real."}]},
+  {t:"Token con acceso a la página de Facebook y a Instagram", s:"done"},
+  {t:"Fase 1: aprobás con tu código en una página del MCP; el agente sólo lee que quedó aprobada", s:"done"},
+  {t:"Fase 2: pausar y activar conjuntos y anuncios (propose_adset_status, propose_ad_status)", s:"done"},
+  {t:"Fase 3: públicos personalizados y similares (get_audiences, propose_audience)", s:"done"},
+  {t:"Fase 4: cambiar la segmentación de un conjunto (get_adset_targeting, search_targeting, propose_audience_change)", s:"done"},
+  {t:"Fase 5: duplicar un anuncio o conjunto ganador", s:"todo"},
+  {t:"Fase 6: bucket de Railway y crear anuncios (propose_new_ad, con chequeo de stock)", s:"todo"},
+  {t:"Fase 7: campañas de ventas completas que nacen pausadas (propose_new_campaign)", s:"todo"},
+  {t:"propose_copy_change: cambiar el texto de un anuncio", s:"todo"},
+  {t:"Prueba en vivo de las escrituras nuevas con una campaña de prueba pausada (ya autorizada)", s:"todo"},
+  {t:"Confirmar el id de Instagram con el primer público de Instagram que apruebes", s:"blocked", b:"Necesita el tope diario fijado."}]},
  {n:"4", name:"Tiendanube", tasks:[
   {t:"Adaptador de lectura: productos con caché de 15 min y pedidos paginados", s:"done"},
   {t:"tn_get_products, tn_get_product, tn_get_orders, tn_get_sales_summary", s:"done"},
@@ -121,7 +127,7 @@ const STEPS = [
   {t:"tn_get_product_costs con el costo cargado en Tiendanube", s:"done"},
   {t:"tn_get_store_analytics: la API no expone visitas ni conversión", s:"done"},
   {t:"App de Tiendanube con permisos de sólo lectura y token en Railway", s:"done"},
-  {t:"Costo de cada producto (faltan 220 de 290 variantes)", s:"blocked", b:"Cargás el costo en Tiendanube (en cada producto) o me pasás una planilla con los costos."}]},
+  {t:"Costo de cada producto: descartado, no hay costos cargados", s:"done"}]},
  {n:"5", name:"Registro y aprendizaje", tasks:[
   {t:"log_recommendation con aviso repeated_failed_fingerprint", s:"done"},
   {t:"get_recommendations_log, reject_recommendation", s:"done"},
@@ -129,32 +135,29 @@ const STEPS = [
   {t:"get_learnings y upsert_learning (descarte con 2 contradicciones)", s:"done"},
   {t:"set_ad_state, get_ad_states, get_spend_guard, set_daily_cap", s:"done"},
   {t:"Test del flujo completo: propuesta, aprobación, ejecución y medición (también contra Postgres)", s:"done"},
-  {t:"Revisión de código: 11 hallazgos corregidos (aprobación de un solo uso que vence a las 48 h, reserva atómica de gasto, valor y costo atados a lo aprobado)", s:"done"},
-  {t:"Commit de los Pasos 1, 2 y 5 en la rama feat/orquestacion-fase1", s:"done"},
-  {t:"Decidido: aprobás con un código de 6 dígitos de una app de autenticación", s:"done"},
-  {t:"Verificador del código: cada código sirve una sola vez; 5 errores bloquean 15 min", s:"done"},
-  {t:"Comando que genera la clave y te muestra el QR en la terminal", s:"done"},
-  {t:"Escanear el QR y cargar APPROVAL_TOTP_SECRET en Railway", s:"done"},
+  {t:"Aprobación con código de 6 dígitos: un solo uso, 5 errores bloquean 15 min, clave cargada en Railway", s:"done"},
+  {t:"Pausar y bajar presupuesto pasan aunque el freno esté activo (decisión 27)", s:"done"},
   {t:"Prueba juntos: un código bueno aprueba; uno viejo o repetido no", s:"todo"},
-  {t:"Monto del tope de gasto diario", s:"blocked", b:"Lo consultás con la dueña. Sin tope, Duet sólo puede pausar y bajar presupuesto."}]},
+  {t:"Tope de gasto diario", s:"blocked", b:"Lo fijás en /tope (propuesta: $6.000). Sin tope, todo lo que no baja el gasto se rechaza."}]},
  {n:"6", name:"Higgsfield y voz", tasks:[
-  {t:"Investigar la API de Higgsfield: generar por código y clonar voz", s:"todo"},
-  {t:"generate_video y get_video_status con frenos", s:"blocked", b:"Suscripción y API key de Higgsfield."},
-  {t:"generate_voiceover (Higgsfield o ElevenLabs)", s:"blocked", b:"API key de ElevenLabs y muestra de la voz, si Higgsfield no clona."},
+  {t:"Conector de Higgsfield disponible", s:"done"},
+  {t:"Fase 8: generar video con freno de créditos y aprobación, guardarlo en el bucket y devolver el link", s:"todo"},
+  {t:"Voz en off (Higgsfield o ElevenLabs)", s:"blocked", b:"API key de ElevenLabs y muestra de la voz, si Higgsfield no clona."},
   {t:"Prompt base en prompts/higgsfield_base.md", s:"blocked", b:"Me pasás tu prompt base."}]},
  {n:"7", name:"Trabajos fijos", tasks:[
   {t:"Freno de emergencia cada hora (tope y gasto sin ventas)", s:"done"},
   {t:"Con gasto por encima del tope, confirm_action rechaza todo salvo pausar y bajar presupuesto", s:"done"},
+  {t:"Videos finales en el bucket de Railway (parte de la fase 6)", s:"todo"},
   {t:"Unión de voz y video con FFmpeg, probado con archivos locales", s:"todo"},
-  {t:"Seguimiento de video_jobs cada 5 minutos", s:"todo"},
-  {t:"Dónde se guardan los videos finales", s:"blocked", b:"Decisión tuya: ver el recuadro de decisiones."}]},
+  {t:"Seguimiento de video_jobs cada 5 minutos", s:"todo"}]},
  {n:"8", name:"Despliegue y conexión", tasks:[
-  {t:"Deploy en Railway con Postgres y FFmpeg en la imagen", s:"todo"},
-  {t:"Conectar el MCP en Claude Duet como conector", s:"blocked", b:"Lo hacés vos al final, con la lista de herramientas que te paso."}]}
+  {t:"Deploy en Railway con Postgres; cada push a main despliega solo", s:"done"},
+  {t:"MCP conectado en Claude Duet", s:"done"},
+  {t:"FFmpeg en la imagen", s:"todo"},
+  {t:"Reconectar el conector en Duet para ver las herramientas nuevas", s:"blocked", b:"Lo hacés vos desde Duet."}]}
 ];
 
 const DECISIONS = [
- {t:"¿Dónde se guardan los videos finales?", d:"Un bucket (Cloudflare R2 o el de Railway) o un volumen de Railway. Meta necesita una URL o subir el archivo."},
   {t:"¿Formato de respuesta de las tools viejas?", d:"El plan pide JSON con ok, data y error. Las tools nuevas van así; las de lectura que ya existen hoy responden texto en español. ¿Las paso a JSON también?"}
 ];
 
