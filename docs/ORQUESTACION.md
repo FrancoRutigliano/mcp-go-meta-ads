@@ -105,7 +105,7 @@ Claude Duet nunca escribe SQL. El MCP escribe en Postgres con consultas fijas y 
 |---|---|---|
 | `log_recommendation` | `target` (ad/adset/campaign + id), `type`, `variable_changed`, `hypothesis`, `expected_effect`, `baseline_metrics`, `cost_estimate` | guarda la recomendación como `proposed`; calcula el `fingerprint` y avisa si ya existe uno igual que falló |
 | `get_recommendations_log` | `status?`, `target_id?`, `since?`, `variable?` | lista recomendaciones con su resultado |
-| `approve_recommendation` | `id`, `approved_by` | marca `approved` con fecha y autor |
+| `get_approval_link` | `for` (recommendation/daily_cap), `recommendation_id?` | devuelve el link donde Franco aprueba con su código; el agente no aprueba (DECISIONES.md #35) |
 | `reject_recommendation` | `id`, `reason` | marca `rejected` |
 | `log_outcome` | `recommendation_id`, `window_days`, `metrics_after` | calcula `delta_pct` contra la línea base y guarda el veredicto |
 | `get_learnings` | `variable?`, `min_confidence?` | lecciones activas |
@@ -113,7 +113,6 @@ Claude Duet nunca escribe SQL. El MCP escribe en Postgres con consultas fijas y 
 | `set_ad_state` | `ad_id`, `state`, `reason` | cambia el estado y guarda el historial |
 | `get_ad_states` | — | estado actual de cada anuncio y gasto desde el último cambio de estado |
 | `get_spend_guard` | — | gasto del día, tope y si el freno está activo |
-| `set_daily_cap` | `amount` | solo Franco; fija el tope diario |
 
 ## 6. Base de datos (Postgres)
 
@@ -190,7 +189,7 @@ Con presupuesto chico, cada cambio reinicia el aprendizaje de Meta: pocos cambio
 6. Le manda a Franco un resumen corto al celular, con lo que pide aprobación.
 
 **Aprobación (Franco)**
-Franco responde en el chat de Claude Duet. Claude Duet registra la aprobación con `approve_recommendation` y ejecuta por el MCP.
+Claude Duet le manda a Franco el link de `get_approval_link`. Franco abre la página, revisa el cambio y pone el código de Google Authenticator. Claude Duet ve la recomendación en `approved` con `get_recommendations_log` y recién ahí ejecuta por el MCP.
 
 **Revisión de la tarde, 18:00 (Claude Duet)**
 1. Ejecuta lo aprobado durante el día.
@@ -220,7 +219,7 @@ Franco responde en el chat de Claude Duet. Claude Duet registra la aprobación c
 
 - **Nunca promocionar productos sin stock.** `propose_new_ad` y las activaciones verifican stock en Tiendanube.
 - **Nada que gaste plata sin aprobación:** crear, activar, subir presupuesto y generar videos requieren un `recommendation_id` aprobado.
-- **Tope de gasto diario:** lo define Franco con `set_daily_cap`.
+- **Tope de gasto diario:** lo define Franco en la página `/tope` con su código (link de `get_approval_link`).
 - **Cruce de ventas Meta–Tiendanube:** en cada revisión se comparan las dos fuentes. Las decisiones se toman con las ventas reales de Tiendanube y la diferencia queda registrada.
 
 ## 13. Pendientes para Claude Code
