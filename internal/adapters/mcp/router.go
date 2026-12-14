@@ -75,6 +75,11 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// Tiendanube no manda nuestro bearer, y el handler no expone ni guarda nada.
 	root := http.NewServeMux()
 	root.Handle(webhookPrefix, tiendanubeWebhooks())
+	// La política de privacidad y la eliminación de datos son públicas: Meta
+	// las exige para publicar la app y no exponen nada de la cuenta.
+	for path, page := range legalPages() {
+		root.Handle(path, page)
+	}
 	if cfg.ApprovalPages != nil {
 		for _, path := range cfg.ApprovalPaths {
 			root.Handle(path, cfg.ApprovalPages)
