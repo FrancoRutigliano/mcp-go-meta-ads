@@ -135,3 +135,33 @@ func TestPresentError_DriftMentionsAds(t *testing.T) {
 		t.Errorf("mensaje = %q", msg)
 	}
 }
+
+// Una copia parcial escribió en Meta: nunca puede decir "No se ejecutó nada",
+// aunque el motivo del anuncio que falló sea un rechazo explícito de Meta.
+func TestConfirmErrorMessage_PartialCopyNeverSaysNothingRan(t *testing.T) {
+	cause := domain.NewError(domain.KindInvalidInput, "meta.CopyAd", &domain.MetaRejection{Message: "rechazado"})
+	partial := &domain.CopyPartialError{AdSetID: "52575071995267", Missing: []string{"401"}, Cause: cause}
+
+	msg := confirmErrorMessage(domain.NewError(domain.KindUpstream, "app.ConfirmProposal", partial))
+
+	if strings.Contains(msg, "No se ejecutó nada") || !strings.Contains(msg, "52575071995267") {
+		t.Errorf("mensaje = %q", msg)
+	}
+}
+
+// Sólo un rechazo explícito (4xx) asegura que no se escribió nada.
+func TestConfirmErrorMessage_AmbiguousMetaErrorDoesNotClaimNothingRan(t *testing.T) {
+	err := domain.NewError(domain.KindUpstream, "meta.UpdateAdSetBudget", &domain.MetaRejection{Message: "error interno"})
+
+	if msg := confirmErrorMessage(err); strings.Contains(msg, "No se ejecutó nada") {
+		t.Errorf("mensaje = %q", msg)
+	}
+}
+
+func TestPresentError_AppInDevelopmentMode(t *testing.T) {
+	msg, ok := proposalMessage(domain.NewError(domain.KindInvalidInput, "meta.CopyAd", domain.ErrAppInDevelopmentMode))
+
+	if !ok || !strings.Contains(msg, "modo desarrollo") || !strings.Contains(msg, "Live") {
+		t.Errorf("mensaje = %q", msg)
+	}
+}

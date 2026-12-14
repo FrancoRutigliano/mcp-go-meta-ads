@@ -136,3 +136,19 @@ func TestCopies_InstagramPostRejectionIsClear(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// La app de Meta del token está en modo desarrollo: Meta no deja crear
+// anuncios (subcódigo 1885183).
+func TestCopies_AppInDevelopmentModeIsClear(t *testing.T) {
+	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"message":"Invalid parameter","type":"OAuthException","code":100,"error_subcode":1885183,` +
+			`"error_user_msg":"Para crear este anuncio, debe estar en modo público."}}`))
+	})
+
+	_, err := client.CopyAd(context.Background(), "6994844031001", "6994844031663")
+
+	if !errors.Is(err, domain.ErrAppInDevelopmentMode) || domain.KindOf(err) != domain.KindInvalidInput {
+		t.Errorf("err = %v", err)
+	}
+}

@@ -66,11 +66,10 @@ func translateError(status int, ge *graphError, op string) error {
 		return domain.NewError(domain.KindInvalidInput, op, domain.ErrBudgetBelowMinimum)
 	}
 
-	// Post promocionado desde Instagram: el creativo guarda el id viejo del post
-	// y Meta no lo encuentra al copiar, aunque el post siga publicado.
-	if ge != nil && ge.ErrorSubcode == subcodeInstagramMediaNotFound {
+	// Rechazos de Meta que ya vimos en producción y tienen un mensaje propio.
+	if known, ok := knownRejections[subcodeOf(ge)]; ok {
 		return domain.NewError(domain.KindInvalidInput, op, fmt.Errorf("%w (code=%d subcode=%d fbtrace=%s)",
-			domain.ErrInstagramPostNotCopyable, ge.Code, ge.ErrorSubcode, ge.FBTraceID))
+			known, ge.Code, ge.ErrorSubcode, ge.FBTraceID))
 	}
 
 	var cause error
@@ -93,9 +92,23 @@ func translateError(status int, ge *graphError, op string) error {
 	return domain.NewError(kind, op, cause)
 }
 
-// subcodeInstagramMediaNotFound: Meta no encuentra el post de Instagram del
-// creativo (visto al copiar posts promocionados, 14/12/2026).
-const subcodeInstagramMediaNotFound = 2875138
+// knownRejections son rechazos explícitos de Meta (4xx) vistos en producción
+// el 14/12/2026, por subcódigo:
+//   - 2875138: el creativo de un post promocionado desde Instagram guarda el
+//     id viejo del post y Meta no lo encuentra, aunque siga publicado.
+//   - 1885183: la app de Meta del token está en modo desarrollo y no puede
+//     crear anuncios.
+var knownRejections = map[int]error{
+	2875138: domain.ErrInstagramPostNotCopyable,
+	1885183: domain.ErrAppInDevelopmentMode,
+}
+
+func subcodeOf(ge *graphError) int {
+	if ge == nil {
+		return 0
+	}
+	return ge.ErrorSubcode
+}
 
 // mentionsBreakdown detecta errores de combinación de segmentación inválida.
 func mentionsBreakdown(msg string) bool {

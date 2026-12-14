@@ -61,6 +61,9 @@ var (
 	// ErrInstagramPostNotCopyable: el anuncio es un post promocionado desde
 	// Instagram y guarda un id viejo del post que Meta ya no resuelve.
 	ErrInstagramPostNotCopyable = errors.New("meta no puede copiar ese post de Instagram promocionado")
+	// ErrAppInDevelopmentMode: la app de Meta del token está en modo
+	// desarrollo y Meta no deja crear anuncios con ella.
+	ErrAppInDevelopmentMode = errors.New("la app de Meta está en modo desarrollo: no puede crear anuncios")
 )
 
 // ProposalKind identifica el tipo de cambio propuesto.

@@ -130,6 +130,8 @@ func proposalMessage(err error) (string, bool) {
 		return partialCopyMessage(err), true
 	case errors.Is(err, domain.ErrInstagramPostNotCopyable):
 		return instagramPostMessage, true
+	case errors.Is(err, domain.ErrAppInDevelopmentMode):
+		return appDevModeMessage, true
 	case errors.Is(err, domain.ErrCopyUncertain):
 		return "Meta no confirmó la copia y no sé si la hizo. Antes de pedirla de nuevo, fijate en el administrador de anuncios " +
 			"si ya hay una que termina en \" - copia MCP\" (nace pausada, así que no gasta): si está, no hace falta repetirla.", true
@@ -166,6 +168,9 @@ const instagramPostMessage = "Ese anuncio es un post promocionado desde Instagra
 	"guarda un id viejo del post que Meta ya no encuentra, aunque el post sigue publicado. " +
 	"Para reusarlo hay que crear un anuncio nuevo con ese post."
 
+const appDevModeMessage = "Meta no deja crear anuncios porque la app de Meta que usa el MCP está en modo desarrollo. " +
+	"Hay que pasarla a modo público (Live) en developers.facebook.com; eso lo hace Franco desde la cuenta de la app."
+
 // partialCopyMessage dice qué quedó copiado y qué falta, para seguir a mano
 // sin repetir lo que ya está.
 func partialCopyMessage(err error) string {
@@ -193,6 +198,8 @@ func partialReason(pe *domain.CopyPartialError) string {
 		return "Meta frenó los pedidos por exceso; conviene esperar unos minutos"
 	case errors.Is(pe.Cause, domain.ErrInstagramPostNotCopyable):
 		return "el siguiente es un post promocionado desde Instagram, que Meta no deja copiar"
+	case errors.Is(pe.Cause, domain.ErrAppInDevelopmentMode):
+		return "Meta no deja crear anuncios mientras la app de Meta del MCP esté en modo desarrollo (hay que pasarla a Live)"
 	}
 	if msg, ok := domain.MetaUserMessage(pe.Cause); ok {
 		return "Meta no aceptó el siguiente anuncio: " + msg

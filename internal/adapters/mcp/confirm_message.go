@@ -21,7 +21,12 @@ func confirmErrorMessage(err error) string {
 			return "No se ejecutó nada: " + known.Error()
 		}
 	}
-	if reason, ok := domain.MetaUserMessage(err); ok {
+	// Una copia a medias o incierta sí pudo escribir: su mensaje dice qué
+	// quedó en Meta. Y sólo un rechazo explícito asegura que no se escribió.
+	if errors.Is(err, domain.ErrCopyPartial) || errors.Is(err, domain.ErrCopyUncertain) {
+		return messageForError(err)
+	}
+	if reason, ok := domain.MetaUserMessage(err); ok && domain.KindOf(err) == domain.KindInvalidInput {
 		return "No se ejecutó nada: Meta lo rechazó. Motivo que dio Meta: " + reason
 	}
 	if errors.Is(err, registry.ErrConflict) {

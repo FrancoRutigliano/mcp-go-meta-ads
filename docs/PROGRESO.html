@@ -83,8 +83,8 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "14/12/2026, arreglo de la copia de conjuntos";
-const NOW = "Fases 1 a 5 en producción: ya se puede duplicar un anuncio o conjunto ganador (la copia nace pausada). La prueba en vivo de la fase 5 encontró dos límites de Meta: los posts de Instagram promocionados no se copian y un conjunto se copia en dos pasos (arreglado). Falta repetir la copia de un conjunto con varios anuncios. La fase 6 espera tu OK para el bucket y el origen de fotos y videos.";
+const UPDATED = "14/12/2026, prueba en vivo: falta la app de Meta en Live";
+const NOW = "Fases 1 a 5 en producción: ya se puede duplicar un anuncio o conjunto ganador (la copia nace pausada). La prueba en vivo de la fase 5 encontró dos límites de Meta: los posts de Instagram promocionados no se copian y un conjunto se copia en dos pasos (arreglado). La copia del conjunto 3.1 creó el conjunto pausado, pero Meta no deja copiar anuncios mientras la app de Meta esté en modo desarrollo: hay que pasarla a Live. La fase 6 espera tu OK para el bucket y el origen de fotos y videos.";
 
 // s: done | doing | todo | blocked
 const STEPS = [
@@ -116,7 +116,7 @@ const STEPS = [
   {t:"Fase 5: revisión independiente del código (sin críticos; se corrigió el aviso de copia incierta)", s:"done"},
   {t:"Fase 5: prueba en vivo de posts de Instagram promocionados: Meta no los deja copiar (id viejo del post); mensaje claro", s:"done"},
   {t:"Fase 5: copiar un conjunto en dos pasos (el conjunto y después cada anuncio), porque Meta copia menos de 3 objetos por pedido", s:"done"},
-  {t:"Fase 5: copia de prueba real de un conjunto con varios anuncios, con el arreglo en producción", s:"todo"},
+  {t:"Fase 5: copia de prueba real de un conjunto con varios anuncios (el conjunto se copió pausado; los anuncios esperan la app en Live)", s:"blocked", b:"Pasar la app de Meta del MCP a modo público (Live) en developers.facebook.com: en modo desarrollo Meta no deja crear ni copiar anuncios. También frena la fase 6."},
   {t:"Fase 6: bucket de Railway y crear anuncios (propose_new_ad, con chequeo de stock)", s:"blocked", b:"Tu OK para crear el bucket en Railway (cobra por lo que se guarda) y de dónde salen las fotos y videos de los anuncios."},
   {t:"Fase 7: campañas de ventas completas que nacen pausadas (propose_new_campaign)", s:"todo"},
   {t:"Fase 7: get_pixel_stats, visitas del píxel (PageView, carritos y compras de toda la web en 24 h, 3 y 7 días) con el endpoint de estadísticas del píxel agrupado por evento y el token del MCP; desplegar en Railway", s:"todo"},
