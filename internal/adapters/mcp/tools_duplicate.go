@@ -48,7 +48,7 @@ func formatDuplicateProposal(p domain.Proposal) string {
 		fmt.Fprintf(&b, "• Copiar el anuncio \"%s\" al conjunto \"%s\" (%s).\n", p.EntityName, d.DestName, d.DestID)
 		b.WriteString("• Usa el mismo creativo y texto; lo que cambia es el público del conjunto destino.\n")
 	} else {
-		fmt.Fprintf(&b, "• Copiar el conjunto \"%s\" con sus anuncios a la campaña \"%s\" (%s).\n", p.EntityName, d.DestName, d.DestID)
+		fmt.Fprintf(&b, "• Copiar el conjunto \"%s\" con sus %d anuncios a la campaña \"%s\" (%s).\n", p.EntityName, len(d.AdIDs), d.DestName, d.DestID)
 		b.WriteString("• La copia tiene el mismo presupuesto y la misma segmentación, y empieza a aprender de cero.\n")
 	}
 	b.WriteString("• La copia nace pausada: no gasta hasta que se active con otra propuesta aprobada.\n")
@@ -61,8 +61,8 @@ func formatDuplicateProposal(p domain.Proposal) string {
 
 func formatDuplicateConfirmation(p domain.Proposal) string {
 	what := "el anuncio"
-	if p.Level == domain.LevelAdSet {
-		what = "el conjunto (con sus anuncios)"
+	if p.Level == domain.LevelAdSet && p.Duplicate != nil {
+		what = fmt.Sprintf("el conjunto (con sus %d anuncios)", len(p.Duplicate.AdIDs))
 	}
 	dest := p.After
 	if p.Duplicate != nil {

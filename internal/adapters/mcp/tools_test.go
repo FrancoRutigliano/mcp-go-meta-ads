@@ -71,6 +71,7 @@ func (w *noopWriter) UpdateAdStatus(_ context.Context, _ string, s domain.AdStat
 }
 
 type fakeReader struct {
+	adSetAds  []domain.Ad
 	targeting domain.AdSetTargeting
 	options   []domain.TargetingOption
 	audiences []domain.AudienceInfo
@@ -176,6 +177,10 @@ func (f *fakeReader) SearchTargeting(context.Context, domain.TargetingSearch) ([
 
 func (f *fakeReader) GetAd(context.Context, string) (domain.Ad, error) {
 	return f.ad, f.err
+}
+
+func (f *fakeReader) ListAdSetAds(context.Context, string) ([]domain.Ad, error) {
+	return f.adSetAds, f.err
 }
 func (f *fakeReader) GetCampaign(context.Context, string) (domain.Campaign, error) {
 	return f.campaign, f.err

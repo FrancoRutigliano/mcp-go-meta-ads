@@ -53,14 +53,15 @@ func (c *Client) CopyAd(ctx context.Context, adID, destAdSetID string) (string, 
 	return c.postCopy(ctx, adID, params, op)
 }
 
-// CopyAdSet copia un conjunto con sus anuncios a una campaña. Todo nace
-// pausado.
+// CopyAdSet copia sólo el conjunto, pausado, a una campaña. Sin deep_copy:
+// Meta copia menos de 3 objetos por pedido, así que los anuncios se copian
+// aparte con CopyAd (DECISIONES #41).
 func (c *Client) CopyAdSet(ctx context.Context, adSetID, destCampaignID string) (string, error) {
 	const op = "meta.CopyAdSet"
 	if !domain.ValidMetaID(adSetID) || !domain.ValidMetaID(destCampaignID) {
 		return "", domain.NewError(domain.KindInvalidInput, op, fmt.Errorf("ids inválidos: %q → %q", adSetID, destCampaignID))
 	}
-	params := url.Values{"campaign_id": {destCampaignID}, "deep_copy": {"true"},
+	params := url.Values{"campaign_id": {destCampaignID}, "deep_copy": {"false"},
 		"status_option": {"PAUSED"}, "rename_options": {renameOptions}}
 	return c.postCopy(ctx, adSetID, params, op)
 }
@@ -79,4 +80,25 @@ func (c *Client) postCopy(ctx context.Context, id string, params url.Values, op 
 		return "", domain.NewError(domain.KindUpstream, op, errors.New("meta no devolvió el id de la copia"))
 	}
 	return copied, nil
+}
+
+// ListAdSetAds implementa ports.MetaReader: los anuncios de un conjunto.
+func (c *Client) ListAdSetAds(ctx context.Context, adSetID string) ([]domain.Ad, error) {
+	const op = "meta.ListAdSetAds"
+	if !domain.ValidMetaID(adSetID) {
+		return nil, domain.NewError(domain.KindInvalidInput, op, fmt.Errorf("id de conjunto inválido: %q", adSetID))
+	}
+	rows, truncated, err := fetchAllPages[rawAd](ctx, c, adSetID+"/ads", url.Values{"fields": {adFields}}, op)
+	if err != nil {
+		return nil, err
+	}
+	if truncated {
+		// Copiar sólo una parte sin avisar sería peor que no copiar.
+		return nil, domain.NewError(domain.KindUpstream, op, errors.New("el conjunto tiene demasiados anuncios para leerlos completos"))
+	}
+	ads := make([]domain.Ad, 0, len(rows))
+	for _, ra := range rows {
+		ads = append(ads, ra.toDomain())
+	}
+	return ads, nil
 }

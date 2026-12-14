@@ -43,6 +43,9 @@ type MetaReader interface {
 	// GetAd devuelve un anuncio puntual con su estado configurado y de entrega.
 	GetAd(ctx context.Context, id string) (domain.Ad, error)
 
+	// ListAdSetAds lista los anuncios de un conjunto, con su estado.
+	ListAdSetAds(ctx context.Context, adSetID string) ([]domain.Ad, error)
+
 	// ListAdSets lista los conjuntos de una campaña (o de la cuenta) con su
 	// estado de entrega, fase de aprendizaje y configuración de puja.
 	ListAdSets(ctx context.Context, q domain.AdSetQuery) ([]domain.AdSet, error)
@@ -119,7 +122,8 @@ type MetaWriter interface {
 	// CopyAd copia un anuncio a otro conjunto, pausado. Devuelve el id nuevo.
 	CopyAd(ctx context.Context, adID, destAdSetID string) (string, error)
 
-	// CopyAdSet copia un conjunto con sus anuncios a una campaña, todo
-	// pausado. Devuelve el id del conjunto nuevo.
+	// CopyAdSet copia sólo el conjunto (sin sus anuncios) a una campaña,
+	// pausado. Devuelve el id del conjunto nuevo. Los anuncios se copian
+	// aparte con CopyAd: Meta copia menos de 3 objetos por pedido.
 	CopyAdSet(ctx context.Context, adSetID, destCampaignID string) (string, error)
 }

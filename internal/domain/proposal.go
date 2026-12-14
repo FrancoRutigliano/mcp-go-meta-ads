@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -55,6 +56,11 @@ var (
 	// ErrCopyUncertain: Meta no confirmó la copia y no se sabe si la hizo;
 	// reintentar a ciegas podría dejar dos copias.
 	ErrCopyUncertain = errors.New("no se sabe si Meta hizo la copia")
+	// ErrCopyPartial: se copió el conjunto pero faltan anuncios.
+	ErrCopyPartial = errors.New("la copia quedó a medias")
+	// ErrInstagramPostNotCopyable: el anuncio es un post promocionado desde
+	// Instagram y guarda un id viejo del post que Meta ya no resuelve.
+	ErrInstagramPostNotCopyable = errors.New("meta no puede copiar ese post de Instagram promocionado")
 )
 
 // ProposalKind identifica el tipo de cambio propuesto.
@@ -178,7 +184,30 @@ type DuplicateDraft struct {
 	SourceParentID string
 	DestID         string
 	DestName       string
+	// AdIDs son los anuncios del conjunto que se copian con él (sin los
+	// archivados ni eliminados). Sólo para copias de conjunto.
+	AdIDs []string
 }
+
+// CopyPartialError: el conjunto se copió pero no todos sus anuncios. Lo
+// copiado quedó pausado; Missing se puede copiar después anuncio por anuncio.
+type CopyPartialError struct {
+	AdSetID string   // el conjunto nuevo
+	Copied  []string // anuncios del original que ya se copiaron
+	Missing []string // anuncios del original que faltan
+	Cause   error    // por qué falló el primero de los que faltan
+	// Uncertain: Meta no confirmó la copia del primero de Missing y puede
+	// que la haya hecho; hay que revisarlo antes de repetirlo.
+	Uncertain bool
+}
+
+func (e *CopyPartialError) Error() string {
+	return fmt.Sprintf("copia parcial: conjunto %s con %d de %d anuncios: %v",
+		e.AdSetID, len(e.Copied), len(e.Copied)+len(e.Missing), e.Cause)
+}
+
+// Unwrap expone ErrCopyPartial y el motivo, para que errors.Is llegue a los dos.
+func (e *CopyPartialError) Unwrap() []error { return []error{ErrCopyPartial, e.Cause} }
 
 // AudienceDraft es el público que se crea al confirmar: la especificación
 // aprobada, el nombre y la fuente que se leyó en Meta al proponer.

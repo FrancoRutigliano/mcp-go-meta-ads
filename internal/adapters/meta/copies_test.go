@@ -3,6 +3,7 @@ package meta
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -36,7 +37,9 @@ func TestCopyAd_SendsPausedCopyToDestination(t *testing.T) {
 	}
 }
 
-func TestCopyAdSet_DeepCopyPausedIntoCampaign(t *testing.T) {
+// Sin deep_copy: Meta copia menos de 3 objetos por pedido, así que los
+// anuncios se copian aparte, uno por uno.
+func TestCopyAdSet_ShallowCopyPausedIntoCampaign(t *testing.T) {
 	client, got := captureCreate(t, `{"copied_adset_id":"120000000000020","ad_object_ids":[]}`)
 
 	id, err := client.CopyAdSet(context.Background(), "6994844031663", "6994844030000")
@@ -48,7 +51,7 @@ func TestCopyAdSet_DeepCopyPausedIntoCampaign(t *testing.T) {
 	if !strings.HasSuffix(got.URL.Path, "/6994844031663/copies") {
 		t.Fatalf("path = %s", got.URL.Path)
 	}
-	if q.Get("campaign_id") != "6994844030000" || q.Get("deep_copy") != "true" || q.Get("status_option") != "PAUSED" {
+	if q.Get("campaign_id") != "6994844030000" || q.Get("deep_copy") != "false" || q.Get("status_option") != "PAUSED" {
 		t.Errorf("campaign_id=%q deep_copy=%q status_option=%q", q.Get("campaign_id"), q.Get("deep_copy"), q.Get("status_option"))
 	}
 	var rn sentRename
@@ -94,5 +97,42 @@ func TestCopies_FallsBackToAdObjectIDs(t *testing.T) {
 
 	if err != nil || got != "120000000000077" {
 		t.Errorf("id de la copia = %q, err = %v", got, err)
+	}
+}
+
+func TestListAdSetAds_ReadsTheAdsOfASet(t *testing.T) {
+	var path string
+	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		w.Write([]byte(`{"data":[{"id":"6994844031001","name":"Video 1","status":"ACTIVE","adset_id":"6994844031663","campaign_id":"6994844030000"},` +
+			`{"id":"6994844031002","name":"Video 2","status":"ARCHIVED","adset_id":"6994844031663","campaign_id":"6994844030000"}]}`))
+	})
+
+	ads, err := client.ListAdSetAds(context.Background(), "6994844031663")
+
+	if err != nil || len(ads) != 2 {
+		t.Fatalf("ads = %+v, err = %v", ads, err)
+	}
+	if !strings.HasSuffix(path, "/6994844031663/ads") || ads[1].Status != domain.CampaignArchived || ads[0].AdSetID != "6994844031663" {
+		t.Errorf("path = %s, ads = %+v", path, ads)
+	}
+	if _, err := client.ListAdSetAds(context.Background(), "x"); domain.KindOf(err) != domain.KindInvalidInput {
+		t.Errorf("id malo: %v", err)
+	}
+}
+
+// Los posts promocionados desde Instagram guardan el id viejo del post y Meta
+// no los puede copiar (subcódigo 2875138), aunque el post siga publicado.
+func TestCopies_InstagramPostRejectionIsClear(t *testing.T) {
+	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"message":"Invalid parameter","type":"OAuthException","code":100,"error_subcode":2875138,` +
+			`"error_user_msg":"El contenido multimedia de Instagram 1 no se corresponde con ningún contenido multimedia existente."}}`))
+	})
+
+	_, err := client.CopyAd(context.Background(), "6994844031001", "6994844031663")
+
+	if !errors.Is(err, domain.ErrInstagramPostNotCopyable) || domain.KindOf(err) != domain.KindInvalidInput {
+		t.Errorf("err = %v", err)
 	}
 }

@@ -66,6 +66,13 @@ func translateError(status int, ge *graphError, op string) error {
 		return domain.NewError(domain.KindInvalidInput, op, domain.ErrBudgetBelowMinimum)
 	}
 
+	// Post promocionado desde Instagram: el creativo guarda el id viejo del post
+	// y Meta no lo encuentra al copiar, aunque el post siga publicado.
+	if ge != nil && ge.ErrorSubcode == subcodeInstagramMediaNotFound {
+		return domain.NewError(domain.KindInvalidInput, op, fmt.Errorf("%w (code=%d subcode=%d fbtrace=%s)",
+			domain.ErrInstagramPostNotCopyable, ge.Code, ge.ErrorSubcode, ge.FBTraceID))
+	}
+
 	var cause error
 	if ge != nil {
 		cause = fmt.Errorf("graph error: http=%d code=%d subcode=%d type=%s fbtrace=%s msg=%q",
@@ -85,6 +92,10 @@ func translateError(status int, ge *graphError, op string) error {
 	}
 	return domain.NewError(kind, op, cause)
 }
+
+// subcodeInstagramMediaNotFound: Meta no encuentra el post de Instagram del
+// creativo (visto al copiar posts promocionados, 14/12/2026).
+const subcodeInstagramMediaNotFound = 2875138
 
 // mentionsBreakdown detecta errores de combinación de segmentación inválida.
 func mentionsBreakdown(msg string) bool {

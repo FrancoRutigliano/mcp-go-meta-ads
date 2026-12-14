@@ -125,7 +125,11 @@ func proposalMessage(err error) (string, bool) {
 	case errors.Is(err, domain.ErrSameDestination):
 		return "Ese anuncio ya está en ese conjunto: copiarlo al mismo conjunto no prueba nada distinto. Elegí otro conjunto destino.", true
 	case errors.Is(err, domain.ErrDuplicateDrifted):
-		return "Lo que querías copiar cambió de conjunto o de campaña desde que armé la propuesta, así que no lo copio. Pedime la propuesta de nuevo.", true
+		return "Lo que querías copiar cambió desde que armé la propuesta (de conjunto, de campaña o en sus anuncios), así que no lo copio. Pedime la propuesta de nuevo.", true
+	case errors.Is(err, domain.ErrCopyPartial):
+		return partialCopyMessage(err), true
+	case errors.Is(err, domain.ErrInstagramPostNotCopyable):
+		return instagramPostMessage, true
 	case errors.Is(err, domain.ErrCopyUncertain):
 		return "Meta no confirmó la copia y no sé si la hizo. Antes de pedirla de nuevo, fijate en el administrador de anuncios " +
 			"si ya hay una que termina en \" - copia MCP\" (nace pausada, así que no gasta): si está, no hace falta repetirla.", true
@@ -156,6 +160,44 @@ func proposalMessage(err error) (string, bool) {
 			"que haya vencido, o que el identificador esté mal. Pedí una propuesta nueva y confirmá esa.", true
 	}
 	return "", false
+}
+
+const instagramPostMessage = "Ese anuncio es un post promocionado desde Instagram y Meta no lo deja copiar: " +
+	"guarda un id viejo del post que Meta ya no encuentra, aunque el post sigue publicado. " +
+	"Para reusarlo hay que crear un anuncio nuevo con ese post."
+
+// partialCopyMessage dice qué quedó copiado y qué falta, para seguir a mano
+// sin repetir lo que ya está.
+func partialCopyMessage(err error) string {
+	var pe *domain.CopyPartialError
+	if !errors.As(err, &pe) {
+		return "La copia quedó a medias. Todo lo copiado quedó pausado: revisá en el administrador de anuncios qué falta."
+	}
+	total := len(pe.Copied) + len(pe.Missing)
+	head := fmt.Sprintf("La copia quedó a medias: creé el conjunto nuevo (id %s) con %d de %d anuncios, y paré porque %s. "+
+		"Todo lo copiado quedó pausado, así que no gasta. ", pe.AdSetID, len(pe.Copied), total, partialReason(pe))
+	tail := fmt.Sprintf("Faltan los anuncios %s: se pueden copiar uno por uno con propose_duplicate (level=ad, destination_id=%s).",
+		strings.Join(pe.Missing, ", "), pe.AdSetID)
+	if pe.Uncertain && len(pe.Missing) > 0 {
+		tail = fmt.Sprintf("Con el anuncio %s no sé si Meta llegó a copiarlo: antes de repetirlo fijate si en el conjunto nuevo ya hay uno "+
+			"que termina en \" - copia MCP\". ", pe.Missing[0]) + tail
+	}
+	return head + tail
+}
+
+func partialReason(pe *domain.CopyPartialError) string {
+	switch {
+	case pe.Uncertain:
+		return "Meta no confirmó la copia del siguiente anuncio"
+	case domain.KindOf(pe.Cause) == domain.KindRateLimited:
+		return "Meta frenó los pedidos por exceso; conviene esperar unos minutos"
+	case errors.Is(pe.Cause, domain.ErrInstagramPostNotCopyable):
+		return "el siguiente es un post promocionado desde Instagram, que Meta no deja copiar"
+	}
+	if msg, ok := domain.MetaUserMessage(pe.Cause); ok {
+		return "Meta no aceptó el siguiente anuncio: " + msg
+	}
+	return "Meta no aceptó el siguiente anuncio"
 }
 
 // levelMismatchMessage explica dónde vive realmente el presupuesto y, cuando

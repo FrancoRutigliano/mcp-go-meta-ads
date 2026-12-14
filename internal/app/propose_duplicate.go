@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain"
@@ -19,6 +20,7 @@ type duplicatePlan struct {
 	CampaignID     string
 	DestID         string
 	DestName       string
+	AdIDs          []string // anuncios del conjunto que se copian con él
 }
 
 // loadDuplicate lee el origen y el destino y verifica que la copia tenga
@@ -89,8 +91,30 @@ func loadAdSetCopy(ctx context.Context, r ports.MetaReader, adSetID, destID stri
 	if !campaign.Editable() {
 		return duplicatePlan{}, domain.NewError(domain.KindInvalidInput, op, fmt.Errorf("campaña destino: %w", domain.ErrNotEditable))
 	}
+	adIDs, err := copyableAds(ctx, r, set.ID)
+	if err != nil {
+		return duplicatePlan{}, err
+	}
 	return duplicatePlan{Level: domain.LevelAdSet, SourceID: set.ID, SourceName: set.Name, SourceParentID: set.CampaignID,
-		CampaignID: set.CampaignID, DestID: campaign.ID, DestName: campaign.Name}, nil
+		CampaignID: set.CampaignID, DestID: campaign.ID, DestName: campaign.Name, AdIDs: adIDs}, nil
+}
+
+// copyableAds son los anuncios del conjunto que se copian con él: todos menos
+// los archivados o eliminados. Van ordenados porque Meta no garantiza el orden
+// y dos lecturas iguales no pueden contar como un cambio.
+func copyableAds(ctx context.Context, r ports.MetaReader, adSetID string) ([]string, error) {
+	ads, err := r.ListAdSetAds(ctx, adSetID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(ads))
+	for _, ad := range ads {
+		if ad.Editable() && ad.AdSetID == adSetID {
+			ids = append(ids, ad.ID)
+		}
+	}
+	slices.Sort(ids)
+	return ids, nil
 }
 
 func validateDuplicate(level domain.BudgetLevel, sourceID, destID string) error {
@@ -134,14 +158,15 @@ func (uc *ProposeDuplicate) Execute(ctx context.Context, level domain.BudgetLeve
 		Level: plan.Level, EntityID: plan.SourceID, EntityName: plan.SourceName, Field: "copia",
 		Before: plan.SourceParentID, After: plan.DestID, CreatedAt: now, ExpiresAt: now.Add(uc.ttl),
 		Duplicate: &domain.DuplicateDraft{Level: plan.Level, SourceParentID: plan.SourceParentID,
-			DestID: plan.DestID, DestName: plan.DestName},
+			DestID: plan.DestID, DestName: plan.DestName, AdIDs: plan.AdIDs},
 	}
 	uc.store.Save(p)
 	return p, nil
 }
 
-// applyDuplicate relee origen y destino antes de copiar: si alguno se archivó
-// o el anuncio cambió de conjunto, no se copia.
+// applyDuplicate relee origen y destino antes de copiar: si alguno se archivó,
+// el anuncio cambió de conjunto o cambiaron los anuncios del conjunto, no se
+// copia.
 func (uc *ConfirmProposal) applyDuplicate(ctx context.Context, p domain.Proposal) (string, error) {
 	const op = "app.ConfirmProposal"
 	d := p.Duplicate
@@ -155,17 +180,39 @@ func (uc *ConfirmProposal) applyDuplicate(ctx context.Context, p domain.Proposal
 		}
 		return "", notWritten(err)
 	}
-	if plan.SourceParentID != d.SourceParentID {
+	if plan.SourceParentID != d.SourceParentID || !slices.Equal(plan.AdIDs, d.AdIDs) {
 		return "", domain.NewError(domain.KindInvalidInput, op, domain.ErrDuplicateDrifted)
 	}
-	copyFn := uc.writer.CopyAdSet
 	if d.Level == domain.LevelAd {
-		copyFn = uc.writer.CopyAd
+		return firstCopy(uc.writer.CopyAd(ctx, plan.SourceID, plan.DestID))
 	}
-	id, err := copyFn(ctx, plan.SourceID, plan.DestID)
+	setID, err := firstCopy(uc.writer.CopyAdSet(ctx, plan.SourceID, plan.DestID))
+	if err != nil {
+		return "", err
+	}
+	return setID, uc.copyAdsInto(ctx, setID, plan.AdIDs)
+}
+
+// firstCopy clasifica el error de la primera escritura de una copia: si no se
+// sabe si Meta la hizo, lo dice, porque copiar no es idempotente y reintentar
+// a ciegas puede dejar dos.
+func firstCopy(id string, err error) (string, error) {
 	if err != nil && !definitelyNotApplied(err) {
-		// Copiar no es idempotente: si se reintenta sin mirar, quedan dos.
-		return "", domain.NewError(domain.KindOf(err), op, fmt.Errorf("%w: %w", domain.ErrCopyUncertain, err))
+		return "", domain.NewError(domain.KindOf(err), "app.ConfirmProposal", fmt.Errorf("%w: %w", domain.ErrCopyUncertain, err))
 	}
 	return id, err
+}
+
+// copyAdsInto copia los anuncios, uno por uno, al conjunto nuevo. Si uno
+// falla, corta: el conjunto ya existe, así que es una copia parcial (todo lo
+// copiado quedó pausado) y nunca un error de "no se escribió nada".
+func (uc *ConfirmProposal) copyAdsInto(ctx context.Context, setID string, adIDs []string) error {
+	for i, adID := range adIDs {
+		if _, err := uc.writer.CopyAd(ctx, adID, setID); err != nil {
+			partial := &domain.CopyPartialError{AdSetID: setID, Copied: slices.Clone(adIDs[:i]),
+				Missing: slices.Clone(adIDs[i:]), Cause: err, Uncertain: !definitelyNotApplied(err)}
+			return domain.NewError(domain.KindUpstream, "app.ConfirmProposal", partial)
+		}
+	}
+	return nil
 }

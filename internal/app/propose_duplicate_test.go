@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/mashats/meta-ads-manager/internal/adapters/memstore"
@@ -36,8 +37,21 @@ func TestProposeDuplicate_AdToAnotherAdSet(t *testing.T) {
 	}
 }
 
+// setAds son los anuncios del conjunto 201: uno archivado, que no se copia.
+func setAds() []domain.Ad {
+	return []domain.Ad{
+		{ID: "401", Name: "Video 1", Status: domain.CampaignActive, AdSetID: "201", CampaignID: "101"},
+		{ID: "402", Name: "Video 2", Status: domain.CampaignPaused, AdSetID: "201", CampaignID: "101"},
+		{ID: "403", Name: "Viejo", Status: domain.CampaignArchived, AdSetID: "201", CampaignID: "101"},
+	}
+}
+
+func adSetReader() *fakeReader {
+	return &fakeReader{adSet: adSetWith(domain.CampaignActive, daily(3000)), campaign: cboCampaign(domain.CampaignActive), adSetAds: setAds()}
+}
+
 func TestProposeDuplicate_AdSetDefaultsToItsCampaign(t *testing.T) {
-	reader := &fakeReader{adSet: adSetWith(domain.CampaignActive, daily(3000)), campaign: cboCampaign(domain.CampaignActive)}
+	reader := adSetReader()
 
 	p, err := NewProposeDuplicate(reader, memstore.New()).Execute(context.Background(), domain.LevelAdSet, "201", "")
 
@@ -46,6 +60,9 @@ func TestProposeDuplicate_AdSetDefaultsToItsCampaign(t *testing.T) {
 	}
 	if p.Duplicate.DestID != "101" || p.Duplicate.DestName != "Ventas" || p.EntityName != "Mujeres 25-45" || p.Level != domain.LevelAdSet {
 		t.Errorf("propuesta = %+v / %+v", p, p.Duplicate)
+	}
+	if got := p.Duplicate.AdIDs; len(got) != 2 || got[0] != "401" || got[1] != "402" {
+		t.Errorf("anuncios a copiar = %v, quería [401 402] (sin el archivado)", got)
 	}
 }
 
@@ -107,23 +124,76 @@ func TestConfirmDuplicate_CopiesAdPausedWithAudienceVariable(t *testing.T) {
 	}
 }
 
-func TestConfirmDuplicate_CopiesAdSetWithBudgetVariable(t *testing.T) {
-	reader := &fakeReader{adSet: adSetWith(domain.CampaignActive, daily(3000)), campaign: cboCampaign(domain.CampaignActive)}
+// Meta copia menos de 3 objetos por pedido: primero el conjunto solo y
+// después cada anuncio, uno por uno, adentro del conjunto nuevo.
+func TestConfirmDuplicate_CopiesAdSetThenEachAd(t *testing.T) {
+	reader := adSetReader()
 	store := memstore.New()
 	p, err := NewProposeDuplicate(reader, store).Execute(context.Background(), domain.LevelAdSet, "201", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	writer, gate := &fakeWriter{copyID: "120000000000020"}, &allowGate{}
+	writer, gate := &fakeWriter{copyID: "120000000000030", copySetID: "120000000000020"}, &allowGate{}
 
-	if _, err := NewConfirmProposal(store, reader, writer, gate, nil).Execute(context.Background(), p.ID, 9, "franco"); err != nil {
+	done, err := NewConfirmProposal(store, reader, writer, gate, nil).Execute(context.Background(), p.ID, 9, "franco")
+
+	if err != nil {
 		t.Fatal(err)
 	}
 	if c := gate.last; c.MainValue != "101" || c.Variables[0] != registry.VariableBudget {
 		t.Errorf("cambio para los frenos = %+v", c)
 	}
-	if writer.gotCopy != "adset:201->101" {
-		t.Errorf("copia = %q", writer.gotCopy)
+	want := []string{"adset:201->101", "ad:401->120000000000020", "ad:402->120000000000020"}
+	if strings.Join(writer.copies, ",") != strings.Join(want, ",") {
+		t.Errorf("copias = %v, quería %v", writer.copies, want)
+	}
+	if done.ResultID != "120000000000020" {
+		t.Errorf("resultado = %q, quería el conjunto nuevo", done.ResultID)
+	}
+}
+
+func TestConfirmDuplicate_PartialAdSetCopyKeepsReservation(t *testing.T) {
+	reader := adSetReader()
+	store := memstore.New()
+	p, err := NewProposeDuplicate(reader, store).Execute(context.Background(), domain.LevelAdSet, "201", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := &fakeWriter{copyID: "120000000000030", copySetID: "120000000000020", copyErrAt: 3,
+		err: domain.NewError(domain.KindInvalidInput, "meta.CopyAd", domain.ErrInstagramPostNotCopyable)}
+	gate := &allowGate{}
+
+	_, err = NewConfirmProposal(store, reader, writer, gate, nil).Execute(context.Background(), p.ID, 9, "franco")
+
+	var partial *domain.CopyPartialError
+	if !errors.As(err, &partial) || !errors.Is(err, domain.ErrCopyPartial) {
+		t.Fatalf("err = %v, quería copia parcial", err)
+	}
+	if partial.AdSetID != "120000000000020" || strings.Join(partial.Copied, ",") != "401" || strings.Join(partial.Missing, ",") != "402" {
+		t.Errorf("parcial = %+v", partial)
+	}
+	if !errors.Is(err, domain.ErrInstagramPostNotCopyable) {
+		t.Errorf("tiene que conservar el motivo: %v", err)
+	}
+	if gate.released != 0 {
+		t.Errorf("algo ya se escribió: la reserva no se libera (liberadas %d)", gate.released)
+	}
+}
+
+func TestConfirmDuplicate_RefusesWhenSourceAdsChanged(t *testing.T) {
+	reader := adSetReader()
+	store := memstore.New()
+	p, err := NewProposeDuplicate(reader, store).Execute(context.Background(), domain.LevelAdSet, "201", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader.adSetAds = append(reader.adSetAds, domain.Ad{ID: "404", Status: domain.CampaignActive, AdSetID: "201", CampaignID: "101"})
+	writer, gate := &fakeWriter{copyID: "120000000000030"}, &allowGate{}
+
+	_, err = NewConfirmProposal(store, reader, writer, gate, nil).Execute(context.Background(), p.ID, 9, "franco")
+
+	if !errors.Is(err, domain.ErrDuplicateDrifted) || len(writer.copies) != 0 {
+		t.Errorf("err = %v, copias = %v", err, writer.copies)
 	}
 }
 
@@ -193,5 +263,46 @@ func TestConfirmDuplicate_Failures(t *testing.T) {
 				t.Errorf("reservas liberadas = %d, quería %d", gate.released, tc.wantRelease)
 			}
 		})
+	}
+}
+
+// Si Meta no contesta al copiar un anuncio, no se sabe si lo copió: la copia
+// parcial lo marca para que se revise antes de repetirlo.
+func TestConfirmDuplicate_UncertainAdCopyIsFlagged(t *testing.T) {
+	reader := adSetReader()
+	store := memstore.New()
+	p, err := NewProposeDuplicate(reader, store).Execute(context.Background(), domain.LevelAdSet, "201", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := &fakeWriter{copyID: "120000000000030", copySetID: "120000000000020", copyErrAt: 2,
+		err: domain.NewError(domain.KindUpstream, "meta.CopyAd", errors.New("timeout"))}
+
+	_, err = NewConfirmProposal(store, reader, writer, &allowGate{}, nil).Execute(context.Background(), p.ID, 9, "franco")
+
+	var partial *domain.CopyPartialError
+	if !errors.As(err, &partial) || !partial.Uncertain || len(partial.Copied) != 0 || strings.Join(partial.Missing, ",") != "401,402" {
+		t.Errorf("err = %v, parcial = %+v", err, partial)
+	}
+}
+
+// Meta no garantiza el orden de los anuncios: el mismo conjunto en otro
+// orden no es un cambio.
+func TestConfirmDuplicate_AdOrderIsNotDrift(t *testing.T) {
+	reader := adSetReader()
+	store := memstore.New()
+	p, err := NewProposeDuplicate(reader, store).Execute(context.Background(), domain.LevelAdSet, "201", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ads := reader.adSetAds
+	reader.adSetAds = []domain.Ad{ads[2], ads[1], ads[0]}
+	writer := &fakeWriter{copyID: "120000000000030", copySetID: "120000000000020"}
+
+	if _, err := NewConfirmProposal(store, reader, writer, &allowGate{}, nil).Execute(context.Background(), p.ID, 9, "franco"); err != nil {
+		t.Fatalf("el orden no cambia lo que se copia: %v", err)
+	}
+	if len(writer.copies) != 3 {
+		t.Errorf("copias = %v", writer.copies)
 	}
 }

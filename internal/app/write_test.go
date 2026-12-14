@@ -22,7 +22,10 @@ type fakeWriter struct {
 	gotAudience  domain.NewAudience
 	gotTargeting domain.Targeting
 	copyID       string
+	copySetID    string
 	gotCopy      string
+	copies       []string
+	copyErrAt    int // si > 0, la copia número copyErrAt falla con err
 	err          error
 	onCall       func()
 }
@@ -400,15 +403,31 @@ func (w *fakeWriter) UpdateAdSetTargeting(_ context.Context, id string, t domain
 }
 
 func (w *fakeWriter) CopyAd(_ context.Context, id, dest string) (string, error) {
-	w.calls++
-	w.hook()
-	w.gotCopy = "ad:" + id + "->" + dest
-	return w.copyID, w.err
+	return w.copy("ad:"+id+"->"+dest, w.copyID)
 }
 
 func (w *fakeWriter) CopyAdSet(_ context.Context, id, dest string) (string, error) {
+	newID := w.copySetID
+	if newID == "" {
+		newID = w.copyID
+	}
+	return w.copy("adset:"+id+"->"+dest, newID)
+}
+
+// copy registra cada copia en orden. Sin copyErrAt, err aplica a todas.
+func (w *fakeWriter) copy(what, newID string) (string, error) {
 	w.calls++
 	w.hook()
-	w.gotCopy = "adset:" + id + "->" + dest
-	return w.copyID, w.err
+	w.gotCopy = what
+	w.copies = append(w.copies, what)
+	if w.copyErrAt > 0 {
+		if len(w.copies) == w.copyErrAt {
+			return "", w.err
+		}
+		return newID, nil
+	}
+	if w.err != nil {
+		return "", w.err
+	}
+	return newID, nil
 }

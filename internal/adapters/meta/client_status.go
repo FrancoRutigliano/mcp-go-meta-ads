@@ -37,10 +37,14 @@ func (c *Client) GetAd(ctx context.Context, id string) (domain.Ad, error) {
 	if err := json.Unmarshal(body, &ra); err != nil {
 		return domain.Ad{}, domain.NewError(domain.KindUpstream, op, fmt.Errorf("parse: %w", err))
 	}
+	return ra.toDomain(), nil
+}
+
+func (ra rawAd) toDomain() domain.Ad {
 	return domain.Ad{
 		ID: ra.ID, Name: ra.Name, Status: domain.AdStatus(ra.Status), EffectiveStatus: ra.EffectiveStatus,
 		AdSetID: ra.AdSetID, CampaignID: ra.CampaignID,
-	}, nil
+	}
 }
 
 // UpdateAdSetStatus implementa ports.MetaWriter: pausa o activa un conjunto.

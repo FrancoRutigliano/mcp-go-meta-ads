@@ -20,6 +20,8 @@ type fakeReader struct {
 	adSets         []domain.AdSet
 	adSet          domain.AdSet
 	ad             domain.Ad
+	adSetAds       []domain.Ad
+	adSetAdsErr    error
 	audiences      []domain.AudienceInfo
 	audience       domain.AudienceInfo
 	sources        domain.AudienceSources
@@ -99,6 +101,14 @@ func (f *fakeReader) GetAdSet(_ context.Context, _ string) (domain.AdSet, error)
 func (f *fakeReader) GetAd(_ context.Context, _ string) (domain.Ad, error) {
 	f.called = true
 	return f.ad, f.err
+}
+
+func (f *fakeReader) ListAdSetAds(context.Context, string) ([]domain.Ad, error) {
+	f.called = true
+	if f.adSetAdsErr != nil {
+		return nil, f.adSetAdsErr
+	}
+	return f.adSetAds, f.err
 }
 
 func (f *fakeReader) ListAudiences(context.Context) ([]domain.AudienceInfo, error) {
