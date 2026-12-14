@@ -35,8 +35,10 @@ type Deps struct {
 	ProposeTargeting *app.ProposeTargeting
 	// ProposeDuplicate propone copiar un anuncio o un conjunto (pausado).
 	ProposeDuplicate *app.ProposeDuplicate
-	ProposeBudget    *app.ProposeBudget
-	Confirm          *app.ConfirmProposal
+	// PixelStats cuenta visitas, carritos y compras del píxel. nil = no se publica.
+	PixelStats    *app.GetPixelStats
+	ProposeBudget *app.ProposeBudget
+	Confirm       *app.ConfirmProposal
 	// Store es la tienda (sección 5.3). nil = Tiendanube sin conectar: sus
 	// herramientas no se publican.
 	Store *storeapp.Service
@@ -69,6 +71,9 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	s.AddTool(recommendationsTool(), recommendationsHandler(d.Recommend))
 	s.AddTool(diagnosisTool(), diagnosisHandler(d.Diagnosis))
 	s.AddTool(budgetsTool(), budgetsHandler(d.Budgets))
+	if d.PixelStats != nil {
+		s.AddTool(pixelStatsTool(), pixelStatsHandler(d.PixelStats))
+	}
 
 	// Escritura: dos pasos (propose sin efecto → confirm aplica).
 	s.AddTool(proposeCampaignStatusTool(), proposeCampaignStatusHandler(d.ProposeStatus))

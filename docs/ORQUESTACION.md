@@ -53,7 +53,7 @@ Convenciones para todas:
 | `get_recommendations` | — | recomendaciones oficiales de Meta y puntaje de oportunidad |
 | `get_conversion_funnel` | según implementación actual | embudo de conversión |
 | `get_daily_trend` | según implementación actual | tendencia diaria |
-| `get_pixel_stats` | a construir (fase 7) | — (usa el id del píxel configurado) | PageView, AddToCart y Purchase de todo el tráfico de la web en las últimas 24 h, 3 y 7 días; `GET /{pixel_id}/stats` con `aggregation=event`; sólo lectura |
+| `get_pixel_stats` | hecho | — (usa el id del píxel configurado) | PageView, AddToCart y Purchase de todo el tráfico de la web en las últimas 24 h, 3 y 7 días; `GET /{pixel_id}/stats` con `aggregation=event`; sólo lectura |
 
 ### 5.2 Meta Ads: escritura (existen y a construir)
 

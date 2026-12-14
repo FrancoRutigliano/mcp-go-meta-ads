@@ -107,6 +107,7 @@ func main() {
 		SearchTargeting:  app.NewSearchTargeting(reader),
 		ProposeTargeting: app.NewProposeTargeting(reader, proposals, cfg.AccountID),
 		ProposeDuplicate: app.NewProposeDuplicate(reader, proposals),
+		PixelStats:       app.NewGetPixelStats(reader),
 		ProposeBudget:    proposeBudget,
 		Confirm:          confirm,
 		Registry:         reg.svc,
