@@ -34,6 +34,12 @@ func TestCanonicalMainValue(t *testing.T) {
 		{TypeDuplicate, " 6994844031663 ", "6994844031663", false},
 		{TypeDuplicate, "el conjunto ganador", "", true},
 		{TypeDuplicate, "", "", true},
+		{TypeNewCampaign, " 5000 | Ventas gorras ", "5000.00|Ventas gorras", false},
+		{TypeNewCampaign, "5000|Ventas|gender:female;AGE:25-45", "5000.00|Ventas|age:25-45;gender:female", false},
+		{TypeNewCampaign, "5000", "", true},
+		{TypeNewCampaign, "Campaña gorras", "", true},
+		{TypeNewCampaign, "0|Ventas", "", true},
+		{TypeNewCampaign, "5000|Ventas|mujeres", "", true},
 	}
 	for _, tt := range tests {
 		got, err := CanonicalMainValue(tt.typ, tt.in)

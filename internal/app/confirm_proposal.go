@@ -79,19 +79,22 @@ func (uc *ConfirmProposal) Execute(ctx context.Context, proposalID string, recom
 		uc.gate.LogExecution(ctx, recID, confirmTool, params, nil, err)
 		return domain.Proposal{}, err
 	}
-	createdID, err := uc.apply(ctx, p)
+	made, err := uc.apply(ctx, p)
 	if err != nil {
 		return domain.Proposal{}, uc.afterFailure(ctx, rec, change, params, err)
 	}
-	p.ResultID = createdID
+	p.ResultID, p.ResultAdSetID = made.ID, made.AdSetID
 
 	// Consumo de un solo uso: no se puede re-confirmar.
 	uc.store.Delete(p.ID)
 	bg, cancel := detached(ctx)
 	defer cancel()
 	result := map[string]any{"applied": true}
-	if createdID != "" {
-		result["created_id"] = createdID
+	if made.ID != "" {
+		result["created_id"] = made.ID
+	}
+	if made.AdSetID != "" {
+		result["created_adset_id"] = made.AdSetID
 	}
 	uc.gate.LogExecution(bg, recID, confirmTool, params, result, nil)
 	uc.auditApplied(p, recommendationID, confirmedBy)
@@ -108,7 +111,7 @@ func (uc *ConfirmProposal) afterFailure(ctx context.Context, rec registry.Recomm
 	if !definitelyNotApplied(err) {
 		uc.audit.Error("confirm_action: no se sabe si Meta aplicó el cambio; la reserva de gasto se conserva",
 			"recomendacion_id", rec.ID, "error", err)
-		uc.gate.LogExecution(bg, &recID, confirmTool, params, nil, fmt.Errorf("resultado incierto, revisar en Meta: %w", err))
+		uc.gate.LogExecution(bg, &recID, confirmTool, params, partialResult(err), fmt.Errorf("resultado incierto, revisar en Meta: %w", err))
 		return err
 	}
 	if relErr := uc.gate.Release(bg, rec, change.Cost); relErr != nil {
@@ -116,6 +119,20 @@ func (uc *ConfirmProposal) afterFailure(ctx context.Context, rec registry.Recomm
 	}
 	uc.gate.LogExecution(bg, &recID, confirmTool, params, nil, err)
 	return err
+}
+
+// partialResult deja en executions lo que sí se creó en una escritura a
+// medias, para encontrarlo sin leer el texto del error.
+func partialResult(err error) map[string]any {
+	var cp *domain.CampaignPartialError
+	if errors.As(err, &cp) {
+		return map[string]any{"created_id": cp.CampaignID, "partial": true}
+	}
+	var dp *domain.CopyPartialError
+	if errors.As(err, &dp) {
+		return map[string]any{"created_id": dp.AdSetID, "partial": true}
+	}
+	return nil
 }
 
 // definitelyNotApplied: errores en los que el cambio seguro no ocurrió
@@ -207,28 +224,39 @@ func (uc *ConfirmProposal) auditApplied(p domain.Proposal, recommendationID int6
 	)
 }
 
-// apply escribe en Meta. Devuelve el id de lo que se creó (públicos y copias).
-func (uc *ConfirmProposal) apply(ctx context.Context, p domain.Proposal) (string, error) {
+// created es lo que creó una escritura en Meta: el id de lo nuevo (públicos,
+// copias, campañas) y, para una campaña nueva, su conjunto.
+type created struct {
+	ID      string
+	AdSetID string
+}
+
+// apply escribe en Meta. Devuelve lo que se creó, si se creó algo.
+func (uc *ConfirmProposal) apply(ctx context.Context, p domain.Proposal) (created, error) {
 	const op = "app.ConfirmProposal"
 
 	switch p.Kind {
 	case domain.ProposalCampaignStatus:
 		if err := uc.checkActivationCost(ctx, p); err != nil {
-			return "", err
+			return created{}, err
 		}
-		return "", uc.writer.UpdateCampaignStatus(ctx, p.CampaignID, domain.CampaignStatus(p.After))
+		return created{}, uc.writer.UpdateCampaignStatus(ctx, p.CampaignID, domain.CampaignStatus(p.After))
 	case domain.ProposalBudget:
-		return "", uc.applyBudget(ctx, p)
+		return created{}, uc.applyBudget(ctx, p)
 	case domain.ProposalAdSetStatus, domain.ProposalAdStatus:
-		return "", uc.applyEntityStatus(ctx, p)
+		return created{}, uc.applyEntityStatus(ctx, p)
 	case domain.ProposalNewAudience:
-		return uc.applyNewAudience(ctx, p)
+		id, err := uc.applyNewAudience(ctx, p)
+		return created{ID: id}, err
 	case domain.ProposalTargeting:
-		return "", uc.applyTargeting(ctx, p)
+		return created{}, uc.applyTargeting(ctx, p)
 	case domain.ProposalDuplicate:
-		return uc.applyDuplicate(ctx, p)
+		id, err := uc.applyDuplicate(ctx, p)
+		return created{ID: id}, err
+	case domain.ProposalNewCampaign:
+		return uc.applyNewCampaign(ctx, p)
 	default:
-		return "", domain.NewError(domain.KindInvalidInput, op,
+		return created{}, domain.NewError(domain.KindInvalidInput, op,
 			fmt.Errorf("tipo de propuesta no soportado: %q", p.Kind))
 	}
 }

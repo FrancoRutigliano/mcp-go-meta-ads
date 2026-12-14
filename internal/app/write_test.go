@@ -28,6 +28,35 @@ type fakeWriter struct {
 	copyErrAt    int // si > 0, la copia número copyErrAt falla con err
 	err          error
 	onCall       func()
+
+	campaignID      string
+	adSetID         string
+	adSetErr        error // falla sólo la creación del conjunto
+	gotCampaignName string
+	gotAdSet        domain.NewAdSet
+}
+
+func (w *fakeWriter) CreateCampaign(_ context.Context, name string) (string, error) {
+	w.calls++
+	w.hook()
+	w.gotCampaignName = name
+	if w.err != nil {
+		return "", w.err
+	}
+	return w.campaignID, nil
+}
+
+func (w *fakeWriter) CreateAdSet(_ context.Context, in domain.NewAdSet) (string, error) {
+	w.calls++
+	w.hook()
+	w.gotAdSet = in
+	if w.adSetErr != nil {
+		return "", w.adSetErr
+	}
+	if w.err != nil {
+		return "", w.err
+	}
+	return w.adSetID, nil
 }
 
 func (w *fakeWriter) hook() {

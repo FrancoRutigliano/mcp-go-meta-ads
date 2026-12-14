@@ -20,6 +20,7 @@ type allowGate struct {
 	logged     []error
 	authorized bool
 	last       guards.Change
+	results    []map[string]any
 }
 
 func (g *allowGate) Authorize(_ context.Context, id int64, c guards.Change) (registry.Recommendation, error) {
@@ -33,8 +34,11 @@ func (g *allowGate) Release(context.Context, registry.Recommendation, domain.Mon
 	return nil
 }
 
-func (g *allowGate) LogExecution(_ context.Context, _ *int64, _ string, _, _ any, err error) {
+func (g *allowGate) LogExecution(_ context.Context, _ *int64, _ string, _, result any, err error) {
 	g.logged = append(g.logged, err)
+	if m, ok := result.(map[string]any); ok {
+		g.results = append(g.results, m)
+	}
 }
 
 var gateNow = time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)

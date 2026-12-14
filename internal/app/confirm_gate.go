@@ -40,6 +40,8 @@ func changeFor(p domain.Proposal) (guards.Change, error) {
 		return targetingChange(p)
 	case p.Kind == domain.ProposalDuplicate:
 		return duplicateChange(p)
+	case p.Kind == domain.ProposalNewCampaign:
+		return newCampaignChange(p)
 	case p.Kind == domain.ProposalBudget:
 		if p.Budget == nil {
 			return guards.Change{}, domain.NewError(domain.KindInvalidInput, op,
@@ -110,6 +112,18 @@ func duplicateChange(p domain.Proposal) (guards.Change, error) {
 	}
 	return guards.Change{TargetID: p.TargetID(), Type: registry.TypeDuplicate,
 		MainValue: p.Duplicate.DestID, Variables: []registry.Variable{v}}, nil
+}
+
+// newCampaignChange: la campaña y su conjunto nacen pausados (costo 0), pero
+// no bajan el gasto: pasan por el tope y el freno. Se aprueba por el
+// presupuesto diario, el nombre y la segmentación (DECISIONES.md #43).
+func newCampaignChange(p domain.Proposal) (guards.Change, error) {
+	if p.NewCampaign == nil {
+		return guards.Change{}, domain.NewError(domain.KindInvalidInput, "app.ConfirmProposal",
+			fmt.Errorf("la propuesta no trae la campaña"))
+	}
+	return guards.Change{TargetID: p.TargetID(), Type: registry.TypeNewCampaign,
+		MainValue: campaignRequestOf(p.NewCampaign).MainValue(), Variables: []registry.Variable{registry.VariableBudget}}, nil
 }
 
 // executionParams es lo que queda en executions.params.

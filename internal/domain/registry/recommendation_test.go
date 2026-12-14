@@ -111,7 +111,8 @@ func TestTypeVariableCompatibility(t *testing.T) {
 		{TypeNewVariant, VariableVoice, true},
 		{TypeNewVariant, VariableBudget, false},
 		{TypeNewAd, VariableCreative, true},
-		{TypeNewCampaign, VariableAudience, true},
+		{TypeNewCampaign, VariableBudget, true},
+		{TypeNewCampaign, VariableAudience, false},
 		{TypeKeep, VariableBudget, true},
 		{TypeDuplicate, VariableAudience, true},
 		{TypeDuplicate, VariableBudget, true},
@@ -216,7 +217,7 @@ func TestBaselineIsCopied(t *testing.T) {
 	}
 }
 
-func TestNewRecommendation_AccountOnlyForNewAudience(t *testing.T) {
+func TestNewRecommendation_AccountOnlyForNewAudienceOrCampaign(t *testing.T) {
 	cases := []struct {
 		name    string
 		target  TargetType
@@ -229,6 +230,9 @@ func TestNewRecommendation_AccountOnlyForNewAudience(t *testing.T) {
 		{"público nuevo en una campaña", TargetCampaign, TypeNewAudience, VariableAudience, "purchasers:180d", true},
 		{"pausar la cuenta", TargetAccount, TypePause, VariableStatus, "", true},
 		{"público nuevo con otra variable", TargetAccount, TypeNewAudience, VariableCopy, "purchasers:180d", true},
+		{"campaña nueva en la cuenta", TargetAccount, TypeNewCampaign, VariableBudget, "5000|Ventas", false},
+		{"campaña nueva sobre una campaña", TargetCampaign, TypeNewCampaign, VariableBudget, "5000|Ventas", true},
+		{"campaña nueva con otra variable", TargetAccount, TypeNewCampaign, VariableAudience, "5000|Ventas", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -126,4 +126,12 @@ type MetaWriter interface {
 	// pausado. Devuelve el id del conjunto nuevo. Los anuncios se copian
 	// aparte con CopyAd: Meta copia menos de 3 objetos por pedido.
 	CopyAdSet(ctx context.Context, adSetID, destCampaignID string) (string, error)
+
+	// CreateCampaign crea una campaña de ventas pausada, sin presupuesto
+	// propio. Devuelve el id nuevo.
+	CreateCampaign(ctx context.Context, name string) (string, error)
+
+	// CreateAdSet crea el conjunto de una campaña nueva, pausado y optimizado
+	// para compras del píxel. Devuelve el id nuevo.
+	CreateAdSet(ctx context.Context, in domain.NewAdSet) (string, error)
 }

@@ -12,7 +12,8 @@ const (
 	TargetAdSet    TargetType = "adset"
 	TargetAd       TargetType = "ad"
 	// TargetAccount: la cuenta publicitaria (target_id "act_..."). Sólo para
-	// crear públicos, que no son de ninguna campaña (DECISIONES.md #38).
+	// crear públicos y campañas, que no son de ninguna campaña (DECISIONES.md
+	// #38 y #43).
 	TargetAccount TargetType = "account"
 )
 
@@ -65,8 +66,7 @@ const (
 )
 
 // allowedVariables fija qué variable puede declarar cada tipo. Un tipo sin
-// entrada (nil) acepta cualquier variable válida: una campaña nueva no es una
-// prueba de una sola variable y "mantener" no cambia nada.
+// entrada (nil) acepta cualquier variable válida: "mantener" no cambia nada.
 var allowedVariables = map[Type][]Variable{
 	TypePause:          {VariableStatus},
 	TypeActivate:       {VariableStatus},
@@ -78,9 +78,15 @@ var allowedVariables = map[Type][]Variable{
 	TypeCopyChange:     {VariableCopy},
 	TypeNewAudience:    {VariableAudience},
 	TypeDuplicate:      {VariableAudience, VariableBudget},
-	TypeNewCampaign:    nil,
-	TypeKeep:           nil,
+	// Una campaña nueva nace pausada y se aprueba por su presupuesto diario
+	// (DECISIONES.md #43).
+	TypeNewCampaign: {VariableBudget},
+	TypeKeep:        nil,
 }
+
+// ActsOnAccount indica si el tipo crea algo en la cuenta (target_type
+// account) en vez de cambiar una campaña, un conjunto o un anuncio.
+func (t Type) ActsOnAccount() bool { return t == TypeNewAudience || t == TypeNewCampaign }
 
 // Valid indica si el tipo está soportado.
 func (t Type) Valid() bool {

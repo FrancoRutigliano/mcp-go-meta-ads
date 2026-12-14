@@ -21,9 +21,10 @@ func confirmErrorMessage(err error) string {
 			return "No se ejecutó nada: " + known.Error()
 		}
 	}
-	// Una copia a medias o incierta sí pudo escribir: su mensaje dice qué
+	// Una copia o una campaña a medias o incierta sí pudo escribir: su mensaje dice qué
 	// quedó en Meta. Y sólo un rechazo explícito asegura que no se escribió.
-	if errors.Is(err, domain.ErrCopyPartial) || errors.Is(err, domain.ErrCopyUncertain) {
+	if errors.Is(err, domain.ErrCopyPartial) || errors.Is(err, domain.ErrCopyUncertain) ||
+		errors.Is(err, domain.ErrCampaignPartial) || errors.Is(err, domain.ErrCampaignUncertain) {
 		return messageForError(err)
 	}
 	if reason, ok := domain.MetaUserMessage(err); ok && domain.KindOf(err) == domain.KindInvalidInput {

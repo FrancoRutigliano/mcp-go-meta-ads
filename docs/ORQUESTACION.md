@@ -64,7 +64,7 @@ Convenciones para todas:
 | `confirm_action` | existe, **modificar** | `proposal_id`, **`recommendation_id`** | ejecuta solo si la recomendación está aprobada y el cambio no supera el tope diario |
 | `propose_adset_status` | existe | `adset_id`, `action` (pause/activate) | sin efecto; devuelve `proposal_id`; activar reserva el presupuesto diario |
 | `propose_ad_status` | existe | `ad_id`, `action` (pause/activate) | sin efecto; devuelve `proposal_id`; activar reserva el presupuesto diario |
-| `propose_new_campaign` | a construir | `name`, `objective` (ventas), `daily_budget`, `targeting` (edad, género, regiones, intereses o públicos guardados) | sin efecto; devuelve `proposal_id` |
+| `propose_new_campaign` | hecho | `name`, `daily_budget` (pesos, del conjunto), `targeting?` (lista de partes con la forma de `propose_audience_change`, sobre la base AR 18-65) | sin efecto; campaña de ventas y conjunto nacen pausados y sin anuncios, optimizados por compras del píxel; recomendación `target_type=account`, `type=new_campaign`, `variable_changed=budget`, `main_value` = `presupuesto|nombre|segmentación` (DECISIONES.md #43) |
 | `propose_new_ad` | a construir | `adset_id`, `product_id` (Tiendanube), `creative_url`, `primary_text`, `headline`, `cta`, `link_url` | sin efecto; verifica stock del producto; devuelve `proposal_id` |
 | `get_adset_targeting` | existe | `adset_id` | segmentación del conjunto con el valor exacto de cada parte |
 | `search_targeting` | existe | `kind` (interest, region, city), `query`, `country` | ids de intereses y claves de lugares |
@@ -128,7 +128,7 @@ Claude Duet nunca escribe SQL. El MCP escribe en Postgres con consultas fijas y 
 | id | identificador |
 | created_at | fecha y hora |
 | target_type / target_id | anuncio, conjunto o campaña |
-| type | `pause`, `activate`, `budget_up`, `budget_down`, `new_campaign`, `new_ad`, `new_variant`, `audience_change`, `copy_change`, `keep` |
+| type | `pause`, `activate`, `budget_up`, `budget_down`, `new_campaign`, `new_ad`, `new_variant`, `audience_change`, `copy_change`, `keep`, `new_audience`, `duplicate` |
 | variable_changed | la única variable que cambia: `audience`, `copy`, `creative`, `voice`, `budget`, `status` |
 | hypothesis | por qué se cree que va a funcionar |
 | expected_effect | métrica y mejora esperada (ej. CPA −20 %) |

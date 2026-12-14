@@ -30,6 +30,8 @@ func CanonicalMainValue(t Type, v string) (string, error) {
 	switch t {
 	case TypePause, TypeActivate:
 		return "", nil
+	case TypeNewCampaign:
+		return newCampaignMainValue(v)
 	case TypeBudgetUp, TypeBudgetDown:
 		if !plainAmount.MatchString(v) {
 			return "", fmt.Errorf("%w: para presupuesto, main_value es el monto nuevo en pesos sin separadores de miles (ej: 12000 o 12000.50), recibido %q", ErrInvalidRecommendation, v)
@@ -64,4 +66,28 @@ func CanonicalMainValue(t Type, v string) (string, error) {
 // BudgetMainValue es el main_value canónico de un presupuesto nuevo.
 func BudgetMainValue(m domain.Money) string {
 	return fmt.Sprintf("%d.%02d", m.Cents/100, m.Cents%100)
+}
+
+// newCampaignMainValue: una campaña nueva se aprueba por presupuesto diario,
+// nombre y segmentación, "5000|Ventas|age:25-45;gender:female" (DECISIONES.md
+// #43).
+func newCampaignMainValue(v string) (string, error) {
+	parts := strings.SplitN(v, "|", 3)
+	if len(parts) < 2 {
+		return "", fmt.Errorf("%w: para new_campaign, main_value es presupuesto|nombre|segmentación, igual al que devuelve propose_new_campaign, recibido %q", ErrInvalidRecommendation, v)
+	}
+	amount, err := CanonicalMainValue(TypeBudgetUp, parts[0])
+	if err != nil {
+		return "", err
+	}
+	f, _ := strconv.ParseFloat(amount, 64)
+	targeting := ""
+	if len(parts) == 3 {
+		targeting = parts[2]
+	}
+	out, err := domain.CanonicalCampaignValue(domain.Money{Cents: int64(math.Round(f * 100))}, parts[1], targeting)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrInvalidRecommendation, err)
+	}
+	return out, nil
 }

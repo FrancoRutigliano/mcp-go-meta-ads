@@ -128,6 +128,15 @@ func proposalMessage(err error) (string, bool) {
 		return "Lo que querías copiar cambió desde que armé la propuesta (de conjunto, de campaña o en sus anuncios), así que no lo copio. Pedime la propuesta de nuevo.", true
 	case errors.Is(err, domain.ErrCopyPartial):
 		return partialCopyMessage(err), true
+	case errors.Is(err, domain.ErrCampaignPartial):
+		return campaignPartialMessage(err), true
+	case errors.Is(err, domain.ErrCampaignUncertain):
+		return "Meta no confirmó la creación de la campaña y no sé si la hizo. Antes de pedirla de nuevo, fijate en el administrador de anuncios " +
+			"si ya hay una con ese nombre (nace pausada, así que no gasta).", true
+	case errors.Is(err, domain.ErrPixelDrifted):
+		return "El píxel de la cuenta cambió en Meta desde que armé la propuesta, así que no creo la campaña. Pedime la propuesta de nuevo.", true
+	case errors.Is(err, domain.ErrInvalidNewCampaign):
+		return "La campaña no es válida: " + reasonAfter(err.Error(), domain.ErrInvalidNewCampaign.Error()+": ") + ".", true
 	case errors.Is(err, domain.ErrInstagramPostNotCopyable):
 		return instagramPostMessage, true
 	case errors.Is(err, domain.ErrAppInDevelopmentMode):
@@ -450,6 +459,9 @@ func formatConfirmation(p domain.Proposal) string {
 	}
 	if p.Kind == domain.ProposalDuplicate {
 		return formatDuplicateConfirmation(p)
+	}
+	if p.Kind == domain.ProposalNewCampaign {
+		return formatNewCampaignConfirmation(p)
 	}
 	if p.Kind == domain.ProposalAdSetStatus || p.Kind == domain.ProposalAdStatus {
 		return formatEntityStatusConfirmation(p)

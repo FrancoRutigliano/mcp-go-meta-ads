@@ -86,6 +86,9 @@ const (
 	// ProposalDuplicate: copiar un anuncio a otro conjunto, o un conjunto con
 	// sus anuncios a una campaña. La copia nace pausada.
 	ProposalDuplicate ProposalKind = "duplicate"
+	// ProposalNewCampaign: crear una campaña de ventas con su conjunto. Las dos
+	// nacen pausadas (DECISIONES.md #43).
+	ProposalNewCampaign ProposalKind = "new_campaign"
 )
 
 // IsStatusChange indica si la propuesta pausa o activa algo (campaña,
@@ -156,8 +159,13 @@ type Proposal struct {
 	Targeting *TargetingDraft
 	// Duplicate es la copia a crear; nil salvo que Kind sea ProposalDuplicate.
 	Duplicate *DuplicateDraft
+	// NewCampaign es la campaña a crear; nil salvo que Kind sea
+	// ProposalNewCampaign.
+	NewCampaign *CampaignDraft
 	// ResultID es el id que devolvió Meta al crear algo (sólo al confirmar).
 	ResultID string
+	// ResultAdSetID es el conjunto creado con una campaña nueva.
+	ResultAdSetID string
 }
 
 // TargetingDraft es el cambio de segmentación que se aplica al confirmar.

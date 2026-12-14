@@ -770,6 +770,18 @@ func (w *noopWriter) CopyAd(_ context.Context, id, dest string) (string, error) 
 	return "120000000000010", w.err
 }
 
+func (w *noopWriter) CreateCampaign(_ context.Context, name string) (string, error) {
+	w.calls++
+	w.copied = "campaign:" + name
+	return "120000000000100", w.err
+}
+
+func (w *noopWriter) CreateAdSet(_ context.Context, in domain.NewAdSet) (string, error) {
+	w.calls++
+	w.copied = "adset-in:" + in.CampaignID
+	return "120000000000200", w.err
+}
+
 func (w *noopWriter) CopyAdSet(_ context.Context, id, dest string) (string, error) {
 	w.calls++
 	w.copied = "adset:" + id + "->" + dest

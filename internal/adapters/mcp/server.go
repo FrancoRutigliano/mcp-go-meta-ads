@@ -35,6 +35,9 @@ type Deps struct {
 	ProposeTargeting *app.ProposeTargeting
 	// ProposeDuplicate propone copiar un anuncio o un conjunto (pausado).
 	ProposeDuplicate *app.ProposeDuplicate
+	// ProposeNewCampaign propone crear una campaña de ventas con su conjunto
+	// (pausados).
+	ProposeNewCampaign *app.ProposeNewCampaign
 	// PixelStats cuenta visitas, carritos y compras del píxel. nil = no se publica.
 	PixelStats    *app.GetPixelStats
 	ProposeBudget *app.ProposeBudget
@@ -99,6 +102,9 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	}
 	if d.ProposeDuplicate != nil {
 		s.AddTool(proposeDuplicateTool(), proposeDuplicateHandler(d.ProposeDuplicate))
+	}
+	if d.ProposeNewCampaign != nil {
+		s.AddTool(proposeNewCampaignTool(), proposeNewCampaignHandler(d.ProposeNewCampaign))
 	}
 	s.AddTool(confirmActionTool(), confirmActionHandler(d.Confirm))
 
