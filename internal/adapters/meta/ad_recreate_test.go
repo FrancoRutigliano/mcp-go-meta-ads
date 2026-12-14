@@ -159,9 +159,11 @@ func TestCopyAd_LegacyCreativeShapes(t *testing.T) {
 			 "source_instagram_media_id":"18264002416290487","instagram_user_id":"17841405909592685",
 			 "contextual_multi_ads":{"enroll_status":"OPT_IN"},
 			 "degrees_of_freedom_spec":{"creative_features_spec":{"standard_enhancements":{"enroll_status":"OPT_IN"}}}}`,
-			want: map[string]string{"source_instagram_media_id": "18264002416290487", "instagram_user_id": "17841405909592685",
+			// Desde el post de Instagram Meta pide un link externo que no se
+			// puede leer; la publicación de la página ya trae su llamada a la acción.
+			want: map[string]string{"object_story_id": "105233628432336_1283215873974242", "instagram_user_id": "17841405909592685",
 				"contextual_multi_ads": `{"enroll_status":"OPT_IN"}`},
-			absent: []string{"object_story_id", "object_story_spec", "degrees_of_freedom_spec"},
+			absent: []string{"source_instagram_media_id", "object_story_spec", "degrees_of_freedom_spec"},
 		},
 		{
 			name: "publicación de la página",
@@ -228,5 +230,31 @@ func TestCopyAd_LegacyCreativeWithoutSourceIsRefused(t *testing.T) {
 	}
 	if _, ok := lastPost(calls(), "/adcreatives"); ok {
 		t.Error("no tenía que llamar a Meta para crear")
+	}
+}
+
+// /copies falla con los posts promocionados desde Instagram (guarda un id viejo
+// del post): se rearman siempre, tengan o no la mejora vieja.
+func TestCopyAd_InstagramPostIsRebuiltEvenWithoutLegacyFeature(t *testing.T) {
+	client, calls := routeMeta(t, map[string]string{
+		"GET /6974249475663": `{"id":"6974249475663","name":"SP Hot Hats","creative":{"id":"955353927388595",
+		 "effective_object_story_id":"105233628432336_1283758587253304",
+		 "source_instagram_media_id":"18101018503997971","instagram_user_id":"17841405909592685",
+		 "degrees_of_freedom_spec":{"creative_features_spec":{"standard_enhancements":{"enroll_status":"OPT_OUT"}}}}}`,
+		"POST /act_331498724/adcreatives": `{"id":"120000000000500"}`,
+		"POST /act_331498724/ads":         `{"id":"120000000000600"}`,
+	})
+
+	id, err := client.CopyAd(context.Background(), "6974249475663", "52575071995267")
+
+	if err != nil || id != "120000000000600" {
+		t.Fatalf("id = %q, err = %v", id, err)
+	}
+	if _, ok := lastPost(calls(), "/copies"); ok {
+		t.Error("un post de Instagram no pasa por /copies")
+	}
+	cr, _ := lastPost(calls(), "/adcreatives")
+	if cr.Form.Get("object_story_id") != "105233628432336_1283758587253304" {
+		t.Errorf("object_story_id = %q", cr.Form.Get("object_story_id"))
 	}
 }

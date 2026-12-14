@@ -56,6 +56,14 @@ func (c sourceCreative) hasLegacyFeature() bool {
 	return json.Unmarshal(raw, &f) == nil && f.Status == "OPT_IN"
 }
 
+// needsRebuild dice si el anuncio no se puede copiar con /copies: tiene la
+// mejora vieja, o es un post promocionado desde Instagram (Meta guarda un id
+// viejo del post y la copia falla).
+func (c sourceCreative) needsRebuild() bool {
+	isInstagramPost := c.InstagramMediaID != "" && !isPresent(c.StorySpec)
+	return c.hasLegacyFeature() || isInstagramPost
+}
+
 // readSourceAd lee el anuncio y su creativo.
 func (c *Client) readSourceAd(ctx context.Context, adID, op string) (sourceAd, error) {
 	body, err := c.get(ctx, adID, url.Values{"fields": {creativeSourceFields}}, op)
@@ -69,8 +77,8 @@ func (c *Client) readSourceAd(ctx context.Context, adID, op string) (sourceAd, e
 	return ad, nil
 }
 
-// recreateAd copia un anuncio cuyo creativo tiene la mejora vieja: arma un
-// creativo igual sin ella y crea con él un anuncio pausado en el conjunto
+// recreateAd copia un anuncio que /copies no puede copiar (needsRebuild): arma un
+// creativo igual sin la mejora vieja y crea con él un anuncio pausado en el conjunto
 // destino (DECISIONES.md #44). Un creativo sin anuncio no se ve ni gasta.
 func (c *Client) recreateAd(ctx context.Context, src sourceAd, destAdSetID, op string) (string, error) {
 	params, err := creativeParams(src.Creative)
@@ -117,7 +125,7 @@ func creativeParams(cr sourceCreative) (url.Values, error) {
 }
 
 // setSource elige de dónde sale el contenido: la especificación completa (con
-// sus variantes de texto), la publicación de Instagram o la de la página.
+// sus variantes de texto) o la publicación de la página, con su cuenta de Instagram.
 func setSource(p url.Values, cr sourceCreative) error {
 	switch {
 	case isPresent(cr.StorySpec):
@@ -127,11 +135,13 @@ func setSource(p url.Values, cr sourceCreative) error {
 		}
 		p.Set("object_story_spec", spec)
 		setRaw(p, "asset_feed_spec", cr.AssetFeed)
-	case cr.InstagramMediaID != "" && cr.InstagramUserID != "":
-		p.Set("source_instagram_media_id", cr.InstagramMediaID)
-		p.Set("instagram_user_id", cr.InstagramUserID)
 	case cr.StoryID != "":
+		// La publicación de la página trae su llamada a la acción con el link;
+		// desde el post de Instagram Meta pide un link que no se puede leer.
 		p.Set("object_story_id", cr.StoryID)
+		if cr.InstagramUserID != "" {
+			p.Set("instagram_user_id", cr.InstagramUserID)
+		}
 	default:
 		return errors.New("el creativo no dice de qué publicación sale: no se puede rearmar")
 	}
