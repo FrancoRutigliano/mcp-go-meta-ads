@@ -43,11 +43,19 @@ func (r copyReply) copiedID(sourceID string) string {
 }
 
 // CopyAd copia un anuncio a otro conjunto. La copia nace pausada y usa el
-// mismo creativo.
+// mismo creativo, salvo que tenga la mejora vieja que Meta ya rechaza: ahí se
+// arma un creativo igual sin ella (DECISIONES.md #44).
 func (c *Client) CopyAd(ctx context.Context, adID, destAdSetID string) (string, error) {
 	const op = "meta.CopyAd"
 	if !domain.ValidMetaID(adID) || !domain.ValidMetaID(destAdSetID) {
 		return "", domain.NewError(domain.KindInvalidInput, op, fmt.Errorf("ids inválidos: %q → %q", adID, destAdSetID))
+	}
+	src, err := c.readSourceAd(ctx, adID, op)
+	if err != nil {
+		return "", err
+	}
+	if src.Creative.hasLegacyFeature() {
+		return c.recreateAd(ctx, src, destAdSetID, op)
 	}
 	params := url.Values{"adset_id": {destAdSetID}, "status_option": {"PAUSED"}, "rename_options": {renameOptions}}
 	return c.postCopy(ctx, adID, params, op)
