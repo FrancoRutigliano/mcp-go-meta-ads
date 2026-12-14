@@ -158,8 +158,14 @@ func (uc *ConfirmProposal) applyDuplicate(ctx context.Context, p domain.Proposal
 	if plan.SourceParentID != d.SourceParentID {
 		return "", domain.NewError(domain.KindInvalidInput, op, domain.ErrDuplicateDrifted)
 	}
+	copyFn := uc.writer.CopyAdSet
 	if d.Level == domain.LevelAd {
-		return uc.writer.CopyAd(ctx, plan.SourceID, plan.DestID)
+		copyFn = uc.writer.CopyAd
 	}
-	return uc.writer.CopyAdSet(ctx, plan.SourceID, plan.DestID)
+	id, err := copyFn(ctx, plan.SourceID, plan.DestID)
+	if err != nil && !definitelyNotApplied(err) {
+		// Copiar no es idempotente: si se reintenta sin mirar, quedan dos.
+		return "", domain.NewError(domain.KindOf(err), op, fmt.Errorf("%w: %w", domain.ErrCopyUncertain, err))
+	}
+	return id, err
 }

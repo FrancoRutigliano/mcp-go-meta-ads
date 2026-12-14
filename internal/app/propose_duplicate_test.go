@@ -143,3 +143,55 @@ func TestConfirmDuplicate_RefusesWhenDestinationWasArchived(t *testing.T) {
 		t.Errorf("err = %v, copia = %q", err, writer.gotCopy)
 	}
 }
+
+// TestConfirmDuplicate_Failures cubre lo que pasa con la reserva de gasto
+// cuando la copia no sale: si seguro no se escribió se libera; si no se sabe,
+// se conserva y el error avisa que hay que revisar en Meta antes de reintentar.
+func TestConfirmDuplicate_Failures(t *testing.T) {
+	cases := []struct {
+		name        string
+		arrange     func(r *fakeReader, w *fakeWriter)
+		want        error
+		wantCopy    bool
+		wantRelease int
+	}{
+		{"el anuncio cambió de conjunto", func(r *fakeReader, _ *fakeWriter) { r.ad.AdSetID = "203" },
+			domain.ErrDuplicateDrifted, false, 1},
+		{"falla la relectura", func(r *fakeReader, _ *fakeWriter) {
+			r.err = domain.NewError(domain.KindUpstream, "meta.GetAd", errors.New("timeout"))
+		}, nil, false, 1},
+		{"Meta no contesta al copiar", func(_ *fakeReader, w *fakeWriter) {
+			w.err = domain.NewError(domain.KindUpstream, "meta.CopyAd", errors.New("timeout"))
+		}, domain.ErrCopyUncertain, true, 0},
+		{"Meta rechaza la copia", func(_ *fakeReader, w *fakeWriter) {
+			w.err = domain.NewError(domain.KindInvalidInput, "meta.CopyAd", errors.New("rechazada"))
+		}, nil, true, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reader := &fakeReader{ad: adWith(domain.CampaignActive), adSet: otherAdSet()}
+			store := memstore.New()
+			p, err := NewProposeDuplicate(reader, store).Execute(context.Background(), domain.LevelAd, "301", "202")
+			if err != nil {
+				t.Fatal(err)
+			}
+			writer, gate := &fakeWriter{copyID: "120000000000010"}, &allowGate{}
+			tc.arrange(reader, writer)
+
+			_, err = NewConfirmProposal(store, reader, writer, gate, nil).Execute(context.Background(), p.ID, 9, "franco")
+
+			if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) {
+				t.Fatalf("err = %v, quería %v", err, tc.want)
+			}
+			if tc.want == nil && errors.Is(err, domain.ErrCopyUncertain) {
+				t.Errorf("un error que seguro no escribió no puede decir que la copia es incierta: %v", err)
+			}
+			if (writer.gotCopy != "") != tc.wantCopy {
+				t.Errorf("copia = %q, quería intento de copia = %v", writer.gotCopy, tc.wantCopy)
+			}
+			if gate.released != tc.wantRelease {
+				t.Errorf("reservas liberadas = %d, quería %d", gate.released, tc.wantRelease)
+			}
+		})
+	}
+}

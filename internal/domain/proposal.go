@@ -52,6 +52,9 @@ var (
 	// ErrDuplicateDrifted: lo que se copia cambió de lugar entre el propose y
 	// el confirm.
 	ErrDuplicateDrifted = errors.New("lo que se copia cambió de conjunto o de campaña desde que se armó la propuesta")
+	// ErrCopyUncertain: Meta no confirmó la copia y no se sabe si la hizo;
+	// reintentar a ciegas podría dejar dos copias.
+	ErrCopyUncertain = errors.New("no se sabe si Meta hizo la copia")
 )
 
 // ProposalKind identifica el tipo de cambio propuesto.

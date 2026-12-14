@@ -82,3 +82,17 @@ func TestCopies_MissingIDInReplyIsUpstream(t *testing.T) {
 		t.Errorf("CopyAdSet sin id: %v", err)
 	}
 }
+
+// Meta también lista lo copiado en ad_object_ids; si falta el campo directo,
+// el id de la copia sale de ahí (el objeto cuyo source_id es el original).
+func TestCopies_FallsBackToAdObjectIDs(t *testing.T) {
+	reply := `{"ad_object_ids":[{"ad_object_type":"ad","source_id":"6994844031002","copied_id":"120000000000099"},` +
+		`{"ad_object_type":"adset","source_id":"6994844031663","copied_id":"120000000000077"}]}`
+	client, _ := captureCreate(t, reply)
+
+	got, err := client.CopyAdSet(context.Background(), "6994844031663", "6994844030000")
+
+	if err != nil || got != "120000000000077" {
+		t.Errorf("id de la copia = %q, err = %v", got, err)
+	}
+}

@@ -126,6 +126,9 @@ func proposalMessage(err error) (string, bool) {
 		return "Ese anuncio ya está en ese conjunto: copiarlo al mismo conjunto no prueba nada distinto. Elegí otro conjunto destino.", true
 	case errors.Is(err, domain.ErrDuplicateDrifted):
 		return "Lo que querías copiar cambió de conjunto o de campaña desde que armé la propuesta, así que no lo copio. Pedime la propuesta de nuevo.", true
+	case errors.Is(err, domain.ErrCopyUncertain):
+		return "Meta no confirmó la copia y no sé si la hizo. Antes de pedirla de nuevo, fijate en el administrador de anuncios " +
+			"si ya hay una que termina en \" - copia MCP\" (nace pausada, así que no gasta): si está, no hace falta repetirla.", true
 	case errors.Is(err, domain.ErrTargetingUnchanged):
 		return "La segmentación ya es esa, no hay nada que cambiar.", true
 	case errors.Is(err, domain.ErrTargetingDrifted):

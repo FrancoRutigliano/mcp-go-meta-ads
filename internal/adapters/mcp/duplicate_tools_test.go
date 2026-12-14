@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -63,5 +65,15 @@ func TestProposeDuplicate_ExplainsSameAdSet(t *testing.T) {
 		newRequest(map[string]any{"level": "ad", "source_id": "6994844031001", "destination_id": "6994844031663"}))
 	if !res.IsError || !strings.Contains(resultText(res), "mismo conjunto") {
 		t.Errorf("respuesta = %q", resultText(res))
+	}
+}
+
+func TestPresentError_CopyUncertainTellsToCheckMeta(t *testing.T) {
+	err := domain.NewError(domain.KindUpstream, "app.ConfirmProposal", fmt.Errorf("%w: %w", domain.ErrCopyUncertain, errors.New("timeout")))
+
+	msg, ok := proposalMessage(err)
+
+	if !ok || !strings.Contains(msg, "copia MCP") || !strings.Contains(msg, "pedirla de nuevo") {
+		t.Errorf("mensaje = %q", msg)
 	}
 }
