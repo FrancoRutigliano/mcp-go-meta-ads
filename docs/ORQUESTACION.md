@@ -93,6 +93,8 @@ Reglas de `confirm_action`:
 | `tn_get_product_costs` | — | costo por producto (de Tiendanube o de un archivo de costos que carga Franco) |
 | `tn_get_abandoned_checkouts` | `days?` (1 a 30, por defecto 7) | resumen (cantidad, total y promedio en pesos, productos más abandonados) y por carrito: id, contacto, productos, total en pesos, link para volver, fechas; sin completados ni carritos sin mail |
 | `propose_checkout_recovery_email` | `checkout_id`, `subject`, `body`, `coupon_id?` | no manda nada: guarda el mail pendiente y devuelve el link donde Franco lo aprueba con su código; recién ahí sale con Resend (decisión 46). El servidor lo arma con la plantilla de la tienda: Duet escribe sólo asunto y texto (decisión 47) |
+| `list_creatives` | `folder?` | sólo lectura: archivos del bucket privado con tamaño, fecha, link firmado de 15 minutos y estado del anuncio que lo usa (decisión 48) |
+| `propose_delete_creative` | `key`, `reason` | no borra nada: guarda el pedido y devuelve el link donde Franco lo aprueba con su código; rechaza si lo usa un anuncio activo (decisión 48) |
 | `tn_get_store_analytics` | `since`, `until` | visitas, tasa de conversión y carritos abandonados, si la API los expone |
 
 ### 5.4 Higgsfield (con freno)
@@ -155,7 +157,9 @@ Ejemplo: variable `creative`: "En público frío, los videos de playa tienen un 
 `ad_id, state, since, reason, spend_since_state` (más una tabla de historial con cada cambio)
 
 ### video_jobs
-`job_id, recommendation_id, status, video_url, audio_url, final_url, created_at, updated_at`
+`job_id, recommendation_id, status, video_key, audio_key, final_key, audio_mode (music/voice), prompt, product_id, created_at, updated_at`
+
+Guarda claves del bucket privado, no URL: las URL se firman al leer (decisión 48).
 
 ### spend_guard
 `date, spent_today, daily_cap, brake_triggered, brake_reason`

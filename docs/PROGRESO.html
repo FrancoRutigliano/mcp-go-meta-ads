@@ -83,15 +83,15 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "15/12/2026, recuperación de carritos por mail en producción y primer mail real enviado";
-const NOW = "Fases 1 a 5 en producción y get_pixel_stats también. La app del MCP está publicada (Live). Fase 7: propose_new_campaign está en producción y probada contra Meta (campaña y conjunto nacen pausados). La copia del conjunto 3.1 quedó completa: sus 5 anuncios copiados y todo pausado, incluidos los que tenían la mejora vieja de Meta y los posts de Instagram. propose_copy_change está en producción; falta probarla con la recomendación 13 ya aprobada. Prioridad 2: recuperar carritos abandonados por mail con tu aprobación antes de cada envío (decisiones 46 y 47) está en producción, con diseño (logo, foto del producto, montos en pesos y botón), y el primer mail real te llegó. Los cupones esperan el permiso write_orders. Siguiente: fase 6 (bucket y anuncios nuevos), que espera tu OK.";;
+const UPDATED = "15/12/2026, bucket privado de Railway creado y sus herramientas listas";
+const NOW = "Fases 1 a 5 en producción y get_pixel_stats también. La app del MCP está publicada (Live). Fase 7: propose_new_campaign está en producción y probada contra Meta (campaña y conjunto nacen pausados). La copia del conjunto 3.1 quedó completa: sus 5 anuncios copiados y todo pausado, incluidos los que tenían la mejora vieja de Meta y los posts de Instagram. propose_copy_change está en producción; falta probarla con la recomendación 13 ya aprobada. Prioridad 2: recuperar carritos abandonados por mail con tu aprobación antes de cada envío (decisiones 46 y 47) está en producción, con diseño (logo, foto del producto, montos en pesos y botón), y el primer mail real te llegó. Los cupones esperan el permiso write_orders. Fase 6: el bucket privado de Railway está creado y probado, con list_creatives y propose_delete_creative (borrar se aprueba con tu código, decisión 48). Siguiente: propose_new_ad.";;
 
 // s: done | doing | todo | blocked
 const STEPS = [
  {n:"0", name:"Preparación", tasks:[
   {t:"Plan v2 guardado en docs/ORQUESTACION.md y CLAUDE.md al día", s:"done"},
   {t:"Tablero de progreso", s:"done"},
-  {t:"DECISIONES.md con las decisiones de diseño tomadas (47 hasta ahora)", s:"done"},
+  {t:"DECISIONES.md con las decisiones de diseño tomadas (48 hasta ahora)", s:"done"},
   {t:"README simple y .env.example completo", s:"done"}]},
  {n:"1", name:"Base de datos Postgres", tasks:[
   {t:"Migración versionada y reversible con el esquema de la sección 14", s:"done"},
@@ -122,7 +122,8 @@ const STEPS = [
   {t:"Copia de anuncios con la mejora vieja de Meta (standard_enhancements) y de posts de Instagram: se rearma el creativo en vez de /copies (decisión 44), probado en Meta", s:"done"},
   {t:"Prioridad 2: recuperar carritos abandonados por mail (tn_get_abandoned_checkouts y propose_checkout_recovery_email): apruebás cada mail con tu código y sale con Resend; un mail por carrito, se vuelve a leer el carrito antes de mandar, nada a carritos de más de 30 días, tope diario y link de baja (decisión 46). Mail con diseño de plantilla fija y vista previa en la página de aprobación (decisión 47). En producción y probado: el primer mail real llegó", s:"done"},
   {t:"Permiso write_orders en la app de Tiendanube para poder asignar cupones a un carrito", s:"blocked", b:"Agregar el permiso write_orders a la app de Tiendanube y volver a autorizarla (hoy el token no lo tiene)"},
-  {t:"Fase 6: bucket de Railway y crear anuncios (propose_new_ad, con chequeo de stock)", s:"blocked", b:"Tu OK para crear el bucket en Railway (cobra por lo que se guarda) y de dónde salen las fotos y videos de los anuncios."},
+  {t:"Fase 6: bucket privado de Railway (creatives) con list_creatives y propose_delete_creative, que se aprueba con tu código (decisión 48)", s:"doing"},
+  {t:"Fase 6: crear anuncios con propose_new_ad, desde el bucket o la foto de Tiendanube, con chequeo de stock", s:"todo"},
   {t:"Fase 7: campañas de ventas completas que nacen pausadas (propose_new_campaign): en producción y probada con una campaña real pausada que después se borró", s:"done"},
   {t:"Fase 7: get_pixel_stats, visitas del píxel (PageView, carritos y compras de toda la web en 24 h, 3 y 7 días) con el endpoint de estadísticas del píxel agrupado por evento y el token del MCP; desplegado en Railway y probado contra Meta", s:"done"},
   {t:"propose_copy_change: cambiar el texto principal o el título de un anuncio con un creativo nuevo (decisión 45); en producción, falta aplicar la recomendación 13 ya aprobada", s:"doing"},
