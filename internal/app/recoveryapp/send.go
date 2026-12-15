@@ -1,0 +1,143 @@
+package recoveryapp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
+	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
+	"github.com/mashats/meta-ads-manager/internal/ports"
+)
+
+// unsubscribeFooter va al final de cada mail.
+const unsubscribeFooter = "\n\n--\nSi no querés recibir más mails de Más Hats, date de baja acá: "
+
+// Approve verifica el código de Franco y manda el mail. El estado y el tope se
+// revisan antes de verificar, para no gastar un código en un mail que no va a
+// salir. Lo que pasó queda guardado en el mail devuelto.
+func (s *Service) Approve(ctx context.Context, id int64, proof string) (recovery.Email, error) {
+	const op = "recoveryapp.Approve"
+	e, err := s.store.GetRecoveryEmail(ctx, id)
+	if err != nil {
+		return recovery.Email{}, err
+	}
+	if e.Status != recovery.StatusPending {
+		return e, invalid(op, recovery.ErrNotPending)
+	}
+	if e.Expired(s.now()) {
+		_ = s.store.UpdateRecoveryEmail(ctx, e.WithStatus(recovery.StatusExpired, "nadie lo aprobó en 48 horas"), recovery.StatusPending)
+		return e, invalid(op, recovery.ErrApprovalExpired)
+	}
+	if err := s.checkDailyCap(ctx, op); err != nil {
+		return e, err
+	}
+	identity, err := s.verifier.Verify(ctx, registryapp.ApprovalRequest{
+		Action: ActionApproveRecoveryEmail, SubjectID: id, ApprovedBy: "página de aprobación", Proof: proof})
+	if err != nil {
+		return e, err
+	}
+	if identity == "" {
+		return e, registryapp.ErrApprovalUnverified
+	}
+	at := s.now()
+	e.ApprovedBy, e.ApprovedAt = identity, &at
+	// Con el código ya gastado, el envío sigue aunque Franco cierre la página.
+	return s.send(context.WithoutCancel(ctx), e)
+}
+
+// send reserva el mail, vuelve a leer el carrito y lo manda. Cada salida
+// queda guardada: enviado, omitido, fallido o en duda.
+func (s *Service) send(ctx context.Context, e recovery.Email) (recovery.Email, error) {
+	attempt := s.now()
+	e.AttemptedAt = &attempt
+	sending := e.WithStatus(recovery.StatusSending, "")
+	if err := s.store.UpdateRecoveryEmail(ctx, sending, recovery.StatusPending); err != nil {
+		return e, err // otra aprobación lo tomó primero
+	}
+	if reason, err := s.skipReason(ctx, sending); err != nil || reason != "" {
+		if err != nil {
+			return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, "no se pudo volver a leer el carrito: "+err.Error()))
+		}
+		return s.finish(ctx, sending.WithStatus(recovery.StatusSkipped, reason))
+	}
+	if sending.CouponID > 0 {
+		if err := s.checkouts.AssignCoupon(ctx, sending.CheckoutID, sending.CouponID); err != nil {
+			return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, "Tiendanube no asignó el cupón: "+err.Error()))
+		}
+	}
+	providerID, err := s.mailer.Send(ctx, ports.OutgoingMail{
+		To: sending.To, Subject: sending.Subject, Text: s.text(sending),
+		UnsubscribeURL: s.links.Unsubscribe(sending.ID), IdempotencyKey: "recovery-email-" + strconv.FormatInt(sending.ID, 10),
+	})
+	switch {
+	case errors.Is(err, recovery.ErrMailRejected):
+		return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, err.Error()))
+	case err != nil:
+		return s.finish(ctx, sending.WithStatus(recovery.StatusUncertain, err.Error()))
+	}
+	sent := sending.WithStatus(recovery.StatusSent, "")
+	sentAt := s.now()
+	sent.SentAt, sent.ProviderID = &sentAt, providerID
+	return s.finish(ctx, sent)
+}
+
+// skipReason dice por qué no hay que mandar el mail, o "" si hay que mandarlo.
+func (s *Service) skipReason(ctx context.Context, e recovery.Email) (string, error) {
+	c, err := s.checkouts.GetCheckout(ctx, e.CheckoutID)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case c.Completed():
+		return "el carrito ya se convirtió en compra", nil
+	case c.TooOld(s.now()):
+		return fmt.Sprintf("el carrito pasó los %d días", recovery.MaxAgeDays), nil
+	}
+	out, err := s.store.IsUnsubscribed(ctx, e.To)
+	if err != nil {
+		return "", err
+	}
+	if out {
+		return "la persona se dio de baja", nil
+	}
+	return "", nil
+}
+
+// finish guarda el estado final, que sale del estado "sending".
+func (s *Service) finish(ctx context.Context, e recovery.Email) (recovery.Email, error) {
+	if err := s.store.UpdateRecoveryEmail(ctx, e, recovery.StatusSending); err != nil {
+		return e, fmt.Errorf("el mail quedó en estado %s pero no se pudo guardar: %w", e.Status, err)
+	}
+	return e, nil
+}
+
+func (s *Service) text(e recovery.Email) string {
+	return e.Body + unsubscribeFooter + s.links.Unsubscribe(e.ID)
+}
+
+// checkDailyCap rechaza si hoy ya salieron DailyCap mails.
+func (s *Service) checkDailyCap(ctx context.Context, op string) error {
+	n, err := s.store.CountRecoveryAttemptsSince(ctx, s.startOfDay())
+	if err != nil {
+		return err
+	}
+	if n >= s.cfg.DailyCap {
+		return invalid(op, fmt.Errorf("%w (%d por día): aprobalo mañana", recovery.ErrDailyCapReached, s.cfg.DailyCap))
+	}
+	return nil
+}
+
+// Unsubscribe da de baja a quien recibió el mail id. No necesita código: la
+// pide quien recibió el mail, con el link firmado.
+func (s *Service) Unsubscribe(ctx context.Context, emailID int64) (string, error) {
+	e, err := s.store.GetRecoveryEmail(ctx, emailID)
+	if err != nil {
+		return "", err
+	}
+	if err := s.store.Unsubscribe(ctx, e.To, s.now()); err != nil {
+		return "", err
+	}
+	return e.To, nil
+}
