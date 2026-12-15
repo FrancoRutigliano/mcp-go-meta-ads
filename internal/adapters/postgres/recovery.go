@@ -1,0 +1,156 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
+	"github.com/mashats/meta-ads-manager/internal/domain/registry"
+	"github.com/mashats/meta-ads-manager/internal/ports"
+)
+
+var _ ports.RecoveryStore = (*Store)(nil)
+
+const uniqueViolation = "23505"
+
+const recoveryColumns = `id, checkout_id, recipient, contact_name, subject, body, coupon_id, checkout_url,
+ (checkout_total * 100)::bigint, products, status, created_at, approved_by, approved_at, attempted_at, sent_at,
+ provider_id, detail`
+
+// CreateRecoveryEmail guarda la propuesta pendiente.
+func (s *Store) CreateRecoveryEmail(ctx context.Context, e recovery.Email) (recovery.Email, error) {
+	const op = "postgres.CreateRecoveryEmail"
+	products, err := json.Marshal(nonNil(e.Products))
+	if err != nil {
+		return recovery.Email{}, dbErr(op, err)
+	}
+	err = s.db.QueryRowContext(ctx, `INSERT INTO recovery_emails
+ (checkout_id, recipient, contact_name, subject, body, coupon_id, checkout_url, checkout_total, products, status, created_at)
+ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+		e.CheckoutID, e.To, e.ContactName, e.Subject, e.Body, e.CouponID, e.CheckoutURL,
+		numeric(domain.Money{Cents: e.CheckoutTotal}), string(products), string(e.Status), e.CreatedAt).Scan(&e.ID)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
+		return recovery.Email{}, recovery.ErrAlreadyProposed
+	}
+	if err != nil {
+		return recovery.Email{}, dbErr(op, err)
+	}
+	return e, nil
+}
+
+// GetRecoveryEmail lee un mail por id.
+func (s *Store) GetRecoveryEmail(ctx context.Context, id int64) (recovery.Email, error) {
+	const op = "postgres.GetRecoveryEmail"
+	row := s.db.QueryRowContext(ctx, `SELECT `+recoveryColumns+` FROM recovery_emails WHERE id = $1`, id)
+	e, err := scanRecoveryEmail(row)
+	if err != nil {
+		return recovery.Email{}, notFound(op, err, fmt.Sprintf("el mail de recuperación %d", id))
+	}
+	return e, nil
+}
+
+// BlockingRecoveryEmail devuelve el mail del carrito que impide proponer otro.
+func (s *Store) BlockingRecoveryEmail(ctx context.Context, checkoutID int64) (recovery.Email, bool, error) {
+	const op = "postgres.BlockingRecoveryEmail"
+	row := s.db.QueryRowContext(ctx, `SELECT `+recoveryColumns+` FROM recovery_emails
+ WHERE checkout_id = $1 AND status IN ('pending','sending','sent','uncertain','skipped')`, checkoutID)
+	e, err := scanRecoveryEmail(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return recovery.Email{}, false, nil
+	}
+	if err != nil {
+		return recovery.Email{}, false, dbErr(op, err)
+	}
+	return e, true, nil
+}
+
+// UpdateRecoveryEmail guarda el estado nuevo sólo si sigue en from.
+func (s *Store) UpdateRecoveryEmail(ctx context.Context, e recovery.Email, from recovery.Status) error {
+	const op = "postgres.UpdateRecoveryEmail"
+	res, err := s.db.ExecContext(ctx, `UPDATE recovery_emails SET status = $1, approved_by = $2, approved_at = $3,
+ attempted_at = $4, sent_at = $5, provider_id = $6, detail = $7 WHERE id = $8 AND status = $9`,
+		string(e.Status), e.ApprovedBy, e.ApprovedAt, e.AttemptedAt, e.SentAt, e.ProviderID, e.Detail, e.ID, string(from))
+	if err != nil {
+		return dbErr(op, err)
+	}
+	n, err := affected(op, res)
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return registry.ErrConflict
+	}
+	return nil
+}
+
+// CountRecoveryAttemptsSince cuenta los mails que salieron o pudieron salir.
+func (s *Store) CountRecoveryAttemptsSince(ctx context.Context, since time.Time) (int, error) {
+	const op = "postgres.CountRecoveryAttemptsSince"
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM recovery_emails
+ WHERE status IN ('sending','sent','uncertain') AND attempted_at >= $1`, since).Scan(&n)
+	if err != nil {
+		return 0, dbErr(op, err)
+	}
+	return n, nil
+}
+
+// IsUnsubscribed dice si la dirección se dio de baja.
+func (s *Store) IsUnsubscribed(ctx context.Context, address string) (bool, error) {
+	const op = "postgres.IsUnsubscribed"
+	var exists bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM email_unsubscribes WHERE address = $1)`, address).Scan(&exists)
+	if err != nil {
+		return false, dbErr(op, err)
+	}
+	return exists, nil
+}
+
+// Unsubscribe registra la baja. Repetirla no cambia la fecha original.
+func (s *Store) Unsubscribe(ctx context.Context, address string, at time.Time) error {
+	const op = "postgres.Unsubscribe"
+	_, err := s.db.ExecContext(ctx, `INSERT INTO email_unsubscribes (address, unsubscribed_at) VALUES ($1, $2)
+ ON CONFLICT (address) DO NOTHING`, address, at)
+	if err != nil {
+		return dbErr(op, err)
+	}
+	return nil
+}
+
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanRecoveryEmail(row rowScanner) (recovery.Email, error) {
+	var (
+		e        recovery.Email
+		status   string
+		products []byte
+	)
+	err := row.Scan(&e.ID, &e.CheckoutID, &e.To, &e.ContactName, &e.Subject, &e.Body, &e.CouponID, &e.CheckoutURL,
+		&e.CheckoutTotal, &products, &status, &e.CreatedAt, &e.ApprovedBy, &e.ApprovedAt, &e.AttemptedAt, &e.SentAt,
+		&e.ProviderID, &e.Detail)
+	if err != nil {
+		return recovery.Email{}, err
+	}
+	if err := json.Unmarshal(products, &e.Products); err != nil {
+		return recovery.Email{}, fmt.Errorf("productos ilegibles: %w", err)
+	}
+	e.Status = recovery.Status(status)
+	return e, nil
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
