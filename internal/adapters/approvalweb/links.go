@@ -27,6 +27,17 @@ func (l Links) DailyCap() (string, time.Time) {
 	return l.build(PathDailyCap, SubjectDailyCap, 0)
 }
 
+// RecoveryEmail es el link para aprobar un mail de recuperación de carrito.
+func (l Links) RecoveryEmail(id int64) (string, time.Time) {
+	return l.build(PathRecoveryEmail, SubjectRecoveryEmail, id)
+}
+
+// Unsubscribe es el link de baja que va en cada mail de recuperación.
+func (l Links) Unsubscribe(emailID int64) string {
+	token, _ := l.signer.SignFor(SubjectUnsubscribe, emailID, unsubscribeLinkTTL)
+	return l.base + PathUnsubscribe + "?t=" + url.QueryEscape(token)
+}
+
 func (l Links) build(path string, s Subject, id int64) (string, time.Time) {
 	token, expires := l.signer.Sign(s, id)
 	return l.base + path + "?t=" + url.QueryEscape(token), expires

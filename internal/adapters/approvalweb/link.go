@@ -22,6 +22,10 @@ const (
 	SubjectRecommendation Subject = "rec"
 	// SubjectDailyCap fija el tope de gasto diario.
 	SubjectDailyCap Subject = "cap"
+	// SubjectRecoveryEmail aprueba un mail de recuperación de carrito.
+	SubjectRecoveryEmail Subject = "mail"
+	// SubjectUnsubscribe da de baja a quien recibió un mail de recuperación.
+	SubjectUnsubscribe Subject = "baja"
 )
 
 const (
@@ -41,7 +45,7 @@ var (
 // Link es lo que trae un token verificado.
 type Link struct {
 	Subject   Subject
-	ID        int64 // id de la recomendación; 0 para el tope
+	ID        int64 // id de la recomendación o del mail; 0 para el tope
 	ExpiresAt time.Time
 }
 
@@ -74,7 +78,12 @@ func DeriveKey(totpSecret string) []byte {
 
 // Sign arma el token de un link y devuelve cuándo vence.
 func (s *Signer) Sign(subject Subject, id int64) (string, time.Time) {
-	expires := s.now().Add(s.ttl).Truncate(time.Second)
+	return s.SignFor(subject, id, s.ttl)
+}
+
+// SignFor es Sign con otra vigencia (el link de baja dura mucho más).
+func (s *Signer) SignFor(subject Subject, id int64, ttl time.Duration) (string, time.Time) {
+	expires := s.now().Add(ttl).Truncate(time.Second)
 	payload := fmt.Sprintf("%s.%d.%d", subject, id, expires.Unix())
 	return s.signPayload(payload), expires
 }
@@ -130,7 +139,7 @@ func parsePayload(p string) (Link, error) {
 
 func validSubjectID(s Subject, id int64) bool {
 	switch s {
-	case SubjectRecommendation:
+	case SubjectRecommendation, SubjectRecoveryEmail, SubjectUnsubscribe:
 		return id > 0
 	case SubjectDailyCap:
 		return id == 0

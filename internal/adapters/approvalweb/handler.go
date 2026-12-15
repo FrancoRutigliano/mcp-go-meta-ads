@@ -35,19 +35,24 @@ type Registry interface {
 }
 
 type handler struct {
-	signer *Signer
-	reg    Registry
-	origin string // esquema y host de PUBLIC_URL, sin barra final
-	log    *slog.Logger
+	signer   *Signer
+	reg      Registry
+	recovery Recovery // nil = sin mails de recuperación
+	origin   string   // esquema y host de PUBLIC_URL, sin barra final
+	log      *slog.Logger
 }
 
-// NewHandler arma las dos páginas: aprobar una recomendación y fijar el tope.
-// publicURL es PUBLIC_URL: los formularios sólo se aceptan desde ese origen.
-func NewHandler(signer *Signer, reg Registry, publicURL string, log *slog.Logger) http.Handler {
+// NewHandler arma las páginas: aprobar una recomendación, fijar el tope y las
+// que agreguen las opciones. publicURL es PUBLIC_URL: los formularios sólo se
+// aceptan desde ese origen.
+func NewHandler(signer *Signer, reg Registry, publicURL string, log *slog.Logger, opts ...Option) http.Handler {
 	h := &handler{signer: signer, reg: reg, origin: originOf(publicURL), log: log}
 	mux := http.NewServeMux()
 	mux.HandleFunc(PathApprove, h.approve)
 	mux.HandleFunc(PathDailyCap, h.dailyCap)
+	for _, o := range opts {
+		o(h, mux)
+	}
 	return securityHeaders(mux)
 }
 
@@ -135,7 +140,11 @@ func (h *handler) readToken(w http.ResponseWriter, r *http.Request) (string, boo
 			renderError(w, http.StatusBadRequest, "No se pudo leer el formulario.")
 			return "", false
 		}
-		return r.PostForm.Get("t"), true
+		if t := r.PostForm.Get("t"); t != "" {
+			return t, true
+		}
+		// La baja de un clic (RFC 8058) llega por POST con el token en la URL.
+		return r.URL.Query().Get("t"), true
 	default:
 		w.Header().Set("Allow", "GET, POST")
 		renderError(w, http.StatusMethodNotAllowed, "Método no permitido.")
