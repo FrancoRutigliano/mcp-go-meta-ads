@@ -147,3 +147,18 @@ func TestUnsubscribeLink_OutlivesApprovalLinks(t *testing.T) {
 		t.Fatalf("el link de baja tiene que andar un año después: %v", err)
 	}
 }
+
+func TestApproveEmailPage_ShowsWhyAFailedMailDidNotGoOut(t *testing.T) {
+	e := sampleEmail().WithStatus(recovery.StatusFailed, "el proveedor de mail rechazó el envío (403): dominio <sin verificar>")
+	h, links := newRecoveryHandler(t, &fakeRecovery{email: e})
+	link, _ := links.RecoveryEmail(9)
+
+	body := get(h, strings.TrimPrefix(link, "https://mcp.example")).Body.String()
+
+	if !strings.Contains(body, "no se pudo mandar") || !strings.Contains(body, "Motivo: el proveedor de mail rechazó el envío (403): dominio &lt;sin verificar&gt;") {
+		t.Fatalf("falta el motivo en la página:\n%s", body)
+	}
+	if strings.Contains(body, "Aprobar y mandar") {
+		t.Fatal("un mail fallido no se puede aprobar de nuevo")
+	}
+}

@@ -76,7 +76,8 @@ func (h *handler) approveEmail(w http.ResponseWriter, r *http.Request) {
 		render(w, statusFor(err), emailTmpl, view)
 		return
 	}
-	h.log.Info("mail de recuperación aprobado", "mail_id", link.ID, "checkout_id", done.CheckoutID, "estado", string(done.Status))
+	h.log.Info("mail de recuperación aprobado", "mail_id", link.ID, "checkout_id", done.CheckoutID, "estado", string(done.Status),
+		"detalle", done.Detail)
 	render(w, http.StatusOK, doneTmpl, outcomeView(done))
 }
 
@@ -128,6 +129,7 @@ type emailPage struct {
 	Preview   template.HTML
 	Pending   bool
 	StateText string
+	Detail    string // por qué no salió, si no salió
 	Token     string
 	Expires   string
 	Error     string
@@ -157,7 +159,7 @@ func emailView(e recovery.Email, token string, link Link) emailPage {
 	}
 	return emailPage{
 		IDText: strconv.FormatInt(e.ID, 10), Rows: rows,
-		Pending: e.Status == recovery.StatusPending, StateText: emailStatusLabels[e.Status],
+		Pending: e.Status == recovery.StatusPending, StateText: emailStatusLabels[e.Status], Detail: e.Detail,
 		Token: token, Expires: link.ExpiresAt.In(argentina).Format("02/01 15:04"),
 	}
 }
@@ -193,7 +195,7 @@ var (
 <input class="code" id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus>
 <button type="submit">Aprobar y mandar</button></form>
 <p class="note">Se manda una sola vez, justo después de aprobar. El link vence el {{.Expires}}.</p>
-{{else}}<p>Este mail {{.StateText}}.</p>{{end}}
+{{else}}<p>Este mail {{.StateText}}.</p>{{with .Detail}}<p class="err">Motivo: {{.}}</p>{{end}}{{end}}
 </body></html>`)
 
 	unsubscribeTmpl = mustTemplate(`{{template "head" "Darse de baja"}}
