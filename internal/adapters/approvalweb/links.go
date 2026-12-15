@@ -32,6 +32,11 @@ func (l Links) RecoveryEmail(id int64) (string, time.Time) {
 	return l.build(PathRecoveryEmail, SubjectRecoveryEmail, id)
 }
 
+// CreativeDeletion es el link para aprobar el borrado de un archivo del bucket.
+func (l Links) CreativeDeletion(id int64) (string, time.Time) {
+	return l.build(PathCreativeDeletion, SubjectCreativeDeletion, id)
+}
+
 // Unsubscribe es el link de baja que va en cada mail de recuperación.
 func (l Links) Unsubscribe(emailID int64) string {
 	token, _ := l.signer.SignFor(SubjectUnsubscribe, emailID, unsubscribeLinkTTL)

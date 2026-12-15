@@ -26,6 +26,8 @@ const (
 	SubjectRecoveryEmail Subject = "mail"
 	// SubjectUnsubscribe da de baja a quien recibió un mail de recuperación.
 	SubjectUnsubscribe Subject = "baja"
+	// SubjectCreativeDeletion aprueba borrar un archivo del bucket.
+	SubjectCreativeDeletion Subject = "borrado"
 )
 
 const (
@@ -139,7 +141,7 @@ func parsePayload(p string) (Link, error) {
 
 func validSubjectID(s Subject, id int64) bool {
 	switch s {
-	case SubjectRecommendation, SubjectRecoveryEmail, SubjectUnsubscribe:
+	case SubjectRecommendation, SubjectRecoveryEmail, SubjectUnsubscribe, SubjectCreativeDeletion:
 		return id > 0
 	case SubjectDailyCap:
 		return id == 0

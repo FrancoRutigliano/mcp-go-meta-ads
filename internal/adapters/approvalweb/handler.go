@@ -35,11 +35,12 @@ type Registry interface {
 }
 
 type handler struct {
-	signer   *Signer
-	reg      Registry
-	recovery Recovery // nil = sin mails de recuperación
-	origin   string   // esquema y host de PUBLIC_URL, sin barra final
-	log      *slog.Logger
+	signer    *Signer
+	reg       Registry
+	recovery  Recovery  // nil = sin mails de recuperación
+	creatives Creatives // nil = sin borrados del bucket
+	origin    string    // esquema y host de PUBLIC_URL, sin barra final
+	log       *slog.Logger
 }
 
 // NewHandler arma las páginas: aprobar una recomendación, fijar el tope y las

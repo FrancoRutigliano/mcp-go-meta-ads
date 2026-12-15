@@ -51,6 +51,8 @@ type Config struct {
 	Tiendanube TiendanubeConfig
 	// Recovery son los mails de recuperación de carritos; apagado si falta.
 	Recovery RecoveryConfig
+	// Storage es el bucket de los creativos; apagado si falta.
+	Storage StorageConfig
 	// PublicURL es la URL pública del servidor (PUBLIC_URL), sin barra final.
 	// Con ella se arman los links de la página de aprobación; vacía = apagada.
 	PublicURL string
@@ -113,6 +115,10 @@ func Load(getenv func(string) string) (*Config, error) {
 		return nil, err
 	}
 
+	storageCfg, err := loadStorage(getenv)
+	if err != nil {
+		return nil, err
+	}
 	recoveryCfg, err := loadRecovery(getenv)
 	if err != nil {
 		return nil, err
@@ -136,6 +142,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		Tiendanube:         tn,
 		PublicURL:          publicURL,
 		Recovery:           recoveryCfg,
+		Storage:            storageCfg,
 	}, nil
 }
 
@@ -268,9 +275,9 @@ func intEnv(getenv func(string) string, key string, def int64) (int64, error) {
 // secreto (Constitución, Principio I).
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"Config{AccountID:%s APIVersion:%s Port:%s Endpoint:%s AccessToken:%s Registry:%s Approvals:%s Tiendanube:%s Recovery:%s}",
+		"Config{AccountID:%s APIVersion:%s Port:%s Endpoint:%s AccessToken:%s Registry:%s Approvals:%s Tiendanube:%s Recovery:%s Storage:%s}",
 		c.AccountID, c.APIVersion, c.Port, c.Endpoint, redact(c.AccessToken), registryState(c.DatabaseURL), approvalState(c.ApprovalTOTPSecret),
-		c.Tiendanube.state(), c.Recovery.state(),
+		c.Tiendanube.state(), c.Recovery.state(), c.Storage.state(),
 	)
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/adapters/totp"
 	"github.com/mashats/meta-ads-manager/internal/app"
 	"github.com/mashats/meta-ads-manager/internal/app/brake"
+	"github.com/mashats/meta-ads-manager/internal/app/creativeapp"
 	"github.com/mashats/meta-ads-manager/internal/app/guards"
 	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
@@ -40,6 +41,10 @@ type registryParts struct {
 	// Resend, Tiendanube o la página de aprobación.
 	recovery      *recoveryapp.Service
 	recoveryLinks mcpadapter.RecoveryLinks
+	// creatives y creativeLinks: el bucket de los creativos; nil si faltan
+	// las variables S3_* o la página de aprobación.
+	creatives     *creativeapp.Service
+	creativeLinks mcpadapter.CreativeLinks
 	close         func()
 }
 
@@ -74,19 +79,19 @@ func buildRegistry(cfg *config.Config, stock ports.StockChecker, ads registryapp
 			slog.Error("no se pudo cerrar la base del registro", "error", err)
 		}
 	}}
-	parts.pages, parts.links, parts.recovery, parts.recoveryLinks = approvalPages(cfg, svc, store, verifier)
+	approvalPages(cfg, svc, store, verifier, ads, &parts)
 	return parts
 }
 
 // approvalPages arma la página donde Franco aprueba con su código
-// (DECISIONES.md #35) y, si se puede, los mails de recuperación. Necesita la
-// clave del código y la URL pública; sin alguna de las dos queda apagada y el
-// agente no recibe links.
-func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres.Store, verifier registryapp.ApprovalVerifier) (
-	http.Handler, mcpadapter.ApprovalLinks, *recoveryapp.Service, mcpadapter.RecoveryLinks) {
+// (DECISIONES.md #35) y, si se puede, los mails de recuperación y los borrados
+// del bucket. Necesita la clave del código y la URL pública; sin alguna de las
+// dos queda apagada y el agente no recibe links.
+func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres.Store, verifier registryapp.ApprovalVerifier,
+	ads registryapp.AdReader, parts *registryParts) {
 	if cfg.ApprovalTOTPSecret == "" || cfg.PublicURL == "" {
 		slog.Warn("página de aprobación apagada: falta APPROVAL_TOTP_SECRET o PUBLIC_URL")
-		return nil, nil, nil, nil
+		return
 	}
 	key := approvalweb.DeriveKey(totp.NormalizeSecret(cfg.ApprovalTOTPSecret))
 	signer, err := approvalweb.NewSigner(key, approvalLinkTTL, time.Now)
@@ -96,12 +101,17 @@ func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres
 	}
 	links := approvalweb.NewLinks(cfg.PublicURL, signer)
 	slog.Info("página de aprobación lista", "url", cfg.PublicURL+approvalweb.PathApprove)
-	rec := buildRecovery(cfg, store, verifier, links)
-	if rec == nil {
-		return approvalweb.NewHandler(signer, svc, cfg.PublicURL, slog.Default()), links, nil, nil
+	var opts []approvalweb.Option
+	if rec := buildRecovery(cfg, store, verifier, links); rec != nil {
+		opts = append(opts, approvalweb.WithRecovery(rec))
+		parts.recovery, parts.recoveryLinks = rec, links
 	}
-	pages := approvalweb.NewHandler(signer, svc, cfg.PublicURL, slog.Default(), approvalweb.WithRecovery(rec))
-	return pages, links, rec, links
+	if cr := buildCreatives(cfg, store, verifier, ads); cr != nil {
+		opts = append(opts, approvalweb.WithCreatives(cr))
+		parts.creatives, parts.creativeLinks = cr, links
+	}
+	parts.pages = approvalweb.NewHandler(signer, svc, cfg.PublicURL, slog.Default(), opts...)
+	parts.links = links
 }
 
 // approvalVerifier elige cómo se verifican las aprobaciones. Sin clave, se

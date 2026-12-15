@@ -6,6 +6,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 
 	"github.com/mashats/meta-ads-manager/internal/app"
+	"github.com/mashats/meta-ads-manager/internal/app/creativeapp"
 	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/storeapp"
@@ -58,6 +59,10 @@ type Deps struct {
 	// (o sin RecoveryLinks) = sus herramientas no se publican.
 	Recovery      *recoveryapp.Service
 	RecoveryLinks RecoveryLinks
+	// Creatives es el bucket privado de los anuncios (DECISIONES.md #48). nil
+	// (o sin CreativeLinks) = sus herramientas no se publican.
+	Creatives     *creativeapp.Service
+	CreativeLinks CreativeLinks
 }
 
 // NewServer construye el servidor MCP con las tools registradas: lectura y el
@@ -131,6 +136,11 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	// Carritos abandonados: leer y proponer; el mail sale con el código de Franco.
 	if d.Recovery != nil && d.RecoveryLinks != nil {
 		s.AddTools(recoveryTools(d.Recovery, d.RecoveryLinks)...)
+	}
+
+	// Bucket: listar y proponer borrados; se borra con el código de Franco.
+	if d.Creatives != nil && d.CreativeLinks != nil {
+		s.AddTools(creativeTools(d.Creatives, d.CreativeLinks)...)
 	}
 
 	return s
