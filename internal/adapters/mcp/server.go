@@ -6,6 +6,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 
 	"github.com/mashats/meta-ads-manager/internal/app"
+	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/storeapp"
 )
@@ -53,6 +54,10 @@ type Deps struct {
 	// ApprovalLinks arma los links de la página de aprobación. nil = la página
 	// está apagada y get_approval_link no se publica.
 	ApprovalLinks ApprovalLinks
+	// Recovery son los mails de carritos abandonados (DECISIONES.md #46). nil
+	// (o sin RecoveryLinks) = sus herramientas no se publican.
+	Recovery      *recoveryapp.Service
+	RecoveryLinks RecoveryLinks
 }
 
 // NewServer construye el servidor MCP con las tools registradas: lectura y el
@@ -121,6 +126,11 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	// Tiendanube: sólo lectura.
 	if d.Store != nil {
 		s.AddTools(storeTools(d.Store)...)
+	}
+
+	// Carritos abandonados: leer y proponer; el mail sale con el código de Franco.
+	if d.Recovery != nil && d.RecoveryLinks != nil {
+		s.AddTools(recoveryTools(d.Recovery, d.RecoveryLinks)...)
 	}
 
 	return s

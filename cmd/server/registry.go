@@ -15,6 +15,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/app"
 	"github.com/mashats/meta-ads-manager/internal/app/brake"
 	"github.com/mashats/meta-ads-manager/internal/app/guards"
+	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/config"
 	"github.com/mashats/meta-ads-manager/internal/ports"
@@ -35,7 +36,11 @@ type registryParts struct {
 	brake brake.Store
 	pages http.Handler
 	links mcpadapter.ApprovalLinks
-	close func()
+	// recovery y recoveryLinks: mails de carritos abandonados; nil si falta
+	// Resend, Tiendanube o la página de aprobación.
+	recovery      *recoveryapp.Service
+	recoveryLinks mcpadapter.RecoveryLinks
+	close         func()
 }
 
 // buildRegistry abre la base del registro y aplica las migraciones. Sin
@@ -69,17 +74,19 @@ func buildRegistry(cfg *config.Config, stock ports.StockChecker, ads registryapp
 			slog.Error("no se pudo cerrar la base del registro", "error", err)
 		}
 	}}
-	parts.pages, parts.links = approvalPages(cfg, svc)
+	parts.pages, parts.links, parts.recovery, parts.recoveryLinks = approvalPages(cfg, svc, store, verifier)
 	return parts
 }
 
 // approvalPages arma la página donde Franco aprueba con su código
-// (DECISIONES.md #35). Necesita la clave del código y la URL pública; sin
-// alguna de las dos queda apagada y el agente no recibe links.
-func approvalPages(cfg *config.Config, svc *registryapp.Service) (http.Handler, mcpadapter.ApprovalLinks) {
+// (DECISIONES.md #35) y, si se puede, los mails de recuperación. Necesita la
+// clave del código y la URL pública; sin alguna de las dos queda apagada y el
+// agente no recibe links.
+func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres.Store, verifier registryapp.ApprovalVerifier) (
+	http.Handler, mcpadapter.ApprovalLinks, *recoveryapp.Service, mcpadapter.RecoveryLinks) {
 	if cfg.ApprovalTOTPSecret == "" || cfg.PublicURL == "" {
 		slog.Warn("página de aprobación apagada: falta APPROVAL_TOTP_SECRET o PUBLIC_URL")
-		return nil, nil
+		return nil, nil, nil, nil
 	}
 	key := approvalweb.DeriveKey(totp.NormalizeSecret(cfg.ApprovalTOTPSecret))
 	signer, err := approvalweb.NewSigner(key, approvalLinkTTL, time.Now)
@@ -87,8 +94,14 @@ func approvalPages(cfg *config.Config, svc *registryapp.Service) (http.Handler, 
 		slog.Error("no se pudo armar la página de aprobación; no se puede arrancar", "error", err)
 		os.Exit(1)
 	}
+	links := approvalweb.NewLinks(cfg.PublicURL, signer)
 	slog.Info("página de aprobación lista", "url", cfg.PublicURL+approvalweb.PathApprove)
-	return approvalweb.NewHandler(signer, svc, cfg.PublicURL, slog.Default()), approvalweb.NewLinks(cfg.PublicURL, signer)
+	rec := buildRecovery(cfg, store, verifier, links)
+	if rec == nil {
+		return approvalweb.NewHandler(signer, svc, cfg.PublicURL, slog.Default()), links, nil, nil
+	}
+	pages := approvalweb.NewHandler(signer, svc, cfg.PublicURL, slog.Default(), approvalweb.WithRecovery(rec))
+	return pages, links, rec, links
 }
 
 // approvalVerifier elige cómo se verifican las aprobaciones. Sin clave, se

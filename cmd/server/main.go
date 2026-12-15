@@ -115,6 +115,8 @@ func main() {
 		Registry:           reg.svc,
 		ApprovalLinks:      reg.links,
 		Store:              storeSvc,
+		Recovery:           reg.recovery,
+		RecoveryLinks:      reg.recoveryLinks,
 	})
 
 	// Transporte Streamable HTTP sobre $PORT (apto para contenedor/Railway).
@@ -153,7 +155,7 @@ func main() {
 		Metadata:   metadataConfig(cfg.OAuth),
 
 		ApprovalPages: reg.pages,
-		ApprovalPaths: []string{approvalweb.PathApprove, approvalweb.PathDailyCap},
+		ApprovalPaths: []string{approvalweb.PathApprove, approvalweb.PathDailyCap, approvalweb.PathRecoveryEmail, approvalweb.PathUnsubscribe},
 	})
 
 	addr := ":" + cfg.Port
