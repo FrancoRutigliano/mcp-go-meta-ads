@@ -213,3 +213,12 @@ func TestBudgetChangeApplyRejectsUnchanged(t *testing.T) {
 
 func moneyPtr(m Money) *Money   { return &m }
 func pctPtr(p float64) *float64 { return &p }
+
+func TestMoneyPesosText(t *testing.T) {
+	cases := map[int64]string{0: "0 pesos", 2990000: "29.900 pesos", 123450: "1.234,50 pesos", 105: "1,05 pesos", -123450: "-1.234,50 pesos"}
+	for cents, want := range cases {
+		if got := (Money{Cents: cents}).PesosText(); got != want {
+			t.Errorf("%d = %q, quiero %q", cents, got, want)
+		}
+	}
+}

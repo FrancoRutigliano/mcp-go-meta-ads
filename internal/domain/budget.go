@@ -54,6 +54,29 @@ func ParseMoneyMinorUnits(raw string) (Money, error) {
 // Pesos devuelve el monto en pesos, para presentación.
 func (m Money) Pesos() float64 { return float64(m.Cents) / minorUnitsPerPeso }
 
+// PesosText escribe el monto como en Argentina, con la palabra pesos:
+// 29.900 pesos, 1.234,50 pesos.
+func (m Money) PesosText() string {
+	cents := m.Cents
+	sign := ""
+	if cents < 0 {
+		sign, cents = "-", -cents
+	}
+	whole := strconv.FormatInt(cents/minorUnitsPerPeso, 10)
+	var b strings.Builder
+	for i, r := range whole {
+		if i > 0 && (len(whole)-i)%3 == 0 {
+			b.WriteByte('.')
+		}
+		b.WriteRune(r)
+	}
+	out := sign + b.String()
+	if rest := cents % minorUnitsPerPeso; rest != 0 {
+		out += fmt.Sprintf(",%02d", rest)
+	}
+	return out + " pesos"
+}
+
 // MinorUnits devuelve la representación que espera la Graph API.
 func (m Money) MinorUnits() string { return strconv.FormatInt(m.Cents, 10) }
 
