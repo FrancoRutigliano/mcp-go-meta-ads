@@ -91,6 +91,8 @@ Reglas de `confirm_action`:
 | `tn_get_orders` | `since`, `until`, `status?` | pedidos con productos, cantidades, montos, envío, medio de pago, UTM u origen si existe |
 | `tn_get_sales_summary` | `since`, `until` | facturación, pedidos, ticket promedio, top 10 productos por unidades y por facturación |
 | `tn_get_product_costs` | — | costo por producto (de Tiendanube o de un archivo de costos que carga Franco) |
+| `tn_get_abandoned_checkouts` | `days?` (1 a 30, por defecto 7) | resumen (cantidad, total y promedio en pesos, productos más abandonados) y por carrito: id, contacto, productos, total en pesos, link para volver, fechas; sin completados ni carritos sin mail |
+| `propose_checkout_recovery_email` | `checkout_id`, `subject`, `body`, `coupon_id?` | no manda nada: guarda el mail pendiente y devuelve el link donde Franco lo aprueba con su código; recién ahí sale con Resend (decisión 46) |
 | `tn_get_store_analytics` | `since`, `until` | visitas, tasa de conversión y carritos abandonados, si la API los expone |
 
 ### 5.4 Higgsfield (con freno)

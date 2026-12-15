@@ -83,15 +83,15 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "14/12/2026, propose_copy_change hecha y validada contra Meta, sin subir";
-const NOW = "Fases 1 a 5 en producción y get_pixel_stats también. La app del MCP está publicada (Live). Fase 7: propose_new_campaign está en producción y probada contra Meta (campaña y conjunto nacen pausados). La copia del conjunto 3.1 quedó completa: sus 5 anuncios copiados y todo pausado, incluidos los que tenían la mejora vieja de Meta y los posts de Instagram. propose_copy_change (cambiar el texto de un anuncio) está hecha y validada contra Meta; falta subirla y probarla con un anuncio real. Siguiente: fase 6 (bucket y anuncios nuevos), que espera tu OK.";;
+const UPDATED = "15/12/2026, recuperación de carritos por mail hecha y probada con los carritos reales, sin subir";
+const NOW = "Fases 1 a 5 en producción y get_pixel_stats también. La app del MCP está publicada (Live). Fase 7: propose_new_campaign está en producción y probada contra Meta (campaña y conjunto nacen pausados). La copia del conjunto 3.1 quedó completa: sus 5 anuncios copiados y todo pausado, incluidos los que tenían la mejora vieja de Meta y los posts de Instagram. propose_copy_change está en producción; falta probarla con la recomendación 13 ya aprobada. Prioridad 2: recuperar carritos abandonados por mail con tu aprobación antes de cada envío (decisión 46), hecha y probada con los carritos reales de Tiendanube; falta subirla y el primer envío real. Siguiente: fase 6 (bucket y anuncios nuevos), que espera tu OK.";;
 
 // s: done | doing | todo | blocked
 const STEPS = [
  {n:"0", name:"Preparación", tasks:[
   {t:"Plan v2 guardado en docs/ORQUESTACION.md y CLAUDE.md al día", s:"done"},
   {t:"Tablero de progreso", s:"done"},
-  {t:"DECISIONES.md con las decisiones de diseño tomadas (45 hasta ahora)", s:"done"},
+  {t:"DECISIONES.md con las decisiones de diseño tomadas (46 hasta ahora)", s:"done"},
   {t:"README simple y .env.example completo", s:"done"}]},
  {n:"1", name:"Base de datos Postgres", tasks:[
   {t:"Migración versionada y reversible con el esquema de la sección 14", s:"done"},
@@ -120,10 +120,12 @@ const STEPS = [
   {t:"Publicar la app de Meta (pasarla a Live)", s:"done"},
   {t:"Fase 5: copia de prueba real de un conjunto con varios anuncios: el 3.1 quedó copiado con sus 5 anuncios, todo pausado", s:"done"},
   {t:"Copia de anuncios con la mejora vieja de Meta (standard_enhancements) y de posts de Instagram: se rearma el creativo en vez de /copies (decisión 44), probado en Meta", s:"done"},
+  {t:"Prioridad 2: recuperar carritos abandonados por mail (tn_get_abandoned_checkouts y propose_checkout_recovery_email): apruebás cada mail con tu código y sale con Resend; un mail por carrito, se vuelve a leer el carrito antes de mandar, nada a carritos de más de 30 días, tope diario y link de baja (decisión 46). Probada la lectura con los carritos reales; falta subirla y el primer envío", s:"doing"},
+  {t:"Permiso write_orders en la app de Tiendanube para poder asignar cupones a un carrito", s:"blocked", b:"Agregar el permiso write_orders a la app de Tiendanube y volver a autorizarla (hoy el token no lo tiene)"},
   {t:"Fase 6: bucket de Railway y crear anuncios (propose_new_ad, con chequeo de stock)", s:"blocked", b:"Tu OK para crear el bucket en Railway (cobra por lo que se guarda) y de dónde salen las fotos y videos de los anuncios."},
   {t:"Fase 7: campañas de ventas completas que nacen pausadas (propose_new_campaign): en producción y probada con una campaña real pausada que después se borró", s:"done"},
   {t:"Fase 7: get_pixel_stats, visitas del píxel (PageView, carritos y compras de toda la web en 24 h, 3 y 7 días) con el endpoint de estadísticas del píxel agrupado por evento y el token del MCP; desplegado en Railway y probado contra Meta", s:"done"},
-  {t:"propose_copy_change: cambiar el texto principal o el título de un anuncio con un creativo nuevo (decisión 45); validado contra Meta, falta subirlo y probarlo con un anuncio real", s:"doing"},
+  {t:"propose_copy_change: cambiar el texto principal o el título de un anuncio con un creativo nuevo (decisión 45); en producción, falta aplicar la recomendación 13 ya aprobada", s:"doing"},
   {t:"Prueba en vivo de las escrituras nuevas con una campaña de prueba pausada", s:"done"},
   {t:"Confirmar el id de Instagram con el primer público de Instagram que apruebes", s:"todo"}]},
  {n:"4", name:"Tiendanube", tasks:[
