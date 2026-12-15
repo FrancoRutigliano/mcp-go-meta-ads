@@ -99,7 +99,7 @@ func TestDeletionPage_ResolvedRequestHasNoFormAndShowsDetail(t *testing.T) {
 	d := sampleDeletion().WithStatus(creative.StatusFailed, "el bucket no lo borró: 503")
 	h, link := newCreativesHandler(t, &fakeCreatives{d: d})
 	body := get(h, strings.TrimPrefix(link, "https://mcp.example")).Body.String()
-	if strings.Contains(body, "<form") || !strings.Contains(body, "Motivo: el bucket no lo borró: 503") || strings.Contains(body, "Ver el archivo") {
+	if strings.Contains(body, "<form") || !strings.Contains(body, "Motivo: el bucket no lo borró: 503") || !strings.Contains(body, "Estado: no se pudo borrar.") || strings.Contains(body, "Ver el archivo") {
 		t.Fatalf("página = %s", body)
 	}
 }

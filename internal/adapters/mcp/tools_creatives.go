@@ -59,7 +59,7 @@ func proposeDeleteCreativeTool() mcp.Tool {
 		"Propone borrar un archivo del bucket que no funcionó, para ahorrar espacio. NO borra nada: guarda el pedido y "+
 			"devuelve el link donde Franco lo aprueba con su código; recién ahí se borra, y no se puede deshacer. Rechaza si un "+
 			"anuncio activo usa el archivo (pausalo o cambiale el creativo antes) o si no se puede confirmar en Meta. "+
-			"Un pedido pendiente por archivo; vence a las 48 horas. Responde JSON {ok, data, error}.",
+			"Un pedido pendiente por archivo: si ya hay uno, devuelve ese con su link (already_pending=true). Vence a las 48 horas. Responde JSON {ok, data, error}.",
 		registryWrite(),
 		mcp.WithString("key", mcp.Required(), mcp.Description("Clave del archivo, tal como la da list_creatives (ej. final/13/final.mp4).")),
 		mcp.WithString("reason", mcp.Required(), mcp.Description("Por qué se borra, con números si los hay (ej. gastó 15.000 pesos sin vender). Hasta 500 caracteres.")),
@@ -74,10 +74,14 @@ func proposeDeleteCreativeHandler(svc *creativeapp.Service, links CreativeLinks)
 			return jsonFail(tool, err), nil
 		}
 		url, expires := links.CreativeDeletion(d.ID)
+		next := "Mandale el link a Franco. Se borra sólo cuando él lo aprueba con su código; no hay que llamar a nada más."
+		if d.AlreadyPending {
+			next = "Ya había un pedido pendiente para este archivo: es este, con su motivo original. " + next
+		}
 		return jsonOK(map[string]any{
-			"deletion_id": d.ID, "status": string(d.Status), "key": d.Key, "size": creative.SizeText(d.Size),
-			"reason": d.Reason, "approval_url": url, "expires_at": expires.UTC().Format(time.RFC3339),
-			"next_step": "Mandale el link a Franco. Se borra sólo cuando él lo aprueba con su código; no hay que llamar a nada más.",
+			"deletion_id": d.ID, "status": string(d.Status), "already_pending": d.AlreadyPending, "key": d.Key,
+			"size": creative.SizeText(d.Size), "reason": d.Reason, "approval_url": url, "expires_at": expires.UTC().Format(time.RFC3339),
+			"next_step": next,
 		}, ""), nil
 	}
 }

@@ -44,7 +44,10 @@ type crStore struct{ saved []creative.Deletion }
 func (crStore) CreativeAds(context.Context) (map[string][]string, error) {
 	return map[string][]string{"final/13/final.mp4": {"a1"}}, nil
 }
-func (s *crStore) CreateCreativeDeletion(_ context.Context, d creative.Deletion) (creative.Deletion, error) {
+func (s *crStore) CreateCreativeDeletion(ctx context.Context, d creative.Deletion) (creative.Deletion, error) {
+	if _, ok, _ := s.PendingCreativeDeletion(ctx, d.Key); ok {
+		return creative.Deletion{}, creative.ErrAlreadyProposed
+	}
 	d.ID = int64(len(s.saved) + 1)
 	s.saved = append(s.saved, d)
 	return d, nil
@@ -52,7 +55,12 @@ func (s *crStore) CreateCreativeDeletion(_ context.Context, d creative.Deletion)
 func (crStore) GetCreativeDeletion(context.Context, int64) (creative.Deletion, error) {
 	return creative.Deletion{}, fmt.Errorf("no usado")
 }
-func (crStore) PendingCreativeDeletion(context.Context, string) (creative.Deletion, bool, error) {
+func (s *crStore) PendingCreativeDeletion(_ context.Context, key string) (creative.Deletion, bool, error) {
+	for _, d := range s.saved {
+		if d.Key == key && d.Status == creative.StatusPending {
+			return d, true, nil
+		}
+	}
 	return creative.Deletion{}, false, nil
 }
 func (crStore) UpdateCreativeDeletion(context.Context, creative.Deletion, creative.Status) error {
@@ -102,6 +110,10 @@ func TestProposeDeleteCreativeTool_ReturnsApprovalLinkAndRefusesActiveAds(t *tes
 	env, _ := callTool(t, proposeDeleteCreativeHandler(svc, crLinks{}), map[string]any{"key": "test/prueba.txt", "reason": "prueba del bucket"})
 	if !env.OK || !strings.Contains(string(env.Data), `"approval_url":"https://mcp.example/aprobar-borrado?t=1"`) || len(st.saved) != 1 {
 		t.Fatalf("respuesta = %s / %+v", env.Data, env.Error)
+	}
+	again, _ := callTool(t, proposeDeleteCreativeHandler(svc, crLinks{}), map[string]any{"key": "test/prueba.txt", "reason": "otra vez"})
+	if !again.OK || !strings.Contains(string(again.Data), `"already_pending":true`) || !strings.Contains(string(again.Data), "aprobar-borrado?t=1") {
+		t.Fatalf("segundo pedido = %s / %+v", again.Data, again.Error)
 	}
 	inUse, _ := callTool(t, proposeDeleteCreativeHandler(svc, crLinks{}), map[string]any{"key": "final/13/final.mp4", "reason": "no vendió"})
 	if inUse.OK || !strings.Contains(inUse.Error.Message, "anuncio activo") {

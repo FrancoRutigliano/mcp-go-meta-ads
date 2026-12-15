@@ -140,5 +140,5 @@ var deletionTmpl = mustTemplate(`{{template "head" (printf "Borrado #%s" .IDText
 <input class="code" id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus>
 <button type="submit">Aprobar y borrar</button></form>
 <p class="note">No se puede deshacer. Antes de borrar se vuelve a revisar que ningún anuncio activo lo use. El link vence el {{.Expires}}.</p>
-{{else}}<p>Este borrado {{.StateText}}.</p>{{with .Detail}}<p class="err">Motivo: {{.}}</p>{{end}}{{end}}
+{{else}}<p>Estado: {{.StateText}}.</p>{{with .Detail}}<p class="err">Motivo: {{.}}</p>{{end}}{{end}}
 </body></html>`)

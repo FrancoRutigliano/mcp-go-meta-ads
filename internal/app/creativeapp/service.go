@@ -85,32 +85,57 @@ func (s *Service) List(ctx context.Context, prefix string) ([]Listed, error) {
 	return out, nil
 }
 
+// Proposal es el pedido de borrado y si ya existía.
+type Proposal struct {
+	creative.Deletion
+	// AlreadyPending: el archivo ya tenía un pedido pendiente y se devuelve
+	// ese, con su motivo original, en vez de crear otro.
+	AlreadyPending bool
+}
+
 // ProposeDelete guarda el pedido de borrar un archivo. No borra nada: lo
-// borra Franco con su código. Rechaza si un anuncio activo lo usa.
-func (s *Service) ProposeDelete(ctx context.Context, key, reason string) (creative.Deletion, error) {
+// borra Franco con su código. Rechaza si un anuncio activo lo usa. Si el
+// archivo ya tiene un pedido pendiente, devuelve ese.
+func (s *Service) ProposeDelete(ctx context.Context, key, reason string) (Proposal, error) {
 	const op = "creativeapp.ProposeDelete"
 	if err := creative.ValidateKey(key); err != nil {
-		return creative.Deletion{}, invalid(op, err)
+		return Proposal{}, invalid(op, err)
 	}
 	obj, err := s.objects.Stat(ctx, key)
 	if err != nil {
-		return creative.Deletion{}, err
+		return Proposal{}, err
 	}
 	d, err := creative.NewDeletion(obj, reason, s.now())
 	if err != nil {
-		return creative.Deletion{}, invalid(op, err)
+		return Proposal{}, invalid(op, err)
 	}
 	if err := s.checkNotInUse(ctx, op, key); err != nil {
-		return creative.Deletion{}, err
+		return Proposal{}, err
 	}
 	if err := s.releaseExpired(ctx, key); err != nil {
-		return creative.Deletion{}, err
+		return Proposal{}, err
 	}
 	saved, err := s.store.CreateCreativeDeletion(ctx, d)
 	if errors.Is(err, creative.ErrAlreadyProposed) {
-		return creative.Deletion{}, invalid(op, err)
+		return s.pending(ctx, op, key)
 	}
-	return saved, err
+	if err != nil {
+		return Proposal{}, err
+	}
+	return Proposal{Deletion: saved}, nil
+}
+
+// pending devuelve el pedido pendiente del archivo.
+func (s *Service) pending(ctx context.Context, op, key string) (Proposal, error) {
+	d, ok, err := s.store.PendingCreativeDeletion(ctx, key)
+	if err != nil {
+		return Proposal{}, err
+	}
+	if !ok {
+		// Se resolvió entre el intento y la lectura: que Duet vuelva a proponer.
+		return Proposal{}, invalid(op, fmt.Errorf("%w: se acaba de resolver, proponelo de nuevo", creative.ErrAlreadyProposed))
+	}
+	return Proposal{Deletion: d, AlreadyPending: true}, nil
 }
 
 // Get lee un pedido (para la página de aprobación).

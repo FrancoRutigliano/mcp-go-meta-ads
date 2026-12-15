@@ -185,8 +185,9 @@ func TestProposeDelete_SavesPendingAndDeletesNothing(t *testing.T) {
 	if len(f.objects.deleted) != 0 || f.verifier.calls != 0 {
 		t.Fatal("proponer borró algo o pidió código")
 	}
-	if _, err := f.svc.ProposeDelete(context.Background(), "final/1/final.mp4", "otra vez"); !errors.Is(err, creative.ErrAlreadyProposed) {
-		t.Fatalf("segundo pedido: %v", err)
+	again, err := f.svc.ProposeDelete(context.Background(), "final/1/final.mp4", "otra vez")
+	if err != nil || !again.AlreadyPending || again.ID != d.ID || again.Reason != "no vendió en 10 días" || len(f.store.deletions) != 1 {
+		t.Fatalf("segundo pedido = %+v, %v; quiero el mismo pendiente", again, err)
 	}
 }
 
@@ -230,6 +231,9 @@ func TestProposeDelete_ReplacesAnExpiredPendingRequest(t *testing.T) {
 	f.now = t0.Add(49 * time.Hour)
 	if _, err := f.svc.ProposeDelete(ctx, "final/1/final.mp4", "r"); err != nil {
 		t.Fatalf("con el anterior vencido: %v", err)
+	}
+	if newer, _ := f.svc.ProposeDelete(ctx, "final/1/final.mp4", "r"); newer.ID == old.ID {
+		t.Fatal("devolvió el pedido vencido")
 	}
 	if f.store.deletions[old.ID].Status != creative.StatusExpired {
 		t.Fatalf("el viejo quedó %s", f.store.deletions[old.ID].Status)
