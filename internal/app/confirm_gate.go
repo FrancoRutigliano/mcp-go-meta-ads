@@ -44,6 +44,8 @@ func changeFor(p domain.Proposal) (guards.Change, error) {
 		return newCampaignChange(p)
 	case p.Kind == domain.ProposalCopyChange:
 		return copyChange(p)
+	case p.Kind == domain.ProposalNewAd:
+		return newAdChange(p)
 	case p.Kind == domain.ProposalBudget:
 		if p.Budget == nil {
 			return guards.Change{}, domain.NewError(domain.KindInvalidInput, op,

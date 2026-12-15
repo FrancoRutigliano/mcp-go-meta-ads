@@ -793,6 +793,24 @@ func (w *noopWriter) CreateAdSet(_ context.Context, in domain.NewAdSet) (string,
 	return "120000000000200", w.err
 }
 
+func (w *noopWriter) UploadAdImage(_ context.Context, name string, _ []byte) (string, error) {
+	w.calls++
+	return "hash-" + name, w.err
+}
+
+func (w *noopWriter) UploadAdVideo(context.Context, string, string) (string, error) {
+	w.calls++
+	return "990000000000001", w.err
+}
+
+func (w *noopWriter) VideoStatus(context.Context, string) (string, error) { return "ready", nil }
+
+func (w *noopWriter) CreateAd(_ context.Context, ad domain.NewAd) (string, error) {
+	w.calls++
+	w.copied = "new-ad-in:" + ad.AdSetID
+	return "120000000000400", w.err
+}
+
 func (w *noopWriter) CopyAdSet(_ context.Context, id, dest string) (string, error) {
 	w.calls++
 	w.copied = "adset:" + id + "->" + dest

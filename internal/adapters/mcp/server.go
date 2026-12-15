@@ -42,6 +42,9 @@ type Deps struct {
 	ProposeNewCampaign *app.ProposeNewCampaign
 	// ProposeCopyChange propone cambiar el texto de un anuncio.
 	ProposeCopyChange *app.ProposeCopyChange
+	// ProposeNewAd propone crear un anuncio pausado; nil si falta la página
+	// o Tiendanube.
+	ProposeNewAd *app.ProposeNewAd
 	// PixelStats cuenta visitas, carritos y compras del píxel. nil = no se publica.
 	PixelStats    *app.GetPixelStats
 	ProposeBudget *app.ProposeBudget
@@ -120,6 +123,9 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	}
 	if d.ProposeCopyChange != nil {
 		s.AddTool(proposeCopyChangeTool(), proposeCopyChangeHandler(d.ProposeCopyChange))
+	}
+	if d.ProposeNewAd != nil {
+		s.AddTool(proposeNewAdTool(), proposeNewAdHandler(d.ProposeNewAd))
 	}
 	s.AddTool(confirmActionTool(), confirmActionHandler(d.Confirm))
 

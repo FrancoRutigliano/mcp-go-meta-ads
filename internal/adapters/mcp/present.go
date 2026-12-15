@@ -24,6 +24,9 @@ func messageForError(err error) string {
 	if msg, ok := proposalMessage(err); ok {
 		return msg
 	}
+	if msg, ok := newAdMessage(err); ok {
+		return msg
+	}
 
 	switch domain.KindOf(err) {
 	case domain.KindUnauthorized:
@@ -474,6 +477,9 @@ func formatConfirmation(p domain.Proposal) string {
 	}
 	if p.Kind == domain.ProposalCopyChange {
 		return formatCopyChangeConfirmation(p)
+	}
+	if p.Kind == domain.ProposalNewAd {
+		return formatNewAdConfirmation(p)
 	}
 	if p.Kind == domain.ProposalAdSetStatus || p.Kind == domain.ProposalAdStatus {
 		return formatEntityStatusConfirmation(p)

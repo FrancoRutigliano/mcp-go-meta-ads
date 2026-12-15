@@ -37,6 +37,50 @@ type fakeWriter struct {
 
 	creativeID    string
 	gotCopyChange domain.CopyChange
+
+	// Anuncio nuevo.
+	uploads     []string // nombres de las imágenes subidas
+	videoURLs   []string
+	videoStates []string // lo que devuelve VideoStatus, en orden; vacío = ready
+	newAdID     string
+	gotNewAd    domain.NewAd
+	createAdErr error
+}
+
+func (w *fakeWriter) UploadAdImage(_ context.Context, name string, data []byte) (string, error) {
+	w.calls++
+	w.uploads = append(w.uploads, name)
+	if w.err != nil {
+		return "", w.err
+	}
+	return "hash-" + name, nil
+}
+
+func (w *fakeWriter) UploadAdVideo(_ context.Context, name, fileURL string) (string, error) {
+	w.calls++
+	w.videoURLs = append(w.videoURLs, fileURL)
+	if w.err != nil {
+		return "", w.err
+	}
+	return "990000000000001", nil
+}
+
+func (w *fakeWriter) VideoStatus(context.Context, string) (string, error) {
+	if len(w.videoStates) == 0 {
+		return "ready", nil
+	}
+	st := w.videoStates[0]
+	w.videoStates = w.videoStates[1:]
+	return st, nil
+}
+
+func (w *fakeWriter) CreateAd(_ context.Context, ad domain.NewAd) (string, error) {
+	w.calls++
+	w.gotNewAd = ad
+	if w.createAdErr != nil {
+		return "", w.createAdErr
+	}
+	return w.newAdID, nil
 }
 
 func (w *fakeWriter) CreateCampaign(_ context.Context, name string) (string, error) {

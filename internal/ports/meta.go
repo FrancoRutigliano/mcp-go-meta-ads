@@ -141,4 +141,18 @@ type MetaWriter interface {
 	// CreateAdSet crea el conjunto de una campaña nueva, pausado y optimizado
 	// para compras del píxel. Devuelve el id nuevo.
 	CreateAdSet(ctx context.Context, in domain.NewAdSet) (string, error)
+
+	// UploadAdImage sube una imagen a la cuenta y devuelve su hash.
+	UploadAdImage(ctx context.Context, name string, data []byte) (string, error)
+
+	// UploadAdVideo le pide a Meta que baje un video de una URL y devuelve su
+	// id. Meta lo procesa después (VideoStatus).
+	UploadAdVideo(ctx context.Context, name, fileURL string) (string, error)
+
+	// VideoStatus es el estado del procesamiento del video: ready,
+	// processing o error.
+	VideoStatus(ctx context.Context, videoID string) (string, error)
+
+	// CreateAd crea el creativo y el anuncio pausado. Devuelve el id del anuncio.
+	CreateAd(ctx context.Context, ad domain.NewAd) (string, error)
 }

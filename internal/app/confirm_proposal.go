@@ -26,6 +26,8 @@ type ConfirmProposal struct {
 	// adSets serializa leer y reescribir la segmentación de un mismo conjunto
 	// (Meta la reemplaza entera).
 	adSets *keyedLock
+	// newAds es lo que hace falta para crear anuncios; nil = no se crean.
+	newAds *NewAdSetup
 }
 
 // NewConfirmProposal construye el caso de uso con reloj real. El reader se usa
@@ -257,6 +259,9 @@ func (uc *ConfirmProposal) apply(ctx context.Context, p domain.Proposal) (create
 		return uc.applyNewCampaign(ctx, p)
 	case domain.ProposalCopyChange:
 		id, err := uc.applyCopyChange(ctx, p)
+		return created{ID: id}, err
+	case domain.ProposalNewAd:
+		id, err := uc.applyNewAd(ctx, p)
 		return created{ID: id}, err
 	default:
 		return created{}, domain.NewError(domain.KindInvalidInput, op,

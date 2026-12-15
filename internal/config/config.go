@@ -53,6 +53,8 @@ type Config struct {
 	Recovery RecoveryConfig
 	// Storage es el bucket de los creativos; apagado si falta.
 	Storage StorageConfig
+	// Identity es la página y la cuenta de Instagram de los anuncios nuevos.
+	Identity IdentityConfig
 	// PublicURL es la URL pública del servidor (PUBLIC_URL), sin barra final.
 	// Con ella se arman los links de la página de aprobación; vacía = apagada.
 	PublicURL string
@@ -123,6 +125,10 @@ func Load(getenv func(string) string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	identity, err := loadIdentity(getenv)
+	if err != nil {
+		return nil, err
+	}
 
 	return &Config{
 		AccessToken: token,
@@ -143,6 +149,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		PublicURL:          publicURL,
 		Recovery:           recoveryCfg,
 		Storage:            storageCfg,
+		Identity:           identity,
 	}, nil
 }
 
@@ -275,9 +282,9 @@ func intEnv(getenv func(string) string, key string, def int64) (int64, error) {
 // secreto (Constitución, Principio I).
 func (c *Config) String() string {
 	return fmt.Sprintf(
-		"Config{AccountID:%s APIVersion:%s Port:%s Endpoint:%s AccessToken:%s Registry:%s Approvals:%s Tiendanube:%s Recovery:%s Storage:%s}",
+		"Config{AccountID:%s APIVersion:%s Port:%s Endpoint:%s AccessToken:%s Registry:%s Approvals:%s Tiendanube:%s Recovery:%s Storage:%s Identity:%s}",
 		c.AccountID, c.APIVersion, c.Port, c.Endpoint, redact(c.AccessToken), registryState(c.DatabaseURL), approvalState(c.ApprovalTOTPSecret),
-		c.Tiendanube.state(), c.Recovery.state(), c.Storage.state(),
+		c.Tiendanube.state(), c.Recovery.state(), c.Storage.state(), c.Identity.state(),
 	)
 }
 

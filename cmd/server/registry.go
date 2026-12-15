@@ -45,7 +45,11 @@ type registryParts struct {
 	// las variables S3_* o la página de aprobación.
 	creatives     *creativeapp.Service
 	creativeLinks mcpadapter.CreativeLinks
-	close         func()
+	// objects es el bucket (nil si está apagado) y linker registra qué
+	// anuncio usa cada archivo (nil sin base).
+	objects ports.ObjectStore
+	linker  app.CreativeLinker
+	close   func()
 }
 
 // buildRegistry abre la base del registro y aplica las migraciones. Sin
@@ -74,7 +78,7 @@ func buildRegistry(cfg *config.Config, stock ports.StockChecker, ads registryapp
 	gate := guards.New(guards.Deps{Recs: store, Spend: store, Claimer: store, Stock: stock, Log: store},
 		cfg.Timezone, time.Now)
 	slog.Info("registro compartido listo", "timezone", cfg.Timezone.String(), "approvals", mode)
-	parts := registryParts{svc: svc, gate: gate, brake: store, close: func() {
+	parts := registryParts{svc: svc, gate: gate, brake: store, linker: store, close: func() {
 		if err := db.Close(); err != nil {
 			slog.Error("no se pudo cerrar la base del registro", "error", err)
 		}
@@ -106,9 +110,9 @@ func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres
 		opts = append(opts, approvalweb.WithRecovery(rec))
 		parts.recovery, parts.recoveryLinks = rec, links
 	}
-	if cr := buildCreatives(cfg, store, verifier, ads); cr != nil {
+	if cr, objects := buildCreatives(cfg, store, verifier, ads); cr != nil {
 		opts = append(opts, approvalweb.WithCreatives(cr))
-		parts.creatives, parts.creativeLinks = cr, links
+		parts.creatives, parts.creativeLinks, parts.objects = cr, links, objects
 	}
 	parts.pages = approvalweb.NewHandler(signer, svc, cfg.PublicURL, slog.Default(), opts...)
 	parts.links = links

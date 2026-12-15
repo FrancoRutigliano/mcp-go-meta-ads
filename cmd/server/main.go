@@ -109,6 +109,7 @@ func main() {
 		ProposeDuplicate:   app.NewProposeDuplicate(reader, proposals),
 		ProposeNewCampaign: app.NewProposeNewCampaign(reader, proposals, cfg.AccountID),
 		ProposeCopyChange:  app.NewProposeCopyChange(reader, proposals),
+		ProposeNewAd:       buildNewAds(cfg, reader, proposals, confirm, storeSvc, reg),
 		PixelStats:         app.NewGetPixelStats(reader),
 		ProposeBudget:      proposeBudget,
 		Confirm:            confirm,
