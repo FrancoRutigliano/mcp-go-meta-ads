@@ -1,0 +1,39 @@
+package config
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func recoveryEnv(kv map[string]string) func(string) string {
+	return func(k string) string { return kv[k] }
+}
+
+func TestLoadRecovery(t *testing.T) {
+	off, err := loadRecovery(recoveryEnv(nil))
+	if err != nil || off.Enabled() || off.DailyCap != 100 {
+		t.Fatalf("apagado = %+v, %v", off, err)
+	}
+	on, err := loadRecovery(recoveryEnv(map[string]string{"RESEND_API_KEY": "re_x", "RECOVERY_FROM_EMAIL": "Más Hats <hola@mashats.com>", "RECOVERY_DAILY_CAP": "40"}))
+	if err != nil || !on.Enabled() || on.DailyCap != 40 {
+		t.Fatalf("prendido = %+v, %v", on, err)
+	}
+	if strings.Contains(on.state(), "re_x") {
+		t.Fatal("el estado no muestra la clave")
+	}
+	bad := map[string]map[string]string{
+		"sólo la clave": {"RESEND_API_KEY": "re_x"},
+		"from inválido": {"RESEND_API_KEY": "re_x", "RECOVERY_FROM_EMAIL": "no es mail"},
+		"tope cero":     {"RECOVERY_DAILY_CAP": "0"},
+		"tope enorme":   {"RECOVERY_DAILY_CAP": "5000"},
+	}
+	for name, env := range bad {
+		if _, err := loadRecovery(recoveryEnv(env)); err == nil {
+			t.Errorf("%s: tendría que fallar", name)
+		}
+	}
+	if _, err := loadRecovery(recoveryEnv(map[string]string{"RECOVERY_FROM_EMAIL": "a@b.com"})); !errors.Is(err, ErrRecoveryIncomplete) {
+		t.Fatalf("sólo el from: %v", err)
+	}
+}
