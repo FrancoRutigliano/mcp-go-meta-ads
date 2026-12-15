@@ -3,6 +3,7 @@ package approvalweb
 import (
 	"context"
 	"errors"
+	"html/template"
 	"net/http"
 	"strconv"
 	"strings"
@@ -28,6 +29,8 @@ type Recovery interface {
 	Get(ctx context.Context, id int64) (recovery.Email, error)
 	Approve(ctx context.Context, id int64, proof string) (recovery.Email, error)
 	Unsubscribe(ctx context.Context, emailID int64) (string, error)
+	// Preview es el mail armado tal cual va a llegar, ya escapado.
+	Preview(e recovery.Email) (template.HTML, error)
 }
 
 // Option agrega páginas opcionales al handler.
@@ -57,6 +60,11 @@ func (h *handler) approveEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := emailView(e, token, link)
+	if view.Preview, err = h.recovery.Preview(e); err != nil {
+		h.log.Error("vista previa del mail de recuperación", "mail_id", link.ID, "error", err)
+		h.failEmail(w, err)
+		return
+	}
 	if r.Method == http.MethodGet || !view.Pending {
 		render(w, http.StatusOK, emailTmpl, view)
 		return
@@ -117,7 +125,7 @@ func emailMessage(err error) string {
 type emailPage struct {
 	IDText    string
 	Rows      []row
-	Body      string
+	Preview   template.HTML
 	Pending   bool
 	StateText string
 	Token     string
@@ -143,12 +151,12 @@ func emailView(e recovery.Email, token string, link Link) emailPage {
 	rows := []row{
 		{"Para", strings.TrimSpace(e.ContactName + " <" + e.To + ">")},
 		{"Carrito", strconv.FormatInt(e.CheckoutID, 10) + " · " + pesosWord(domain.Money{Cents: e.CheckoutTotal})},
-		{"Productos", strings.Join(e.Products, ", ")},
+		{"Productos", strings.Join(e.ProductNames(), ", ")},
 		{"Cupón", coupon},
 		{"Asunto", e.Subject},
 	}
 	return emailPage{
-		IDText: strconv.FormatInt(e.ID, 10), Rows: rows, Body: e.Body,
+		IDText: strconv.FormatInt(e.ID, 10), Rows: rows,
 		Pending: e.Status == recovery.StatusPending, StateText: emailStatusLabels[e.Status],
 		Token: token, Expires: link.ExpiresAt.In(argentina).Format("02/01 15:04"),
 	}
@@ -177,9 +185,8 @@ var (
 <h1>Mail de recuperación #{{.IDText}}</h1>
 {{with .Error}}<p class="err">{{.}}</p>{{end}}
 <dl>{{range .Rows}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>
-<p class="note">Cuerpo del mail:</p>
-<pre style="white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #8886;border-radius:.5rem;padding:.7rem;font:inherit">{{.Body}}</pre>
-<p class="note">Al final se agrega el link para darse de baja.</p>
+<p class="note">Así le llega el mail:</p>
+<div style="border:1px solid #8886;border-radius:.5rem;overflow:hidden;margin:.5rem 0 1rem">{{.Preview}}</div>
 {{if .Pending}}<form method="post" action="` + PathRecoveryEmail + `">
 <input type="hidden" name="t" value="{{.Token}}">
 <label for="code">Código de Google Authenticator</label>

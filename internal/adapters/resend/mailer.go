@@ -44,12 +44,12 @@ func newWithBaseURL(apiKey, from, base string) (*Mailer, error) {
 	return m, nil
 }
 
-// Send manda el mail en texto plano, con el pedido de baja en un clic
+// Send manda el mail con diseño y su versión en texto, con el pedido de baja en un clic
 // (RFC 8058). Un 4xx de Resend (menos 409, un envío en curso con la misma
 // llave) es un rechazo seguro: el mail no salió. Lo demás deja la duda.
 func (m *Mailer) Send(ctx context.Context, out ports.OutgoingMail) (string, error) {
 	req := &resendsdk.SendEmailRequest{
-		From: m.from, To: []string{out.To}, Subject: out.Subject, Text: out.Text,
+		From: m.from, To: []string{out.To}, Subject: out.Subject, Text: out.Text, Html: out.HTML,
 		Headers: map[string]string{
 			"List-Unsubscribe":      "<" + out.UnsubscribeURL + ">",
 			"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",

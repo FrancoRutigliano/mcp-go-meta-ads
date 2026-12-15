@@ -6,14 +6,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mashats/meta-ads-manager/internal/domain"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 )
 
 func pendingEmail(checkoutID int64, at time.Time) recovery.Email {
 	return recovery.Email{CheckoutID: checkoutID, To: "ana@example.com", ContactName: "Ana", Subject: "Tu carrito",
-		Body: "Hola", CouponID: 5, CheckoutURL: "https://tienda/c", CheckoutTotal: 2990050,
-		Products: []string{"Aros Flor rojo"}, Status: recovery.StatusPending, CreatedAt: at}
+		Body: "Hola", CouponID: 5, CheckoutURL: "https://tienda/c",
+		CheckoutSubtotal: 1690050, CheckoutShipping: 1300000, CheckoutTotal: 2990050,
+		Items: []recovery.Item{{ProductID: 1, Name: "Aros Flor rojo", Variant: "Rojo", Quantity: 1,
+			Price: domain.Money{Cents: 1690050}, ImageURL: "https://cdn/aros.jpg"}}, Status: recovery.StatusPending, CreatedAt: at}
 }
 
 func TestRecoveryEmail_RoundTripOnePerCheckoutAndConditionalUpdate(t *testing.T) {
@@ -25,7 +28,8 @@ func TestRecoveryEmail_RoundTripOnePerCheckoutAndConditionalUpdate(t *testing.T)
 		t.Fatal(err)
 	}
 	got, err := s.GetRecoveryEmail(ctx, e.ID)
-	if err != nil || got.CheckoutTotal != 2990050 || got.Products[0] != "Aros Flor rojo" || got.Status != recovery.StatusPending || got.CouponID != 5 {
+	if err != nil || got.CheckoutTotal != 2990050 || got.CheckoutSubtotal != 1690050 || got.CheckoutShipping != 1300000 ||
+		got.Items[0] != pendingEmail(7, at).Items[0] || got.Status != recovery.StatusPending || got.CouponID != 5 {
 		t.Fatalf("ida y vuelta = %+v, err = %v", got, err)
 	}
 	if _, err := s.CreateRecoveryEmail(ctx, pendingEmail(7, at)); !errors.Is(err, recovery.ErrAlreadyProposed) {
@@ -72,5 +76,23 @@ func TestUnsubscribe_IsIdempotent(t *testing.T) {
 	}
 	if ok, err := s.IsUnsubscribed(ctx, "ana@example.com"); err != nil || !ok {
 		t.Fatalf("después de la baja: %v %v", ok, err)
+	}
+}
+
+func TestDecodeItems_ReadsRowsSavedBeforeMigration7(t *testing.T) {
+	items, err := decodeItems([]byte(`["Aros Flor rojo","Boina"]`))
+	if err != nil || len(items) != 2 || items[1].Name != "Boina" {
+		t.Fatalf("nombres sueltos = %+v, err = %v", items, err)
+	}
+	if _, err := decodeItems([]byte(`{"x":1}`)); err == nil {
+		t.Fatal("un objeto no es una lista de productos")
+	}
+	enc, err := encodeItems([]recovery.Item{{Name: "Boina", Quantity: 2, Price: domain.Money{Cents: 100}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := decodeItems([]byte(enc))
+	if err != nil || back[0].Name != "Boina" || back[0].Quantity != 2 || back[0].Price.Cents != 100 {
+		t.Fatalf("ida y vuelta = %+v, err = %v", back, err)
 	}
 }

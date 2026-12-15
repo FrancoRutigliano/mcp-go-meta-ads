@@ -117,3 +117,40 @@ func TestAssignCoupon_PostsCouponIDAndMapsMissingScope(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestGetCheckout_ReadsPhotoVariantSubtotalAndShipping(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"id":5,"contact_email":"ana@example.com","subtotal":"34900.00","shipping_cost_customer":"13000.00",
+"total":"47900.00","abandoned_checkout_url":"https://www.mashats.com.ar/checkout/v3/proxy/5/tok","created_at":"2026-12-15T14:02:30+00:00",
+"completed_at":null,"products":[
+ {"product_id":1,"name":"Gorro Roma","quantity":1,"price":"34900.00","variant_values":["M"," Visón "],"image":{"src":"//acdn.example/gorro.jpg"}},
+ {"product_id":2,"name":"Aros","quantity":1,"price":"0","variant_values":[],"image":{"src":"javascript:alert(1)"}},
+ {"product_id":3,"name":"Boina","quantity":1,"price":"0","image":null}]}`)
+	})
+	co, err := c.GetCheckout(context.Background(), 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if co.Subtotal.Cents != 3490000 || co.Shipping.Cents != 1300000 || co.Total.Cents != 4790000 {
+		t.Fatalf("montos = %+v %+v %+v", co.Subtotal, co.Shipping, co.Total)
+	}
+	if it := co.Items[0]; it.Variant != "M / Visón" || it.ImageURL != "https://acdn.example/gorro.jpg" {
+		t.Fatalf("gorro = %+v", it)
+	}
+	if co.Items[1].ImageURL != "" || co.Items[2].ImageURL != "" || co.Items[1].Variant != "" {
+		t.Fatalf("una foto que no es https no pasa: %+v", co.Items[1:])
+	}
+}
+
+func TestStoreLogo_AddsHTTPSToSchemelessURLs(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/123/store" || r.URL.Query().Get("fields") != "logo" {
+			t.Errorf("url = %s", r.URL)
+		}
+		fmt.Fprint(w, `{"logo":"//cdn.example/logo.png?0"}`)
+	})
+	got, err := c.StoreLogo(context.Background())
+	if err != nil || got != "https://cdn.example/logo.png?0" {
+		t.Fatalf("logo = %q, err = %v", got, err)
+	}
+}

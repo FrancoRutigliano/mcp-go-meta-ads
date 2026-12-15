@@ -79,8 +79,8 @@ func (d Draft) Normalize() Draft {
 	return d
 }
 
-// Validate revisa el borrador contra el carrito: el cuerpo tiene que llevar el
-// link para volver al carrito.
+// Validate revisa el borrador contra el carrito. El link para volver al
+// carrito no hace falta en el cuerpo: lo pone la plantilla en el botón.
 func (d Draft) Validate(c Checkout) error {
 	switch {
 	case d.CheckoutID <= 0:
@@ -99,8 +99,6 @@ func (d Draft) Validate(c Checkout) error {
 		return fmt.Errorf("%w: el id del cupón no es válido", ErrInvalidDraft)
 	case c.RecoveryURL == "":
 		return fmt.Errorf("%w: el carrito no tiene link para volver", ErrNotRecoverable)
-	case !strings.Contains(d.Body, c.RecoveryURL):
-		return fmt.Errorf("%w: el cuerpo tiene que incluir el link exacto para volver al carrito (%s)", ErrInvalidDraft, c.RecoveryURL)
 	}
 	return nil
 }
@@ -117,24 +115,27 @@ func NormalizeAddress(raw string) string {
 
 // Email es un mail de recuperación, desde que se propone hasta que sale.
 type Email struct {
-	ID            int64
-	CheckoutID    int64
-	To            string
-	ContactName   string
-	Subject       string
-	Body          string
-	CouponID      int64
-	CheckoutURL   string
-	CheckoutTotal int64 // centavos de pesos
-	Products      []string
-	Status        Status
-	CreatedAt     time.Time
-	ApprovedBy    string
-	ApprovedAt    *time.Time
-	AttemptedAt   *time.Time
-	SentAt        *time.Time
-	ProviderID    string // id del mail en Resend
-	Detail        string // por qué no salió, si no salió
+	ID          int64
+	CheckoutID  int64
+	To          string
+	ContactName string
+	Subject     string
+	Body        string
+	CouponID    int64
+	CheckoutURL string
+	// Foto del carrito al proponer: el mail que sale es el que Franco vio.
+	CheckoutSubtotal int64 // centavos de pesos
+	CheckoutShipping int64 // centavos de pesos
+	CheckoutTotal    int64 // centavos de pesos
+	Items            []Item
+	Status           Status
+	CreatedAt        time.Time
+	ApprovedBy       string
+	ApprovedAt       *time.Time
+	AttemptedAt      *time.Time
+	SentAt           *time.Time
+	ProviderID       string // id del mail en Resend
+	Detail           string // por qué no salió, si no salió
 }
 
 // Expired dice si la propuesta pendiente venció.
@@ -144,15 +145,21 @@ func (e Email) Expired(now time.Time) bool {
 
 // NewEmail arma la propuesta pendiente a partir del carrito y el borrador.
 func NewEmail(c Checkout, d Draft, now time.Time) Email {
-	names := make([]string, 0, len(c.Items))
-	for _, it := range c.Items {
-		names = append(names, it.Name)
-	}
 	return Email{
 		CheckoutID: c.ID, To: NormalizeAddress(c.ContactEmail), ContactName: c.ContactName,
 		Subject: d.Subject, Body: d.Body, CouponID: d.CouponID, CheckoutURL: c.RecoveryURL,
-		CheckoutTotal: c.Total.Cents, Products: names, Status: StatusPending, CreatedAt: now,
+		CheckoutSubtotal: c.Subtotal.Cents, CheckoutShipping: c.Shipping.Cents, CheckoutTotal: c.Total.Cents,
+		Items: append([]Item(nil), c.Items...), Status: StatusPending, CreatedAt: now,
 	}
+}
+
+// ProductNames son los nombres de los productos, con la variante si tiene.
+func (e Email) ProductNames() []string {
+	names := make([]string, 0, len(e.Items))
+	for _, it := range e.Items {
+		names = append(names, it.Label())
+	}
+	return names
 }
 
 // WithStatus devuelve una copia en el estado nuevo, con el detalle dado.

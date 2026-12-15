@@ -67,8 +67,12 @@ func (s *Service) send(ctx context.Context, e recovery.Email) (recovery.Email, e
 			return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, "Tiendanube no asignó el cupón: "+err.Error()))
 		}
 	}
+	msg, err := s.Render(sending)
+	if err != nil {
+		return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, err.Error()))
+	}
 	providerID, err := s.mailer.Send(ctx, ports.OutgoingMail{
-		To: sending.To, Subject: sending.Subject, Text: s.text(sending),
+		To: sending.To, Subject: sending.Subject, Text: msg.Text, HTML: msg.HTML,
 		UnsubscribeURL: s.links.Unsubscribe(sending.ID), IdempotencyKey: "recovery-email-" + strconv.FormatInt(sending.ID, 10),
 	})
 	switch {
@@ -111,10 +115,6 @@ func (s *Service) finish(ctx context.Context, e recovery.Email) (recovery.Email,
 		return e, fmt.Errorf("el mail quedó en estado %s pero no se pudo guardar: %w", e.Status, err)
 	}
 	return e, nil
-}
-
-func (s *Service) text(e recovery.Email) string {
-	return e.Body + unsubscribeFooter + s.links.Unsubscribe(e.ID)
 }
 
 // checkDailyCap rechaza si hoy ya salieron DailyCap mails.

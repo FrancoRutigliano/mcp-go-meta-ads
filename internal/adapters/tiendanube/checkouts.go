@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -15,12 +16,14 @@ import (
 )
 
 // checkoutDTO toma del carrito sólo lo que necesita el mail de recuperación:
-// contacto, productos, total, link y fechas. Ni dirección, ni teléfono, ni
-// documento.
+// contacto, productos (con foto y variante), montos, link y fechas. Ni
+// dirección, ni teléfono, ni documento.
 type checkoutDTO struct {
 	ID                   int64           `json:"id"`
 	ContactName          string          `json:"contact_name"`
 	ContactEmail         string          `json:"contact_email"`
+	Subtotal             string          `json:"subtotal"`
+	ShippingCost         string          `json:"shipping_cost_customer"`
 	Total                string          `json:"total"`
 	AbandonedCheckoutURL string          `json:"abandoned_checkout_url"`
 	CreatedAt            string          `json:"created_at"`
@@ -32,6 +35,11 @@ type checkoutDTO struct {
 		Name      string `json:"name"`
 		Quantity  int    `json:"quantity"`
 		Price     string `json:"price"`
+		// VariantValues: ["M", "Negro"]. Viene vacío si no tiene variantes.
+		VariantValues []string `json:"variant_values"`
+		Image         *struct {
+			Src string `json:"src"`
+		} `json:"image"`
 	} `json:"products"`
 }
 
@@ -103,23 +111,72 @@ func (d checkoutDTO) toDomain() (recovery.Checkout, error) {
 		RecoveryURL: strings.TrimSpace(d.AbandonedCheckoutURL), CreatedAt: created, CompletedAt: completed,
 		NotifiedByStore: d.WasNotified,
 	}
-	if d.Total != "" {
-		if co.Total, err = store.ParseAmount(d.Total); err != nil {
+	for _, a := range []struct {
+		raw string
+		dst *domain.Money
+	}{{d.Subtotal, &co.Subtotal}, {d.ShippingCost, &co.Shipping}, {d.Total, &co.Total}} {
+		if *a.dst, err = checkoutAmount(a.raw); err != nil {
 			return recovery.Checkout{}, err
 		}
 	}
 	for _, p := range d.Products {
-		var price domain.Money
-		if p.Price != "" {
-			if price, err = store.ParseAmount(p.Price); err != nil {
-				return recovery.Checkout{}, err
-			}
+		price, err := checkoutAmount(p.Price)
+		if err != nil {
+			return recovery.Checkout{}, err
 		}
-		co.Items = append(co.Items, recovery.Item{
-			ProductID: p.ProductID, VariantID: p.VariantID, Name: p.Name, Quantity: p.Quantity, Price: price,
-		})
+		item := recovery.Item{
+			ProductID: p.ProductID, VariantID: p.VariantID, Name: strings.TrimSpace(p.Name), Quantity: p.Quantity, Price: price,
+			Variant: variantLabel(p.VariantValues),
+		}
+		if p.Image != nil {
+			item.ImageURL = httpsURL(p.Image.Src)
+		}
+		co.Items = append(co.Items, item)
 	}
 	return co, nil
+}
+
+func checkoutAmount(raw string) (domain.Money, error) {
+	if strings.TrimSpace(raw) == "" {
+		return domain.Money{}, nil
+	}
+	return store.ParseAmount(raw)
+}
+
+func variantLabel(values []string) string {
+	parts := make([]string, 0, len(values))
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			parts = append(parts, v)
+		}
+	}
+	return strings.Join(parts, " / ")
+}
+
+// httpsURL devuelve la URL sólo si es https (Tiendanube a veces la da sin
+// esquema: //cdn...). Cualquier otra cosa se descarta: va a un mail.
+func httpsURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if strings.HasPrefix(raw, "//") {
+		raw = "https:" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return ""
+	}
+	return u.String()
+}
+
+// StoreLogo devuelve el logo de la tienda (https), para el encabezado del mail.
+func (c *Client) StoreLogo(ctx context.Context) (string, error) {
+	const op = "tiendanube.StoreLogo"
+	var s struct {
+		Logo string `json:"logo"`
+	}
+	if err := c.get(ctx, op, "/store", url.Values{"fields": {"logo"}}, &s); err != nil {
+		return "", err
+	}
+	return httpsURL(s.Logo), nil
 }
 
 func parseCheckoutTime(raw string) (time.Time, error) {

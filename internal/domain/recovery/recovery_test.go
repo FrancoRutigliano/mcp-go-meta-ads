@@ -65,13 +65,12 @@ func TestDraftValidate(t *testing.T) {
 		t.Fatalf("válido: %v", err)
 	}
 	bad := map[string]Draft{
-		"sin asunto":          {CheckoutID: 9, Body: ok.Body},
-		"asunto con salto":    {CheckoutID: 9, Subject: "a\nb", Body: ok.Body},
-		"asunto largo":        {CheckoutID: 9, Subject: strings.Repeat("a", 151), Body: ok.Body},
-		"sin cuerpo":          {CheckoutID: 9, Subject: "x"},
-		"sin link al carrito": {CheckoutID: 9, Subject: "x", Body: "Hola Ana"},
-		"cupón negativo":      {CheckoutID: 9, Subject: "x", Body: ok.Body, CouponID: -1},
-		"sin carrito":         {Subject: "x", Body: ok.Body},
+		"sin asunto":       {CheckoutID: 9, Body: ok.Body},
+		"asunto con salto": {CheckoutID: 9, Subject: "a\nb", Body: ok.Body},
+		"asunto largo":     {CheckoutID: 9, Subject: strings.Repeat("a", 151), Body: ok.Body},
+		"sin cuerpo":       {CheckoutID: 9, Subject: "x"},
+		"cupón negativo":   {CheckoutID: 9, Subject: "x", Body: ok.Body, CouponID: -1},
+		"sin carrito":      {Subject: "x", Body: ok.Body},
 	}
 	for name, d := range bad {
 		if err := d.Validate(c); !errors.Is(err, ErrInvalidDraft) {
@@ -113,10 +112,30 @@ func TestNewEmailAndExpiry(t *testing.T) {
 	c := cart(9, 29900, Item{ProductID: 1, Name: "Aros Flor rojo", Quantity: 1})
 	c.ContactEmail = "Ana@Example.com"
 	e := NewEmail(c, Draft{CheckoutID: 9, Subject: "s", Body: "b", CouponID: 7}, now)
-	if e.To != "ana@example.com" || e.Status != StatusPending || e.CheckoutTotal != 2990000 || e.Products[0] != "Aros Flor rojo" || e.CouponID != 7 {
+	if e.To != "ana@example.com" || e.Status != StatusPending || e.CheckoutTotal != 2990000 || e.Items[0].Name != "Aros Flor rojo" || e.ProductNames()[0] != "Aros Flor rojo" || e.CouponID != 7 {
 		t.Fatalf("mail = %+v", e)
 	}
 	if e.Expired(now.Add(47*time.Hour)) || !e.Expired(now.Add(48*time.Hour)) {
 		t.Fatal("la propuesta vence a las 48 horas")
+	}
+}
+
+func TestDraftValidate_LinkGoesInTheButtonNotTheBody(t *testing.T) {
+	c := cart(9, 1)
+	if err := (Draft{CheckoutID: 9, Subject: "x", Body: "Hola Ana"}).Validate(c); err != nil {
+		t.Fatalf("sin link en el cuerpo: %v", err)
+	}
+	c.RecoveryURL = ""
+	if err := (Draft{CheckoutID: 9, Subject: "x", Body: "Hola Ana"}).Validate(c); !errors.Is(err, ErrNotRecoverable) {
+		t.Fatalf("carrito sin link: err = %v", err)
+	}
+}
+
+func TestItemLabel_AddsTheVariant(t *testing.T) {
+	if got := (Item{Name: "Boina", Variant: "M / Negro"}).Label(); got != "Boina (M / Negro)" {
+		t.Errorf("con variante = %q", got)
+	}
+	if got := (Item{Name: "Boina"}).Label(); got != "Boina" {
+		t.Errorf("sin variante = %q", got)
 	}
 }

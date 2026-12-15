@@ -18,7 +18,8 @@ type CheckoutGateway interface {
 type OutgoingMail struct {
 	To             string
 	Subject        string
-	Text           string
+	Text           string // versión sin diseño
+	HTML           string // versión con diseño
 	UnsubscribeURL string // va en List-Unsubscribe
 	IdempotencyKey string // el mismo pedido no sale dos veces
 }

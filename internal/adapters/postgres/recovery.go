@@ -21,21 +21,23 @@ var _ ports.RecoveryStore = (*Store)(nil)
 const uniqueViolation = "23505"
 
 const recoveryColumns = `id, checkout_id, recipient, contact_name, subject, body, coupon_id, checkout_url,
- (checkout_total * 100)::bigint, products, status, created_at, approved_by, approved_at, attempted_at, sent_at,
+ (checkout_subtotal * 100)::bigint, (checkout_shipping * 100)::bigint, (checkout_total * 100)::bigint, products, status, created_at, approved_by, approved_at, attempted_at, sent_at,
  provider_id, detail`
 
 // CreateRecoveryEmail guarda la propuesta pendiente.
 func (s *Store) CreateRecoveryEmail(ctx context.Context, e recovery.Email) (recovery.Email, error) {
 	const op = "postgres.CreateRecoveryEmail"
-	products, err := json.Marshal(nonNil(e.Products))
+	products, err := encodeItems(e.Items)
 	if err != nil {
 		return recovery.Email{}, dbErr(op, err)
 	}
 	err = s.db.QueryRowContext(ctx, `INSERT INTO recovery_emails
- (checkout_id, recipient, contact_name, subject, body, coupon_id, checkout_url, checkout_total, products, status, created_at)
- VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+ (checkout_id, recipient, contact_name, subject, body, coupon_id, checkout_url,
+  checkout_subtotal, checkout_shipping, checkout_total, products, status, created_at)
+ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
 		e.CheckoutID, e.To, e.ContactName, e.Subject, e.Body, e.CouponID, e.CheckoutURL,
-		numeric(domain.Money{Cents: e.CheckoutTotal}), string(products), string(e.Status), e.CreatedAt).Scan(&e.ID)
+		numeric(domain.Money{Cents: e.CheckoutSubtotal}), numeric(domain.Money{Cents: e.CheckoutShipping}),
+		numeric(domain.Money{Cents: e.CheckoutTotal}), products, string(e.Status), e.CreatedAt).Scan(&e.ID)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
 		return recovery.Email{}, recovery.ErrAlreadyProposed
@@ -136,21 +138,58 @@ func scanRecoveryEmail(row rowScanner) (recovery.Email, error) {
 		products []byte
 	)
 	err := row.Scan(&e.ID, &e.CheckoutID, &e.To, &e.ContactName, &e.Subject, &e.Body, &e.CouponID, &e.CheckoutURL,
-		&e.CheckoutTotal, &products, &status, &e.CreatedAt, &e.ApprovedBy, &e.ApprovedAt, &e.AttemptedAt, &e.SentAt,
+		&e.CheckoutSubtotal, &e.CheckoutShipping, &e.CheckoutTotal, &products, &status, &e.CreatedAt, &e.ApprovedBy, &e.ApprovedAt, &e.AttemptedAt, &e.SentAt,
 		&e.ProviderID, &e.Detail)
 	if err != nil {
 		return recovery.Email{}, err
 	}
-	if err := json.Unmarshal(products, &e.Products); err != nil {
-		return recovery.Email{}, fmt.Errorf("productos ilegibles: %w", err)
+	if e.Items, err = decodeItems(products); err != nil {
+		return recovery.Email{}, err
 	}
 	e.Status = recovery.Status(status)
 	return e, nil
 }
 
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
+// itemRow es un producto del carrito guardado en la columna products.
+type itemRow struct {
+	ProductID  int64  `json:"product_id"`
+	VariantID  int64  `json:"variant_id,omitempty"`
+	Name       string `json:"name"`
+	Variant    string `json:"variant,omitempty"`
+	Quantity   int    `json:"quantity"`
+	PriceCents int64  `json:"price_cents"`
+	ImageURL   string `json:"image_url,omitempty"`
+}
+
+func encodeItems(items []recovery.Item) (string, error) {
+	rows := make([]itemRow, 0, len(items))
+	for _, it := range items {
+		rows = append(rows, itemRow{ProductID: it.ProductID, VariantID: it.VariantID, Name: it.Name, Variant: it.Variant,
+			Quantity: it.Quantity, PriceCents: it.Price.Cents, ImageURL: it.ImageURL})
 	}
-	return s
+	b, err := json.Marshal(rows)
+	return string(b), err
+}
+
+// decodeItems lee los productos. Antes de la migración 00007 se guardaban
+// sólo los nombres: esas filas se leen como productos sin precio ni foto.
+func decodeItems(raw []byte) ([]recovery.Item, error) {
+	var rows []itemRow
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		var names []string
+		if json.Unmarshal(raw, &names) != nil {
+			return nil, fmt.Errorf("productos ilegibles: %w", err)
+		}
+		items := make([]recovery.Item, 0, len(names))
+		for _, n := range names {
+			items = append(items, recovery.Item{Name: n})
+		}
+		return items, nil
+	}
+	items := make([]recovery.Item, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, recovery.Item{ProductID: r.ProductID, VariantID: r.VariantID, Name: r.Name, Variant: r.Variant,
+			Quantity: r.Quantity, Price: domain.Money{Cents: r.PriceCents}, ImageURL: r.ImageURL})
+	}
+	return items, nil
 }

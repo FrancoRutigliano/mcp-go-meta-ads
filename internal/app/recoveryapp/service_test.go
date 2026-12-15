@@ -271,10 +271,11 @@ func TestPropose_Refusals(t *testing.T) {
 			r.store.unsub["ana@example.com"] = true
 			return draft()
 		},
-		"sin link al carrito": func(rig) recovery.Draft {
-			d := draft()
-			d.Body = "Hola Ana"
-			return d
+		"carrito sin link": func(r rig) recovery.Draft {
+			c := r.carts.carts[7]
+			c.RecoveryURL = ""
+			r.carts.carts[7] = c
+			return draft()
 		},
 		"segundo mail": func(r rig) recovery.Draft {
 			r.propose(t)
@@ -323,7 +324,7 @@ func TestApprove_SendsOnceWithUnsubscribeAndRecordsIt(t *testing.T) {
 		t.Fatal("el envío no quedó guardado")
 	}
 	m := r.mailer.sent[0]
-	if m.To != "ana@example.com" || !strings.Contains(m.Text, cartURL) || !strings.Contains(m.Text, "date de baja acá: "+m.UnsubscribeURL) ||
+	if m.To != "ana@example.com" || !strings.Contains(m.HTML, "Terminar mi compra") || !strings.Contains(m.Text, cartURL) || !strings.Contains(m.Text, "date de baja acá: "+m.UnsubscribeURL) ||
 		m.IdempotencyKey != "recovery-email-1" {
 		t.Fatalf("mail enviado = %+v", m)
 	}

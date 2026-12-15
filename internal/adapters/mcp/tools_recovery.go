@@ -2,8 +2,6 @@ package mcp
 
 import (
 	"context"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -57,14 +55,16 @@ func abandonedCheckoutsHandler(svc *recoveryapp.Service) server.ToolHandlerFunc 
 func proposeRecoveryEmailTool() mcp.Tool {
 	return newTool("propose_checkout_recovery_email",
 		"Propone un mail para recuperar un carrito abandonado. NO manda nada: lo guarda como pendiente y devuelve el link "+
-			"donde Franco lo revisa y lo aprueba con su código; recién ahí sale (con Resend). Escribí el asunto y el cuerpo "+
-			"personalizados con el nombre, los productos que dejó y el link exacto para volver al carrito (abandoned_checkout_url "+
-			"de tn_get_abandoned_checkouts): sin ese link se rechaza. Los montos van con la palabra pesos. El link de baja se agrega solo. "+
+			"donde Franco lo revisa y lo aprueba con su código; recién ahí sale (con Resend). El servidor lo arma con el diseño de "+
+			"la tienda: logo, saludo con el primer nombre (\"¿Te olvidaste de algo, Ana?\"), tu texto, cada producto con foto, "+
+			"variante y precio, subtotal, envío y total en pesos, el botón \"Terminar mi compra\" con el link al carrito y el link "+
+			"de baja. Vos escribís sólo el asunto y el texto: uno a tres párrafos cortos en texto plano, sin saludo (ya va arriba), "+
+			"sin link y sin repetir la lista de productos. Si nombrás montos, con la palabra pesos. "+
 			"Un mail por carrito, nunca se reenvía. Responde JSON {ok, data, error}.",
 		registryWrite(),
 		mcp.WithNumber("checkout_id", mcp.Required(), mcp.Description("Id del carrito abandonado.")),
 		mcp.WithString("subject", mcp.Required(), mcp.Description("Asunto, una línea, hasta 150 caracteres.")),
-		mcp.WithString("body", mcp.Required(), mcp.Description("Cuerpo en texto plano, hasta 5000 caracteres. Tiene que incluir el link para volver al carrito.")),
+		mcp.WithString("body", mcp.Required(), mcp.Description("Texto del mail en texto plano, hasta 5000 caracteres. Los párrafos se separan con una línea en blanco. Sin saludo ni link: los pone la plantilla.")),
 		mcp.WithNumber("coupon_id", mcp.Description("Id de un cupón de Tiendanube, opcional. Se asigna al carrito justo antes de mandar.")),
 	)
 }
@@ -150,25 +150,5 @@ func toAbandonedSummaryDTO(s recovery.Summary) abandonedSummaryDTO {
 	return abandonedSummaryDTO{Count: s.Count, Total: pesosText(s.Total), TotalPesos: s.Total.Pesos(), Average: pesosText(s.Average), TopProducts: top}
 }
 
-// pesosText escribe un monto como en Argentina, con la palabra pesos:
-// 29.900 pesos, 1.234,50 pesos.
-func pesosText(m domain.Money) string {
-	cents := m.Cents
-	sign := ""
-	if cents < 0 {
-		sign, cents = "-", -cents
-	}
-	whole := strconv.FormatInt(cents/100, 10)
-	var b strings.Builder
-	for i, r := range whole {
-		if i > 0 && (len(whole)-i)%3 == 0 {
-			b.WriteByte('.')
-		}
-		b.WriteRune(r)
-	}
-	out := sign + b.String()
-	if rest := cents % 100; rest != 0 {
-		out += "," + strconv.FormatInt(rest/10, 10) + strconv.FormatInt(rest%10, 10)
-	}
-	return out + " pesos"
-}
+// pesosText escribe un monto como en Argentina, con la palabra pesos.
+func pesosText(m domain.Money) string { return m.PesosText() }

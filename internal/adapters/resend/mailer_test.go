@@ -25,14 +25,14 @@ func testMailer(t *testing.T, h http.HandlerFunc) *Mailer {
 	return m
 }
 
-var mail = ports.OutgoingMail{To: "ana@example.com", Subject: "Tu carrito", Text: "Hola Ana",
+var mail = ports.OutgoingMail{To: "ana@example.com", Subject: "Tu carrito", Text: "Hola Ana", HTML: "<p>Hola Ana</p>",
 	UnsubscribeURL: "https://mcp.example/baja?t=x", IdempotencyKey: "recovery-email-7"}
 
-func TestSend_PlainTextWithOneClickUnsubscribeAndIdempotencyKey(t *testing.T) {
+func TestSend_HTMLAndTextWithOneClickUnsubscribeAndIdempotencyKey(t *testing.T) {
 	var got struct {
-		From, Subject, Text string
-		To                  []string
-		Headers             map[string]string
+		From, Subject, Text, HTML string
+		To                        []string
+		Headers                   map[string]string
 	}
 	m := testMailer(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/emails" || r.Header.Get("Authorization") != "Bearer re_test" || r.Header.Get("Idempotency-Key") != "recovery-email-7" {
@@ -49,7 +49,7 @@ func TestSend_PlainTextWithOneClickUnsubscribeAndIdempotencyKey(t *testing.T) {
 	if err != nil || id != "re_123" {
 		t.Fatalf("id = %q, err = %v", id, err)
 	}
-	if got.From != "Más Hats <hola@mashats.com>" || got.To[0] != "ana@example.com" || got.Text != "Hola Ana" ||
+	if got.From != "Más Hats <hola@mashats.com>" || got.To[0] != "ana@example.com" || got.Text != "Hola Ana" || got.HTML != "<p>Hola Ana</p>" ||
 		got.Headers["List-Unsubscribe"] != "<https://mcp.example/baja?t=x>" || got.Headers["List-Unsubscribe-Post"] != "List-Unsubscribe=One-Click" {
 		t.Fatalf("mail = %+v", got)
 	}

@@ -24,8 +24,18 @@ type Item struct {
 	ProductID int64
 	VariantID int64
 	Name      string
+	Variant   string // talle, color: "M / Negro"; "" si no tiene
 	Quantity  int
 	Price     domain.Money // precio unitario
+	ImageURL  string       // foto del producto (https), "" si no tiene
+}
+
+// Label es el nombre con la variante: "Boina (M / Negro)".
+func (it Item) Label() string {
+	if it.Variant == "" {
+		return it.Name
+	}
+	return it.Name + " (" + it.Variant + ")"
 }
 
 // Checkout es un carrito abandonado.
@@ -34,6 +44,8 @@ type Checkout struct {
 	ContactName  string
 	ContactEmail string
 	Items        []Item
+	Subtotal     domain.Money // productos, sin envío
+	Shipping     domain.Money // envío que paga el cliente
 	Total        domain.Money
 	RecoveryURL  string // abandoned_checkout_url: vuelve al carrito
 	CreatedAt    time.Time

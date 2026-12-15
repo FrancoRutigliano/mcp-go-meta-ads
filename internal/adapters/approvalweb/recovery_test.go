@@ -3,6 +3,7 @@ package approvalweb
 import (
 	"context"
 	"fmt"
+	"html/template"
 	"io"
 	"log/slog"
 	"net/http"
@@ -44,10 +45,15 @@ func (f *fakeRecovery) Unsubscribe(_ context.Context, id int64) (string, error) 
 	return f.email.To, nil
 }
 
+// Preview devuelve el cuerpo escapado, como haría la plantilla real.
+func (f *fakeRecovery) Preview(e recovery.Email) (template.HTML, error) {
+	return template.HTML(`<div class="preview">` + template.HTMLEscapeString(e.Body) + `</div>`), nil //nolint:gosec
+}
+
 func sampleEmail() recovery.Email {
 	return recovery.Email{ID: 9, CheckoutID: 2152738147, To: "ana@example.com", ContactName: "Ana <b>",
 		Subject: "Tus aros te esperan", Body: "Hola Ana,\nvolvé: https://tienda/c", CouponID: 55,
-		CheckoutTotal: 2990000, Products: []string{"Aros Flor rojo"}, Status: recovery.StatusPending, CreatedAt: testNow}
+		CheckoutTotal: 2990000, Items: []recovery.Item{{Name: "Aros Flor rojo", Variant: "Rojo", Quantity: 1}}, Status: recovery.StatusPending, CreatedAt: testNow}
 }
 
 func newRecoveryHandler(t *testing.T, rec *fakeRecovery) (http.Handler, Links) {
@@ -74,7 +80,7 @@ func TestApproveEmailPage_ShowsRecipientSubjectBodyAndCouponEscaped(t *testing.T
 	rr := get(h, strings.TrimPrefix(link, "https://mcp.example"))
 
 	body := rr.Body.String()
-	for _, want := range []string{"ana@example.com", "Tus aros te esperan", "volvé: https://tienda/c", "cupón 55", "29.900 pesos", "Aros Flor rojo", "Ana &lt;b&gt;"} {
+	for _, want := range []string{"ana@example.com", "Tus aros te esperan", "volvé: https://tienda/c", "cupón 55", "29.900 pesos", "Aros Flor rojo (Rojo)", "Ana &lt;b&gt;", `<div class="preview">`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("falta %q en la página", want)
 		}

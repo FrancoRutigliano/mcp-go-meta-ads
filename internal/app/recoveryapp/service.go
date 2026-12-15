@@ -25,6 +25,17 @@ type UnsubscribeLinks interface {
 // Config son los límites configurables.
 type Config struct {
 	DailyCap int // mails por día, contados en la zona de la cuenta
+	// LogoURL es el logo de la tienda (https) para el encabezado del mail;
+	// sin logo va el nombre.
+	LogoURL   string
+	StoreName string // "" = Más Hats
+}
+
+func (c Config) storeName() string {
+	if c.StoreName == "" {
+		return defaultStoreName
+	}
+	return c.StoreName
 }
 
 // Service es la recuperación de carritos.
