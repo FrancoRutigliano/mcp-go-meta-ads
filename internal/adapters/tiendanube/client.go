@@ -1,9 +1,11 @@
-// Package tiendanube es el adaptador de SÓLO LECTURA contra la API pública de
-// Tiendanube: productos, stock y pedidos. Es el único que conoce el token de la
-// tienda; nada de acá escribe en la tienda.
+// Package tiendanube es el adaptador contra la API pública de Tiendanube:
+// productos, stock, pedidos y carritos abandonados. Es el único que conoce el
+// token de la tienda. Lo único que escribe es el cupón de un carrito, y sólo
+// lo llama el envío aprobado de un mail de recuperación (DECISIONES.md #46).
 package tiendanube
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -91,6 +93,26 @@ func (c *Client) get(ctx context.Context, op, path string, params url.Values, ou
 	if err != nil {
 		return domain.NewError(domain.KindInvalidInput, op, err)
 	}
+	return c.do(req, op, out)
+}
+
+// post manda payload como JSON a path y decodifica la respuesta en out.
+func (c *Client) post(ctx context.Context, op, path string, payload, out any) error {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return domain.NewError(domain.KindInvalidInput, op, err)
+	}
+	u := fmt.Sprintf("%s/%s%s", c.baseURL, c.storeID, path)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
+	if err != nil {
+		return domain.NewError(domain.KindInvalidInput, op, err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return c.do(req, op, out)
+}
+
+// do firma el pedido con el token y decodifica una respuesta 200/201.
+func (c *Client) do(req *http.Request, op string, out any) error {
 	req.Header.Set("Authentication", "bearer "+c.token)
 	req.Header.Set("User-Agent", c.userAgent)
 	resp, err := c.http.Do(req)
@@ -102,7 +124,7 @@ func (c *Client) get(ctx context.Context, op, path string, params url.Values, ou
 	if err != nil {
 		return domain.NewError(domain.KindUpstream, op, fmt.Errorf("no se pudo leer la respuesta: %w", err))
 	}
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
 		return statusError(op, resp.StatusCode, body)
 	}
 	if err := json.Unmarshal(body, out); err != nil {
