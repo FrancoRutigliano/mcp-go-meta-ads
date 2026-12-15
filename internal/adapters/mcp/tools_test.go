@@ -71,6 +71,7 @@ func (w *noopWriter) UpdateAdStatus(_ context.Context, _ string, s domain.AdStat
 }
 
 type fakeReader struct {
+	adCopy    domain.AdCopy
 	adSetAds  []domain.Ad
 	targeting domain.AdSetTargeting
 	options   []domain.TargetingOption
@@ -177,6 +178,10 @@ func (f *fakeReader) SearchTargeting(context.Context, domain.TargetingSearch) ([
 
 func (f *fakeReader) GetAd(context.Context, string) (domain.Ad, error) {
 	return f.ad, f.err
+}
+
+func (f *fakeReader) GetAdCopy(context.Context, string) (domain.AdCopy, error) {
+	return f.adCopy, f.err
 }
 
 func (f *fakeReader) ListAdSetAds(context.Context, string) ([]domain.Ad, error) {
@@ -762,6 +767,12 @@ func TestConfirmRequiresRecommendationIDParam(t *testing.T) {
 	if !res2.IsError {
 		t.Fatal("sin recommendation_id no se ejecuta")
 	}
+}
+
+func (w *noopWriter) UpdateAdCopy(_ context.Context, id string, c domain.CopyChange) (string, error) {
+	w.calls++
+	w.copied = "copy:" + id + ":" + c.MainValue()
+	return "120000000000300", w.err
 }
 
 func (w *noopWriter) CopyAd(_ context.Context, id, dest string) (string, error) {

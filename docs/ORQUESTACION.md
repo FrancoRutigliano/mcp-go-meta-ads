@@ -70,7 +70,7 @@ Convenciones para todas:
 | `search_targeting` | existe | `kind` (interest, region, city), `query`, `country` | ids de intereses y claves de lugares |
 | `propose_audience_change` | existe | `adset_id`, `change` (una sola parte: `age:25-45`, `gender:female`, `countries:AR`, `regions:…`, `cities:<clave>@<km>`, `interests:…`, `include_audiences:…`, `exclude_audiences:…`) | sin efecto; devuelve `proposal_id` y la recomendación a aprobar (`target_type=adset`, `type=audience_change`) |
 | `propose_duplicate` | existe | `level` (`ad` o `adset`), `source_id`, `destination_id?` (conjunto destino para un anuncio; campaña destino para un conjunto, por defecto la misma) | sin efecto; la copia nace pausada; recomendación a aprobar `type=duplicate` (`ad` + `audience` o `adset` + `budget`, `main_value` = destino) |
-| `propose_copy_change` | a construir | `ad_id`, `primary_text?`, `headline?` | sin efecto; devuelve `proposal_id` |
+| `propose_copy_change` | hecho | `ad_id`, `primary_text?`, `headline?` | sin efecto; devuelve `proposal_id`. Se aprueba con `type=copy_change`, `variable_changed=copy` y `main_value` = JSON con los textos nuevos (`{"primary_text":"...","headline":"..."}`) |
 | `get_audiences` | existe | — | lista públicos personalizados, similares y guardados, con tamaño |
 | `propose_audience` | existe | `kind` (visitors, add_to_cart, checkout, purchasers, ig_engaged, ig_followers, lookalike), `days` o `origin_audience_id` + `country` + `percent` | sin efecto; devuelve `proposal_id` y la recomendación a aprobar (`target_type=account`, `type=new_audience`) |
 

@@ -255,6 +255,9 @@ func (uc *ConfirmProposal) apply(ctx context.Context, p domain.Proposal) (create
 		return created{ID: id}, err
 	case domain.ProposalNewCampaign:
 		return uc.applyNewCampaign(ctx, p)
+	case domain.ProposalCopyChange:
+		id, err := uc.applyCopyChange(ctx, p)
+		return created{ID: id}, err
 	default:
 		return created{}, domain.NewError(domain.KindInvalidInput, op,
 			fmt.Errorf("tipo de propuesta no soportado: %q", p.Kind))

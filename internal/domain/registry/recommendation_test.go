@@ -14,7 +14,7 @@ func validInput() NewRecommendationInput {
 		TargetID:       "123",
 		Type:           TypeCopyChange,
 		Variable:       VariableCopy,
-		MainValue:      "Nuevo texto de verano",
+		MainValue:      `{"primary_text":"Nuevo texto de verano"}`,
 		Hypothesis:     "Un gancho de playa sube el CTR",
 		ExpectedEffect: "CTR +20 %",
 		Baseline:       Metrics{"ctr": 1.2, "cpa": 9000},
@@ -32,7 +32,7 @@ func TestNewRecommendationAcceptsValidInput(t *testing.T) {
 	if r.Status != StatusProposed {
 		t.Errorf("estado = %q, quería proposed", r.Status)
 	}
-	if r.Fingerprint != Fingerprint(TypeCopyChange, "123", "Nuevo texto de verano") {
+	if r.Fingerprint != Fingerprint(TypeCopyChange, "123", `{"primary_text":"Nuevo texto de verano"}`) {
 		t.Errorf("fingerprint mal calculado: %q", r.Fingerprint)
 	}
 	if !r.CreatedAt.Equal(now) {

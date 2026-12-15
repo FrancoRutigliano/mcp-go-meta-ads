@@ -42,6 +42,8 @@ func changeFor(p domain.Proposal) (guards.Change, error) {
 		return duplicateChange(p)
 	case p.Kind == domain.ProposalNewCampaign:
 		return newCampaignChange(p)
+	case p.Kind == domain.ProposalCopyChange:
+		return copyChange(p)
 	case p.Kind == domain.ProposalBudget:
 		if p.Budget == nil {
 			return guards.Change{}, domain.NewError(domain.KindInvalidInput, op,
@@ -124,6 +126,17 @@ func newCampaignChange(p domain.Proposal) (guards.Change, error) {
 	}
 	return guards.Change{TargetID: p.TargetID(), Type: registry.TypeNewCampaign,
 		MainValue: campaignRequestOf(p.NewCampaign).MainValue(), Variables: []registry.Variable{registry.VariableBudget}}, nil
+}
+
+// copyChange: cambiar el texto no gasta (costo 0) pero tampoco baja el gasto.
+// Se aprueba por el texto exacto (DECISIONES.md #45).
+func copyChange(p domain.Proposal) (guards.Change, error) {
+	if p.CopyChange == nil {
+		return guards.Change{}, domain.NewError(domain.KindInvalidInput, "app.ConfirmProposal",
+			fmt.Errorf("la propuesta no trae el texto"))
+	}
+	return guards.Change{TargetID: p.TargetID(), Type: registry.TypeCopyChange,
+		MainValue: p.CopyChange.Change.MainValue(), Variables: []registry.Variable{registry.VariableCopy}}, nil
 }
 
 // executionParams es lo que queda en executions.params.

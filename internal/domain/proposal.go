@@ -89,6 +89,9 @@ const (
 	// ProposalNewCampaign: crear una campaña de ventas con su conjunto. Las dos
 	// nacen pausadas (DECISIONES.md #43).
 	ProposalNewCampaign ProposalKind = "new_campaign"
+	// ProposalCopyChange: cambiar el texto principal o el título de un
+	// anuncio, con un creativo nuevo (DECISIONES.md #45).
+	ProposalCopyChange ProposalKind = "copy_change"
 )
 
 // IsStatusChange indica si la propuesta pausa o activa algo (campaña,
@@ -162,6 +165,8 @@ type Proposal struct {
 	// NewCampaign es la campaña a crear; nil salvo que Kind sea
 	// ProposalNewCampaign.
 	NewCampaign *CampaignDraft
+	// CopyChange es el texto nuevo; nil salvo que Kind sea ProposalCopyChange.
+	CopyChange *CopyDraft
 	// ResultID es el id que devolvió Meta al crear algo (sólo al confirmar).
 	ResultID string
 	// ResultAdSetID es el conjunto creado con una campaña nueva.

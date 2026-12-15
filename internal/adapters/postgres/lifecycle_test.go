@@ -26,7 +26,7 @@ func TestFullLifecycleOnPostgres(t *testing.T) {
 
 	rec, _, err := svc.LogRecommendation(ctx, registry.NewRecommendationInput{
 		TargetType: registry.TargetAd, TargetID: "ad1", Type: registry.TypeCopyChange, Variable: registry.VariableCopy,
-		MainValue: "texto", Hypothesis: "h", ExpectedEffect: "CTR +20 %", Baseline: registry.Metrics{"ctr": 1},
+		MainValue: `{"primary_text":"texto"}`, Hypothesis: "h", ExpectedEffect: "CTR +20 %", Baseline: registry.Metrics{"ctr": 1},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestFullLifecycleOnPostgres(t *testing.T) {
 	// La misma idea, de nuevo, viene con advertencia.
 	_, warn, _ := svc.LogRecommendation(ctx, registry.NewRecommendationInput{
 		TargetType: registry.TargetAd, TargetID: "ad1", Type: registry.TypeCopyChange, Variable: registry.VariableCopy,
-		MainValue: " TEXTO ", Hypothesis: "h", ExpectedEffect: "e", Baseline: registry.Metrics{"ctr": 1},
+		MainValue: `{"primary_text":" TEXTO "}`, Hypothesis: "h", ExpectedEffect: "e", Baseline: registry.Metrics{"ctr": 1},
 	})
 	if warn != registryapp.WarnRepeatedFailedFingerprint {
 		t.Errorf("advertencia = %q", warn)

@@ -37,7 +37,7 @@ func newService(t *testing.T, v ApprovalVerifier) (*Service, *memregistry.Store)
 func input() registry.NewRecommendationInput {
 	return registry.NewRecommendationInput{
 		TargetType: registry.TargetAd, TargetID: "ad1", Type: registry.TypeCopyChange,
-		Variable: registry.VariableCopy, MainValue: "texto", Hypothesis: "h", ExpectedEffect: "CTR +20 %",
+		Variable: registry.VariableCopy, MainValue: `{"primary_text":"texto"}`, Hypothesis: "h", ExpectedEffect: "CTR +20 %",
 		Baseline: registry.Metrics{"ctr": 1},
 	}
 }

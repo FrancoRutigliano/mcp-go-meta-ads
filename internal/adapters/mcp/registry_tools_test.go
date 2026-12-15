@@ -93,7 +93,7 @@ func callTool(t *testing.T, h server.ToolHandlerFunc, args map[string]any) (enve
 func recArgs() map[string]any {
 	return map[string]any{
 		"target_type": "ad", "target_id": "ad1", "type": "copy_change", "variable_changed": "copy",
-		"main_value": "texto nuevo", "hypothesis": "gancho de playa", "expected_effect": "CTR +20 %",
+		"main_value": `{"primary_text":"texto nuevo"}`, "hypothesis": "gancho de playa", "expected_effect": "CTR +20 %",
 		"baseline_metrics": map[string]any{"ctr": 1.0, "cpa": 9000.0}, "cost_estimate": 0.0,
 	}
 }
@@ -184,7 +184,7 @@ func TestApprovalLinkForPendingRecommendation(t *testing.T) {
 		t.Fatalf("respuesta: %+v %v", data, env.Error)
 	}
 	rec, _ := data["recommendation"].(map[string]any)
-	if rec["main_value"] != "texto nuevo" || rec["status"] != "proposed" {
+	if rec["main_value"] != `{"primary_text":"texto nuevo"}` || rec["status"] != "proposed" {
 		t.Errorf("recomendación: %+v", rec)
 	}
 	if !strings.Contains(fmt.Sprint(data["next_step"]), "get_recommendations_log") {

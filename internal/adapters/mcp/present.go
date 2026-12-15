@@ -135,6 +135,15 @@ func proposalMessage(err error) (string, bool) {
 			"si ya hay una con ese nombre (nace pausada, así que no gasta).", true
 	case errors.Is(err, domain.ErrPixelDrifted):
 		return "El píxel de la cuenta cambió en Meta desde que armé la propuesta, así que no creo la campaña. Pedime la propuesta de nuevo.", true
+	case errors.Is(err, domain.ErrInvalidCopyChange):
+		return "El texto no es válido: " + reasonAfter(err.Error(), domain.ErrInvalidCopyChange.Error()+": ") + ".", true
+	case errors.Is(err, domain.ErrCopyNotEditable):
+		return "Ese anuncio usa una publicación de la página o de Instagram, y su texto es el de la publicación: no se cambia desde el anuncio. " +
+			"Para probar otro texto hay que crear un anuncio nuevo.", true
+	case errors.Is(err, domain.ErrCopyUnchanged):
+		return "El anuncio ya tiene ese texto, así que no hay nada que cambiar.", true
+	case errors.Is(err, domain.ErrCopyDrifted):
+		return "El creativo del anuncio cambió desde que armé la propuesta, así que no toqué nada. Armá la propuesta de nuevo.", true
 	case errors.Is(err, domain.ErrInvalidNewCampaign):
 		return "La campaña no es válida: " + reasonAfter(err.Error(), domain.ErrInvalidNewCampaign.Error()+": ") + ".", true
 	case errors.Is(err, domain.ErrInstagramPostNotCopyable):
@@ -462,6 +471,9 @@ func formatConfirmation(p domain.Proposal) string {
 	}
 	if p.Kind == domain.ProposalNewCampaign {
 		return formatNewCampaignConfirmation(p)
+	}
+	if p.Kind == domain.ProposalCopyChange {
+		return formatCopyChangeConfirmation(p)
 	}
 	if p.Kind == domain.ProposalAdSetStatus || p.Kind == domain.ProposalAdStatus {
 		return formatEntityStatusConfirmation(p)

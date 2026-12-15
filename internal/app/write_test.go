@@ -34,6 +34,9 @@ type fakeWriter struct {
 	adSetErr        error // falla sólo la creación del conjunto
 	gotCampaignName string
 	gotAdSet        domain.NewAdSet
+
+	creativeID    string
+	gotCopyChange domain.CopyChange
 }
 
 func (w *fakeWriter) CreateCampaign(_ context.Context, name string) (string, error) {
@@ -429,6 +432,16 @@ func (w *fakeWriter) UpdateAdSetTargeting(_ context.Context, id string, t domain
 	w.gotID, w.gotTargeting = id, t
 	w.hook()
 	return w.err
+}
+
+func (w *fakeWriter) UpdateAdCopy(_ context.Context, id string, c domain.CopyChange) (string, error) {
+	w.calls++
+	w.hook()
+	w.gotID, w.gotCopyChange = id, c
+	if w.err != nil {
+		return "", w.err
+	}
+	return w.creativeID, nil
 }
 
 func (w *fakeWriter) CopyAd(_ context.Context, id, dest string) (string, error) {

@@ -53,6 +53,12 @@ func CanonicalMainValue(t Type, v string) (string, error) {
 			return "", fmt.Errorf("%w: %v", ErrInvalidRecommendation, err)
 		}
 		return spec.Canonical(), nil
+	case TypeCopyChange:
+		c, err := domain.ParseCopyChange(v)
+		if err != nil {
+			return "", fmt.Errorf("%w: %v", ErrInvalidRecommendation, err)
+		}
+		return c.MainValue(), nil
 	case TypeDuplicate:
 		if !domain.ValidMetaID(v) {
 			return "", fmt.Errorf("%w: para duplicar, main_value es el id del destino (conjunto o campaña), recibido %q", ErrInvalidRecommendation, v)
