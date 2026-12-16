@@ -26,6 +26,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/adapters/resend"
 	"github.com/mashats/meta-ads-manager/internal/app"
 	"github.com/mashats/meta-ads-manager/internal/app/brake"
+	"github.com/mashats/meta-ads-manager/internal/app/customerapp"
 	"github.com/mashats/meta-ads-manager/internal/config"
 )
 
@@ -96,6 +97,12 @@ func main() {
 		defer stopPurchase()
 		go reg.purchase.Every(purchaseCtx, purchaseInterval)
 	}
+	if reg.customers != nil {
+		// Copia de clientes (DECISIONES.md #61): una vez por día a la madrugada.
+		customersCtx, stopCustomers := context.WithCancel(context.Background())
+		defer stopCustomers()
+		go reg.customers.Every(customersCtx, customerapp.CheckInterval)
+	}
 
 	// Adaptador de entrada: tools MCP.
 	mcpServer := mcpadapter.NewServer(serverName, serverVersion, mcpadapter.Deps{
@@ -136,6 +143,7 @@ func main() {
 		MailLearnings:      reg.mailLearnings,
 		PurchaseMail:       reg.purchase,
 		PurchaseLinks:      reg.purchaseLinks,
+		Customers:          reg.customers,
 	})
 
 	// Transporte Streamable HTTP sobre $PORT (apto para contenedor/Railway).
@@ -185,6 +193,8 @@ func main() {
 
 		MailWebhookPath: resend.WebhookPath,
 		MailWebhook:     reg.mailWebhook,
+
+		StorePrivacy: storePrivacy(cfg, reg.customers),
 	})
 
 	addr := ":" + cfg.Port

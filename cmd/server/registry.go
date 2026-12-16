@@ -15,6 +15,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/app"
 	"github.com/mashats/meta-ads-manager/internal/app/brake"
 	"github.com/mashats/meta-ads-manager/internal/app/creativeapp"
+	"github.com/mashats/meta-ads-manager/internal/app/customerapp"
 	"github.com/mashats/meta-ads-manager/internal/app/guards"
 	"github.com/mashats/meta-ads-manager/internal/app/maillearnings"
 	"github.com/mashats/meta-ads-manager/internal/app/mailresults"
@@ -67,7 +68,10 @@ type registryParts struct {
 	mixer *creativeapp.Mixer
 	// frames saca cuadros de los videos; nil sin FFmpeg o sin bucket.
 	frames *creativeapp.FrameReader
-	close  func()
+	// customers es la copia de clientes; nil sin Tiendanube o sin la clave
+	// secreta de la app.
+	customers *customerapp.Service
+	close     func()
 }
 
 // buildRegistry abre la base del registro y aplica las migraciones. Sin
@@ -101,6 +105,7 @@ func buildRegistry(cfg *config.Config, stock ports.StockChecker, ads registryapp
 			slog.Error("no se pudo cerrar la base del registro", "error", err)
 		}
 	}}
+	parts.customers = buildCustomers(cfg, store)
 	approvalPages(cfg, svc, store, verifier, ads, &parts)
 	return parts
 }
