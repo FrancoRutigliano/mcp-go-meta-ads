@@ -48,6 +48,7 @@ type handler struct {
 	creatives Creatives       // nil = sin borrados del bucket
 	uploads   Uploads         // nil = sin página de subida
 	batches   RecoveryBatches // nil = sin aprobación por lote
+	purchase  PurchaseMails   // nil = sin mail post compra
 	origin    string          // esquema y host de PUBLIC_URL, sin barra final
 	log       *slog.Logger
 }

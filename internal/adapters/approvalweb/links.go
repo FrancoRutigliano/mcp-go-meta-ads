@@ -54,6 +54,22 @@ func (l Links) Unsubscribe(emailID int64) string {
 	return l.base + PathUnsubscribe + "?t=" + url.QueryEscape(token)
 }
 
+// PurchaseTemplate es el link para activar la plantilla del mail post compra.
+func (l Links) PurchaseTemplate(id int64) (string, time.Time) {
+	return l.build(PathPurchaseTemplate, SubjectPurchaseTemplate, id)
+}
+
+// PurchaseStop es el link para apagar el mail post compra (id de la plantilla activa).
+func (l Links) PurchaseStop(id int64) (string, time.Time) {
+	return l.build(PathPurchaseStop, SubjectPurchaseStop, id)
+}
+
+// PurchaseUnsubscribe es el link de baja que va en cada mail post compra.
+func (l Links) PurchaseUnsubscribe(mailID int64) string {
+	token, _ := l.signer.SignFor(SubjectPurchaseUnsubscribe, mailID, unsubscribeLinkTTL)
+	return l.base + PathPurchaseUnsubscribe + "?t=" + url.QueryEscape(token)
+}
+
 func (l Links) build(path string, s Subject, id int64) (string, time.Time) {
 	token, expires := l.signer.Sign(s, id)
 	return l.base + path + "?t=" + url.QueryEscape(token), expires

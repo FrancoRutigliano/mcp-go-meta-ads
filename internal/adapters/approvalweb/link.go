@@ -33,6 +33,12 @@ const (
 	SubjectRecoveryBatch Subject = "lote"
 	// SubjectUpload abre la página para subir archivos al bucket.
 	SubjectUpload Subject = "subir"
+	// SubjectPurchaseTemplate activa la plantilla del mail post compra.
+	SubjectPurchaseTemplate Subject = "compra"
+	// SubjectPurchaseStop apaga el mail post compra.
+	SubjectPurchaseStop Subject = "apagar-compra"
+	// SubjectPurchaseUnsubscribe da de baja a quien recibió un mail post compra.
+	SubjectPurchaseUnsubscribe Subject = "baja-compra"
 )
 
 const (
@@ -146,7 +152,8 @@ func parsePayload(p string) (Link, error) {
 
 func validSubjectID(s Subject, id int64) bool {
 	switch s {
-	case SubjectRecommendation, SubjectRecoveryEmail, SubjectUnsubscribe, SubjectCreativeDeletion, SubjectRecoveryBatch:
+	case SubjectRecommendation, SubjectRecoveryEmail, SubjectUnsubscribe, SubjectCreativeDeletion, SubjectRecoveryBatch,
+		SubjectPurchaseTemplate, SubjectPurchaseStop, SubjectPurchaseUnsubscribe:
 		return id > 0
 	case SubjectDailyCap, SubjectUpload:
 		return id == 0
