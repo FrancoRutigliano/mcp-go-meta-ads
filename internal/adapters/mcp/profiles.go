@@ -21,6 +21,8 @@ var storeOnly = map[string]bool{
 	"propose_checkout_recovery_email": true,
 	"get_recovery_batch_link":         true,
 	"get_email_results":               true,
+	"get_mail_learnings":              true,
+	"upsert_mail_learning":            true,
 }
 
 // shared son las tools de la tienda que anuncios también usa: el stock y las

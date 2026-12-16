@@ -16,6 +16,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/app/brake"
 	"github.com/mashats/meta-ads-manager/internal/app/creativeapp"
 	"github.com/mashats/meta-ads-manager/internal/app/guards"
+	"github.com/mashats/meta-ads-manager/internal/app/maillearnings"
 	"github.com/mashats/meta-ads-manager/internal/app/mailresults"
 	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
@@ -46,6 +47,8 @@ type registryParts struct {
 	// RESEND_WEBHOOK_SECRET.
 	mailResults *mailresults.Service
 	mailWebhook http.Handler
+	// mailLearnings son las lecciones de los mails; van con los mails.
+	mailLearnings *maillearnings.Service
 	// creatives y creativeLinks: el bucket de los creativos; nil si faltan
 	// las variables S3_* o la página de aprobación.
 	creatives     *creativeapp.Service
@@ -119,6 +122,7 @@ func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres
 		opts = append(opts, approvalweb.WithRecovery(rec), approvalweb.WithRecoveryBatches(rec))
 		parts.recovery, parts.recoveryLinks = rec, links
 		parts.mailResults, parts.mailWebhook = buildMailResults(cfg, store)
+		parts.mailLearnings = maillearnings.New(store, time.Now)
 	}
 	if cr, objects := buildCreatives(cfg, store, verifier, ads); cr != nil {
 		opts = append(opts, approvalweb.WithCreatives(cr), approvalweb.WithUploads(cr))

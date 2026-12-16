@@ -127,6 +127,7 @@ func main() {
 		Mixer:              reg.mixer,
 		Frames:             reg.frames,
 		MailResults:        reg.mailResults,
+		MailLearnings:      reg.mailLearnings,
 	})
 
 	// Transporte Streamable HTTP sobre $PORT (apto para contenedor/Railway).

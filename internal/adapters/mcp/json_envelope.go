@@ -123,6 +123,16 @@ func argID(req mcp.CallToolRequest, key string, required bool) (int64, error) {
 	return int64(f), nil
 }
 
+// argNumber lee un número obligatorio: falta o no es número = error, en vez
+// de tomar un valor por defecto que se guardaría como si fuera real.
+func argNumber(req mcp.CallToolRequest, key string) (float64, error) {
+	f, ok := req.GetArguments()[key].(float64)
+	if !ok || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, invalidArg("falta %s o no es un número", key)
+	}
+	return f, nil
+}
+
 func argMetrics(req mcp.CallToolRequest, key string) (registry.Metrics, error) {
 	raw, ok := req.GetArguments()[key].(map[string]any)
 	if !ok {
