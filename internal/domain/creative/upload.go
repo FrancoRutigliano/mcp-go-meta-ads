@@ -47,9 +47,10 @@ var uploadKinds = map[UploadFolder]map[string]uploadKind{
 		".jpg":  {"image/jpeg", maxImageBytes, []string{"image/jpeg"}, nil},
 		".jpeg": {"image/jpeg", maxImageBytes, []string{"image/jpeg"}, nil},
 		".png":  {"image/png", maxImageBytes, []string{"image/png"}, nil},
-		".mp4":  {"video/mp4", maxVideoBytes, []string{"video/mp4"}, nil},
-		// net/http no reconoce QuickTime: un .mov del iPhone se reconoce por
-		// su primera caja (ftyp, moov, wide, mdat o free).
+		// net/http no reconoce la marca QuickTime: un .mov, o un .MP4 que
+		// exporta el iPhone con marca "qt  ", se reconoce por su primera caja
+		// (ftyp, moov, wide, mdat o free). Meta acepta los dos formatos.
+		".mp4": {"video/mp4", maxVideoBytes, []string{"video/mp4"}, isQuickTime},
 		".mov": {"video/quicktime", maxVideoBytes, []string{"video/mp4"}, isQuickTime},
 	},
 	UploadMusic: {

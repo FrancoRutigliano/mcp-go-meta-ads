@@ -117,6 +117,15 @@ func TestCheckUploadContent_RecognizesQuickTimeAndBareMP3ByTheirBytes(t *testing
 	}
 }
 
+func TestCheckUploadContent_AcceptsIPhoneMP4WithQuickTimeBrand(t *testing.T) {
+	// Primeros bytes de un .MP4 exportado por el iPhone: caja ftyp con marca "qt  ".
+	head := []byte("\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00qt  \x00\x00\x13\xf9moov")
+	got, err := CheckUploadContent("uploads/a.mp4", "application/octet-stream", head)
+	if err != nil || got != "video/mp4" {
+		t.Errorf(".mp4 del iPhone = %q, %v", got, err)
+	}
+}
+
 func TestTooLargeForUpload_LeavesRoomForTheForm(t *testing.T) {
 	if TooLargeForUpload("uploads/a.jpg", maxImageBytes) || TooLargeForUpload("uploads/a.jpg", 0) {
 		t.Error("rechaza una foto en el tope o sin tamaño declarado")
