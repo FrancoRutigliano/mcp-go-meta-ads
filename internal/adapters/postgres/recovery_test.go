@@ -13,7 +13,7 @@ import (
 
 func pendingEmail(checkoutID int64, at time.Time) recovery.Email {
 	return recovery.Email{CheckoutID: checkoutID, To: "ana@example.com", ContactName: "Ana", Subject: "Tu carrito",
-		Body: "Hola", CouponID: 5, CheckoutURL: "https://tienda/c",
+		Body: "Hola", CouponPercent: 10, CheckoutURL: "https://tienda/c",
 		CheckoutSubtotal: 1690050, CheckoutShipping: 1300000, CheckoutTotal: 2990050,
 		Items: []recovery.Item{{ProductID: 1, Name: "Aros Flor rojo", Variant: "Rojo", Quantity: 1,
 			Price: domain.Money{Cents: 1690050}, ImageURL: "https://cdn/aros.jpg"}}, Status: recovery.StatusPending, CreatedAt: at}
@@ -29,7 +29,7 @@ func TestRecoveryEmail_RoundTripOnePerCheckoutAndConditionalUpdate(t *testing.T)
 	}
 	got, err := s.GetRecoveryEmail(ctx, e.ID)
 	if err != nil || got.CheckoutTotal != 2990050 || got.CheckoutSubtotal != 1690050 || got.CheckoutShipping != 1300000 ||
-		got.Items[0] != pendingEmail(7, at).Items[0] || got.Status != recovery.StatusPending || got.CouponID != 5 {
+		got.Items[0] != pendingEmail(7, at).Items[0] || got.Status != recovery.StatusPending || got.CouponPercent != 10 || got.CouponID != 0 || got.CouponCode != "" {
 		t.Fatalf("ida y vuelta = %+v, err = %v", got, err)
 	}
 	if _, err := s.CreateRecoveryEmail(ctx, pendingEmail(7, at)); !errors.Is(err, recovery.ErrAlreadyProposed) {
@@ -38,8 +38,12 @@ func TestRecoveryEmail_RoundTripOnePerCheckoutAndConditionalUpdate(t *testing.T)
 
 	sending := got.WithStatus(recovery.StatusSending, "")
 	sending.AttemptedAt = &at
+	sending.CouponID, sending.CouponCode = 901, "ANA10"
 	if err := s.UpdateRecoveryEmail(ctx, sending, recovery.StatusPending); err != nil {
 		t.Fatal(err)
+	}
+	if saved, _ := s.GetRecoveryEmail(ctx, e.ID); saved.CouponID != 901 || saved.CouponCode != "ANA10" {
+		t.Fatalf("cupón guardado = %d %q", saved.CouponID, saved.CouponCode)
 	}
 	if err := s.UpdateRecoveryEmail(ctx, sending, recovery.StatusPending); !errors.Is(err, registry.ErrConflict) {
 		t.Fatalf("actualizar desde un estado viejo: err = %v", err)

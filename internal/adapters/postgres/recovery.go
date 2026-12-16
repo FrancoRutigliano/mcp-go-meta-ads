@@ -20,7 +20,7 @@ var _ ports.RecoveryStore = (*Store)(nil)
 
 const uniqueViolation = "23505"
 
-const recoveryColumns = `id, checkout_id, recipient, contact_name, subject, body, coupon_id, checkout_url,
+const recoveryColumns = `id, checkout_id, recipient, contact_name, subject, body, coupon_percent, coupon_id, coupon_code, checkout_url,
  (checkout_subtotal * 100)::bigint, (checkout_shipping * 100)::bigint, (checkout_total * 100)::bigint, products, status, created_at, approved_by, approved_at, attempted_at, sent_at,
  provider_id, detail`
 
@@ -32,10 +32,10 @@ func (s *Store) CreateRecoveryEmail(ctx context.Context, e recovery.Email) (reco
 		return recovery.Email{}, dbErr(op, err)
 	}
 	err = s.db.QueryRowContext(ctx, `INSERT INTO recovery_emails
- (checkout_id, recipient, contact_name, subject, body, coupon_id, checkout_url,
+ (checkout_id, recipient, contact_name, subject, body, coupon_percent, coupon_id, coupon_code, checkout_url,
   checkout_subtotal, checkout_shipping, checkout_total, products, status, created_at)
- VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
-		e.CheckoutID, e.To, e.ContactName, e.Subject, e.Body, e.CouponID, e.CheckoutURL,
+ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
+		e.CheckoutID, e.To, e.ContactName, e.Subject, e.Body, e.CouponPercent, e.CouponID, e.CouponCode, e.CheckoutURL,
 		numeric(domain.Money{Cents: e.CheckoutSubtotal}), numeric(domain.Money{Cents: e.CheckoutShipping}),
 		numeric(domain.Money{Cents: e.CheckoutTotal}), products, string(e.Status), e.CreatedAt).Scan(&e.ID)
 	var pgErr *pgconn.PgError
@@ -102,8 +102,10 @@ func (s *Store) PendingRecoveryEmails(ctx context.Context, until time.Time, limi
 func (s *Store) UpdateRecoveryEmail(ctx context.Context, e recovery.Email, from recovery.Status) error {
 	const op = "postgres.UpdateRecoveryEmail"
 	res, err := s.db.ExecContext(ctx, `UPDATE recovery_emails SET status = $1, approved_by = $2, approved_at = $3,
- attempted_at = $4, sent_at = $5, provider_id = $6, detail = $7 WHERE id = $8 AND status = $9`,
-		string(e.Status), e.ApprovedBy, e.ApprovedAt, e.AttemptedAt, e.SentAt, e.ProviderID, e.Detail, e.ID, string(from))
+ attempted_at = $4, sent_at = $5, provider_id = $6, detail = $7, coupon_id = $8, coupon_code = $9
+ WHERE id = $10 AND status = $11`,
+		string(e.Status), e.ApprovedBy, e.ApprovedAt, e.AttemptedAt, e.SentAt, e.ProviderID, e.Detail,
+		e.CouponID, e.CouponCode, e.ID, string(from))
 	if err != nil {
 		return dbErr(op, err)
 	}
@@ -161,7 +163,7 @@ func scanRecoveryEmail(row rowScanner) (recovery.Email, error) {
 		status   string
 		products []byte
 	)
-	err := row.Scan(&e.ID, &e.CheckoutID, &e.To, &e.ContactName, &e.Subject, &e.Body, &e.CouponID, &e.CheckoutURL,
+	err := row.Scan(&e.ID, &e.CheckoutID, &e.To, &e.ContactName, &e.Subject, &e.Body, &e.CouponPercent, &e.CouponID, &e.CouponCode, &e.CheckoutURL,
 		&e.CheckoutSubtotal, &e.CheckoutShipping, &e.CheckoutTotal, &products, &status, &e.CreatedAt, &e.ApprovedBy, &e.ApprovedAt, &e.AttemptedAt, &e.SentAt,
 		&e.ProviderID, &e.Detail)
 	if err != nil {
