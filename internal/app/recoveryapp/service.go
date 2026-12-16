@@ -41,6 +41,7 @@ func (c Config) storeName() string {
 // Service es la recuperación de carritos.
 type Service struct {
 	checkouts ports.CheckoutGateway
+	coupons   ports.CouponGateway
 	store     ports.RecoveryStore
 	mailer    ports.Mailer
 	verifier  registryapp.ApprovalVerifier
@@ -57,11 +58,12 @@ type Deps struct {
 	Mailer    ports.Mailer
 	Verifier  registryapp.ApprovalVerifier
 	Links     UnsubscribeLinks
+	Coupons   ports.CouponGateway
 }
 
 // New arma el servicio.
 func New(d Deps, cfg Config, loc *time.Location, now func() time.Time) *Service {
-	return &Service{checkouts: d.Checkouts, store: d.Store, mailer: d.Mailer, verifier: d.Verifier,
+	return &Service{checkouts: d.Checkouts, coupons: d.Coupons, store: d.Store, mailer: d.Mailer, verifier: d.Verifier,
 		links: d.Links, cfg: cfg, loc: loc, now: now}
 }
 

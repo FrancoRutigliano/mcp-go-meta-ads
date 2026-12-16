@@ -56,20 +56,32 @@ func (s *Service) send(ctx context.Context, e recovery.Email) (recovery.Email, e
 	if err := s.store.UpdateRecoveryEmail(ctx, sending, recovery.StatusPending); err != nil {
 		return e, err // otra aprobación lo tomó primero
 	}
-	if reason, err := s.skipReason(ctx, sending); err != nil || reason != "" {
-		if err != nil {
-			return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, "no se pudo volver a leer el carrito: "+err.Error()))
-		}
+	cart, reason, err := s.skipReason(ctx, sending)
+	switch {
+	case err != nil:
+		return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, "no se pudo volver a leer el carrito: "+err.Error()))
+	case reason != "":
 		return s.finish(ctx, sending.WithStatus(recovery.StatusSkipped, reason))
 	}
-	if sending.CouponID > 0 {
-		if err := s.checkouts.AssignCoupon(ctx, sending.CheckoutID, sending.CouponID); err != nil {
-			return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, "Tiendanube no asignó el cupón: "+err.Error()))
+	if err := sending.CheckCoupon(cart); err != nil {
+		return s.finish(ctx, sending.WithStatus(recovery.StatusFailed,
+			"el carrito cambió desde la propuesta: "+err.Error()+". Pedile a Duet otro mail"))
+	}
+	if sending.CouponPercent > 0 {
+		withCoupon, err := s.issueCoupon(ctx, sending)
+		if err != nil {
+			return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, err.Error()))
 		}
+		// El cupón queda guardado antes de mandar: si el proceso se corta, se sabe cuál es.
+		if err := s.store.UpdateRecoveryEmail(ctx, withCoupon, recovery.StatusSending); err != nil {
+			return s.finish(ctx, sending.WithStatus(recovery.StatusFailed,
+				"no se pudo guardar el cupón: "+err.Error()+s.dropCoupon(ctx, withCoupon)))
+		}
+		sending = withCoupon
 	}
 	msg, err := s.Render(sending)
 	if err != nil {
-		return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, err.Error()))
+		return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, err.Error()+s.dropCoupon(ctx, sending)))
 	}
 	providerID, err := s.mailer.Send(ctx, ports.OutgoingMail{
 		To: sending.To, Subject: sending.Subject, Text: msg.Text, HTML: msg.HTML,
@@ -77,7 +89,8 @@ func (s *Service) send(ctx context.Context, e recovery.Email) (recovery.Email, e
 	})
 	switch {
 	case errors.Is(err, recovery.ErrMailRejected):
-		return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, err.Error()))
+		// Seguro no salió: el cupón no tiene que quedar vivo en el carrito.
+		return s.finish(ctx, sending.WithStatus(recovery.StatusFailed, err.Error()+s.dropCoupon(ctx, sending)))
 	case err != nil:
 		return s.finish(ctx, sending.WithStatus(recovery.StatusUncertain, err.Error()))
 	}
@@ -87,26 +100,27 @@ func (s *Service) send(ctx context.Context, e recovery.Email) (recovery.Email, e
 	return s.finish(ctx, sent)
 }
 
-// skipReason dice por qué no hay que mandar el mail, o "" si hay que mandarlo.
-func (s *Service) skipReason(ctx context.Context, e recovery.Email) (string, error) {
+// skipReason vuelve a leer el carrito y dice por qué no hay que mandar el
+// mail, o "" si hay que mandarlo.
+func (s *Service) skipReason(ctx context.Context, e recovery.Email) (recovery.Checkout, string, error) {
 	c, err := s.checkouts.GetCheckout(ctx, e.CheckoutID)
 	if err != nil {
-		return "", err
+		return c, "", err
 	}
 	switch {
 	case c.Completed():
-		return "el carrito ya se convirtió en compra", nil
+		return c, "el carrito ya se convirtió en compra", nil
 	case c.TooOld(s.now()):
-		return fmt.Sprintf("el carrito pasó los %d días", recovery.MaxAgeDays), nil
+		return c, fmt.Sprintf("el carrito pasó los %d días", recovery.MaxAgeDays), nil
 	}
 	out, err := s.store.IsUnsubscribed(ctx, e.To)
 	if err != nil {
-		return "", err
+		return c, "", err
 	}
 	if out {
-		return "la persona se dio de baja", nil
+		return c, "la persona se dio de baja", nil
 	}
-	return "", nil
+	return c, "", nil
 }
 
 // finish guarda el estado final, que sale del estado "sending".

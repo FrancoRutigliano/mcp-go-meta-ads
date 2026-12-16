@@ -152,11 +152,15 @@ func (f *fakeStore) Unsubscribe(_ context.Context, a string, _ time.Time) error 
 }
 
 type fakeMailer struct {
-	sent []ports.OutgoingMail
-	err  error
+	sent   []ports.OutgoingMail
+	err    error
+	before func() // corre al llamar a Send, antes de mandar
 }
 
 func (f *fakeMailer) Send(_ context.Context, m ports.OutgoingMail) (string, error) {
+	if f.before != nil {
+		f.before()
+	}
 	if f.err != nil {
 		return "", f.err
 	}
@@ -194,6 +198,7 @@ type rig struct {
 	store    *fakeStore
 	mailer   *fakeMailer
 	verifier *fakeVerifier
+	coupons  *fakeCoupons
 }
 
 func openCart(id int64, created time.Time) recovery.Checkout {
@@ -205,8 +210,8 @@ func openCart(id int64, created time.Time) recovery.Checkout {
 func newRig(t *testing.T) rig {
 	t.Helper()
 	r := rig{carts: &fakeCheckouts{carts: map[int64]recovery.Checkout{7: openCart(7, now.Add(-2*time.Hour))}},
-		store: newFakeStore(), mailer: &fakeMailer{}, verifier: &fakeVerifier{}}
-	r.svc = New(Deps{Checkouts: r.carts, Store: r.store, Mailer: r.mailer, Verifier: r.verifier, Links: fakeLinks{}},
+		store: newFakeStore(), mailer: &fakeMailer{}, verifier: &fakeVerifier{}, coupons: newFakeCoupons()}
+	r.svc = New(Deps{Checkouts: r.carts, Store: r.store, Mailer: r.mailer, Verifier: r.verifier, Links: fakeLinks{}, Coupons: r.coupons},
 		Config{DailyCap: 2}, baires, func() time.Time { return now })
 	return r
 }
@@ -372,36 +377,6 @@ func TestApprove_SkipsWhenUnsubscribedMeanwhile(t *testing.T) {
 	r.store.unsub["ana@example.com"] = true
 	if got, _ := r.svc.Approve(context.Background(), e.ID, "123456"); got.Status != recovery.StatusSkipped || len(r.mailer.sent) != 0 {
 		t.Fatalf("mail = %+v", got)
-	}
-}
-
-func TestApprove_AssignsCouponBeforeSending(t *testing.T) {
-	r := newRig(t)
-	d := draft()
-	d.CouponID = 55
-	e, err := r.svc.Propose(context.Background(), d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := r.svc.Approve(context.Background(), e.ID, "123456"); err != nil || got.Status != recovery.StatusSent || r.carts.coupons[0] != 55 {
-		t.Fatalf("mail = %+v, err = %v, cupones = %v", got, err, r.carts.coupons)
-	}
-}
-
-func TestApprove_CouponFailureDoesNotSendAndAllowsAnotherProposal(t *testing.T) {
-	r := newRig(t)
-	r.carts.couponErr = domain.NewError(domain.KindUnauthorized, "fake", errors.New("Missing required scope: write_orders"))
-	d := draft()
-	d.CouponID = 55
-	e, _ := r.svc.Propose(context.Background(), d)
-
-	got, err := r.svc.Approve(context.Background(), e.ID, "123456")
-
-	if err != nil || got.Status != recovery.StatusFailed || !strings.Contains(got.Detail, "write_orders") || len(r.mailer.sent) != 0 {
-		t.Fatalf("mail = %+v, err = %v", got, err)
-	}
-	if _, err := r.svc.Propose(context.Background(), draft()); err != nil {
-		t.Fatalf("sin cupón se puede volver a proponer: %v", err)
 	}
 }
 

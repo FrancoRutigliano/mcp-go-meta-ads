@@ -14,6 +14,15 @@ type CheckoutGateway interface {
 	AssignCoupon(ctx context.Context, checkoutID, couponID int64) error
 }
 
+// CouponGateway crea y borra los cupones de Tiendanube del mail de
+// recuperación (DECISIONES.md #55).
+type CouponGateway interface {
+	// CreateCoupon devuelve el id del cupón. Si Tiendanube no aceptó el
+	// código (por ejemplo, ya existe), el error es recovery.ErrCouponCodeRejected.
+	CreateCoupon(ctx context.Context, c recovery.Coupon) (int64, error)
+	DeleteCoupon(ctx context.Context, id int64) error
+}
+
 // OutgoingMail es un mail listo para salir.
 type OutgoingMail struct {
 	To             string

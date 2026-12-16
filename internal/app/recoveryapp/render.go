@@ -41,6 +41,7 @@ type mailView struct {
 	Items                        []itemView
 	Subtotal, Shipping, Total    string
 	CheckoutURL, UnsubscribeURL  string
+	Coupon                       *couponView
 }
 
 type itemView struct {
@@ -76,6 +77,7 @@ func (s *Service) view(e recovery.Email) mailView {
 		StoreName: s.cfg.storeName(), LogoURL: s.cfg.LogoURL, Paragraphs: paragraphs,
 		Total:       domain.Money{Cents: e.CheckoutTotal}.PesosText(),
 		CheckoutURL: e.CheckoutURL, UnsubscribeURL: s.links.Unsubscribe(e.ID),
+		Coupon: s.couponFor(e),
 	}
 	if len(paragraphs) > 0 {
 		v.Preheader = truncate(strings.Join(paragraphs[0], " "), preheaderRunes)
@@ -97,7 +99,11 @@ func (s *Service) view(e recovery.Email) mailView {
 // HTML y ayuda a que el mail no caiga en spam.
 func plainText(e recovery.Email, v mailView) string {
 	var b strings.Builder
-	b.WriteString(v.Greeting + "\n\n" + e.Body + "\n\nLo que dejaste en tu carrito:\n")
+	b.WriteString(v.Greeting + "\n\n" + e.Body + "\n\n")
+	if c := v.Coupon; c != nil {
+		fmt.Fprintf(&b, "Tu cupón de %s de descuento: %s. Ya está aplicado en tu carrito y vale hasta el %s.\n\n", c.Percent, c.Code, c.Until)
+	}
+	b.WriteString("Lo que dejaste en tu carrito:\n")
 	for _, it := range v.Items {
 		line := "- " + it.Name
 		if it.Variant != "" {

@@ -33,7 +33,7 @@ func buildRecovery(cfg *config.Config, store *postgres.Store, verifier registrya
 		tiendanube.WithUserAgent(cfg.Tiendanube.UserAgent))
 	logo := storeLogo(checkouts)
 	svc := recoveryapp.New(recoveryapp.Deps{
-		Checkouts: checkouts, Store: store, Mailer: resend.New(cfg.Recovery.ResendAPIKey, cfg.Recovery.FromEmail),
+		Checkouts: checkouts, Coupons: checkouts, Store: store, Mailer: resend.New(cfg.Recovery.ResendAPIKey, cfg.Recovery.FromEmail),
 		Verifier: verifier, Links: links,
 	}, recoveryapp.Config{DailyCap: cfg.Recovery.DailyCap, LogoURL: logo}, cfg.Timezone, time.Now)
 	slog.Info("mails de recuperación listos", "from", cfg.Recovery.FromEmail, "tope_diario", cfg.Recovery.DailyCap,
