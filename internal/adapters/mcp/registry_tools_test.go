@@ -84,8 +84,8 @@ func callTool(t *testing.T, h server.ToolHandlerFunc, args map[string]any) (enve
 		t.Fatalf("el handler no debe devolver error de protocolo: %v", err)
 	}
 	var env envelope
-	if err := json.Unmarshal([]byte(resultText(res)), &env); err != nil {
-		t.Fatalf("respuesta no es JSON: %q", resultText(res))
+	if err := json.Unmarshal([]byte(rawResultText(res)), &env); err != nil {
+		t.Fatalf("respuesta no es JSON: %q", rawResultText(res))
 	}
 	return env, res
 }

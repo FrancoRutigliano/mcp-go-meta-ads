@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -25,18 +24,17 @@ func campaignsHandler(lc *app.ListCampaigns) server.ToolHandlerFunc {
 		if err != nil {
 			// Error semántico → mensaje en español. El detalle técnico se loguea
 			// del lado del servidor, separado del mensaje (Constitución V y VII).
-			slog.Error("get_campaigns falló", "tool", "get_campaigns",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("get_campaigns", err), nil
 		}
 
 		effectiveLimit := limit
 		if effectiveLimit <= 0 {
 			effectiveLimit = app.DefaultCampaignLimit
 		}
-		truncated := len(campaigns) >= effectiveLimit
-
-		return mcp.NewToolResultText(formatCampaigns(campaigns, truncated)), nil
+		return jsonOK(map[string]any{
+			"count": len(campaigns), "truncated": len(campaigns) >= effectiveLimit,
+			"campaigns": toCampaignDTOs(campaigns),
+		}, ""), nil
 	}
 }
 
@@ -49,18 +47,14 @@ func insightsHandler(gi *app.GetInsights) server.ToolHandlerFunc {
 
 		rng, ok := parseOptionalRange(since, until)
 		if !ok {
-			return mcp.NewToolResultError(
-				"Indicá ambas fechas (desde y hasta) en formato AAAA-MM-DD, o ninguna para usar los últimos 30 días.",
-			), nil
+			return jsonBadArg(badRangeMessage), nil
 		}
 
 		insights, applied, err := gi.Execute(ctx, campaignID, rng)
 		if err != nil {
-			slog.Error("get_campaigns_insights falló", "tool", "get_campaigns_insights",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("get_campaigns_insights", err), nil
 		}
-		return mcp.NewToolResultText(formatInsights(insights, applied)), nil
+		return jsonOK(map[string]any{"period": toPeriodDTO(applied), "campaigns": toInsightDTOs(insights)}, ""), nil
 	}
 }
 
@@ -73,11 +67,9 @@ func proposeCampaignStatusHandler(uc *app.ProposeCampaignStatus) server.ToolHand
 
 		p, err := uc.Execute(ctx, campaignID, action)
 		if err != nil {
-			slog.Error("propose_campaign_status falló", "tool", "propose_campaign_status",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("propose_campaign_status", err), nil
 		}
-		return mcp.NewToolResultText(formatProposal(p)), nil
+		return jsonProposal(p, statusDetail(p), formatProposal(p)), nil
 	}
 }
 
@@ -86,11 +78,9 @@ func budgetsHandler(uc *app.GetBudgets) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		ov, err := uc.Execute(ctx, req.GetString("campaign_id", ""))
 		if err != nil {
-			slog.Error("get_budgets falló", "tool", "get_budgets",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("get_budgets", err), nil
 		}
-		return mcp.NewToolResultText(formatBudgets(ov)), nil
+		return jsonOK(toBudgetsDTO(ov), ""), nil
 	}
 }
 
@@ -100,9 +90,7 @@ func proposeBudgetHandler(uc *app.ProposeBudget) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		change, ok := parseBudgetChange(req)
 		if !ok {
-			return mcp.NewToolResultError(
-				"Indicá una sola cosa: el nuevo presupuesto en pesos (amount_ars) o el ajuste en porcentaje (percent_change).",
-			), nil
+			return jsonBadArg("Indicá una sola cosa: el nuevo presupuesto en pesos (amount_ars) o el ajuste en porcentaje (percent_change)."), nil
 		}
 
 		bp, err := uc.Execute(ctx, app.BudgetRequest{
@@ -111,11 +99,9 @@ func proposeBudgetHandler(uc *app.ProposeBudget) server.ToolHandlerFunc {
 			Change:     change,
 		})
 		if err != nil {
-			slog.Error("propose_budget falló", "tool", "propose_budget",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("propose_budget", err), nil
 		}
-		return mcp.NewToolResultText(formatBudgetProposal(bp)), nil
+		return jsonProposal(bp.Proposal, budgetDetail(bp), formatBudgetProposal(bp)), nil
 	}
 }
 
@@ -148,11 +134,9 @@ func confirmActionHandler(uc *app.ConfirmProposal) server.ToolHandlerFunc {
 
 		p, err := uc.Execute(ctx, proposalID, recommendationID, confirmedBy)
 		if err != nil {
-			slog.Error("confirm_action falló", "tool", "confirm_action",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(confirmErrorMessage(err)), nil
+			return jsonFailMsg("confirm_action", err, confirmErrorMessage(err)), nil
 		}
-		return mcp.NewToolResultText(formatConfirmation(p)), nil
+		return jsonOK(toConfirmationDTO(p), ""), nil
 	}
 }
 
@@ -166,18 +150,14 @@ func adPerformanceHandler(uc *app.GetAdPerformance) server.ToolHandlerFunc {
 
 		rng, ok := parseOptionalRange(since, until)
 		if !ok {
-			return mcp.NewToolResultError(
-				"Indicá ambas fechas (desde y hasta) en formato AAAA-MM-DD, o ninguna para usar los últimos 30 días.",
-			), nil
+			return jsonBadArg(badRangeMessage), nil
 		}
 
 		reports, applied, err := uc.Execute(ctx, campaignID, rng, limit)
 		if err != nil {
-			slog.Error("get_ad_performance falló", "tool", "get_ad_performance",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("get_ad_performance", err), nil
 		}
-		return mcp.NewToolResultText(formatAdPerformance(reports, applied)), nil
+		return jsonOK(map[string]any{"period": toPeriodDTO(applied), "ads": toAdReportDTOs(reports)}, ""), nil
 	}
 }
 
@@ -190,18 +170,14 @@ func funnelHandler(uc *app.GetFunnel) server.ToolHandlerFunc {
 
 		rng, ok := parseOptionalRange(since, until)
 		if !ok {
-			return mcp.NewToolResultError(
-				"Indicá ambas fechas (desde y hasta) en formato AAAA-MM-DD, o ninguna para usar los últimos 30 días.",
-			), nil
+			return jsonBadArg(badRangeMessage), nil
 		}
 
 		funnels, applied, err := uc.Execute(ctx, campaignID, rng)
 		if err != nil {
-			slog.Error("get_conversion_funnel falló", "tool", "get_conversion_funnel",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("get_conversion_funnel", err), nil
 		}
-		return mcp.NewToolResultText(formatFunnel(funnels, applied)), nil
+		return jsonOK(map[string]any{"period": toPeriodDTO(applied), "campaigns": toFunnelDTOs(funnels)}, ""), nil
 	}
 }
 
@@ -215,18 +191,14 @@ func audienceHandler(uc *app.GetAudienceBreakdown) server.ToolHandlerFunc {
 
 		rng, ok := parseOptionalRange(since, until)
 		if !ok {
-			return mcp.NewToolResultError(
-				"Indicá ambas fechas (desde y hasta) en formato AAAA-MM-DD, o ninguna para usar los últimos 30 días.",
-			), nil
+			return jsonBadArg(badRangeMessage), nil
 		}
 
 		br, applied, err := uc.Execute(ctx, campaignID, dim, rng)
 		if err != nil {
-			slog.Error("get_audience_breakdown falló", "tool", "get_audience_breakdown",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("get_audience_breakdown", err), nil
 		}
-		return mcp.NewToolResultText(formatBreakdown(br, applied)), nil
+		return jsonOK(map[string]any{"period": toPeriodDTO(applied), "dimension": string(br.Dimension), "segments": toSegmentDTOs(br.Segments)}, ""), nil
 	}
 }
 

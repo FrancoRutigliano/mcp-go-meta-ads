@@ -10,14 +10,16 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/domain"
 )
 
-func diagnosisText(t *testing.T, fake *fakeReader) string {
+func diagnosisData(t *testing.T, fake *fakeReader) diagnosisDTO {
 	t.Helper()
 	h := diagnosisHandler(app.NewGetAccountDiagnosis(fake))
 	res, err := h(context.Background(), newRequest(nil))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	return resultText(res)
+	var d diagnosisDTO
+	dataOf(t, res, &d)
+	return d
 }
 
 func TestDiagnosisHandler_EverythingPaused(t *testing.T) {
@@ -26,7 +28,7 @@ func TestDiagnosisHandler_EverythingPaused(t *testing.T) {
 		account: domain.AccountInfo{Name: "Mas Hats", Status: domain.AccountActive,
 			SpendCap: &limit, AmountSpent: domain.Money{Cents: 31_314_101}},
 		campaigns: []domain.Campaign{{ID: "c1", Status: domain.CampaignPaused}, {ID: "c2", Status: domain.CampaignPaused}},
-		adIssues:  []domain.AdIssue{{AdName: "Gorra", Summary: "Revisión rechazada", Message: "Tu anuncio se rechazó."}},
+		adIssues:  []domain.AdIssue{{AdID: "ad9", AdName: "Gorra", Summary: "Revisión rechazada", Message: "Tu anuncio se rechazó."}},
 		acts: []domain.Activity{{
 			Type: "update_campaign_run_status", Description: "Se ha actualizado el estado de la campaña",
 			ObjectName: "Ventas Fríos", Actor: "SOMBREROS", OldValue: "Activa", NewValue: "Inactiva",
@@ -34,27 +36,31 @@ func TestDiagnosisHandler_EverythingPaused(t *testing.T) {
 		}},
 	}
 
-	out := diagnosisText(t, fake)
+	d := diagnosisData(t, fake)
 
-	for _, want := range []string{
-		"Diagnóstico de la cuenta Mas Hats",
-		"Campañas publicando: 0 de 2",
-		"🔴 Bloqueos",
-		"No hay ninguna campaña activa",
-		"08/12/2026 a las 10:10",
-		"Ventas Fríos",
-		"⚠️ Para revisar",
-		"Anuncio «Gorra» con problemas: Revisión rechazada. Tu anuncio se rechazó.",
-		"Límite de gasto: usaste $313.141 de $500.000 (63%)",
-		"Últimos cambios",
-		"08/12 10:10 — SOMBREROS: Se ha actualizado el estado de la campaña «Ventas Fríos» (Activa → Inactiva)",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("falta %q en:\n%s", want, out)
-		}
+	if d.Account.Name != "Mas Hats" || d.Account.Status != 1 || d.Account.StatusText != "activa" {
+		t.Errorf("cuenta inesperada: %+v", d.Account)
 	}
-	if strings.Index(out, "🔴 Bloqueos") > strings.Index(out, "⚠️ Para revisar") {
-		t.Errorf("los bloqueos van primero:\n%s", out)
+	if d.Account.SpendCap == nil || *d.Account.SpendCap != 500000 || d.Account.AmountSpent != 313141.01 {
+		t.Errorf("límite de gasto inesperado: %+v", d.Account)
+	}
+	if d.ActiveCampaigns == nil || *d.ActiveCampaigns != 0 || d.TotalCampaigns == nil || *d.TotalCampaigns != 2 {
+		t.Errorf("campañas: %v de %v", d.ActiveCampaigns, d.TotalCampaigns)
+	}
+	if len(d.Findings) != 2 {
+		t.Fatalf("se esperaban dos hallazgos: %+v", d.Findings)
+	}
+	first, second := d.Findings[0], d.Findings[1]
+	if first.Code != "no_active_campaigns" || first.Severity != "blocker" || !strings.Contains(first.Message, "Ventas Fríos") {
+		t.Errorf("el bloqueo va primero: %+v", first)
+	}
+	if second.Code != "ad_issue" || second.Severity != "warning" || second.AdID != "ad9" ||
+		!strings.Contains(second.Message, "Revisión rechazada. Tu anuncio se rechazó.") {
+		t.Errorf("anuncio con problemas inesperado: %+v", second)
+	}
+	if len(d.RecentChanges) != 1 || d.RecentChanges[0].ObjectName != "Ventas Fríos" || d.RecentChanges[0].NewValue != "Inactiva" ||
+		d.RecentChanges[0].Time == nil || !d.RecentChanges[0].Time.Equal(time.Date(2026, 12, 8, 13, 10, 0, 0, time.UTC)) {
+		t.Errorf("últimos cambios inesperados: %+v", d.RecentChanges)
 	}
 }
 
@@ -64,42 +70,13 @@ func TestDiagnosisHandler_HealthyAccount(t *testing.T) {
 		campaigns: []domain.Campaign{{ID: "c1", Status: domain.CampaignActive}},
 	}
 
-	out := diagnosisText(t, fake)
+	d := diagnosisData(t, fake)
 
-	for _, want := range []string{"✅ No encontré trabas de configuración", "Sin límite de gasto"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("falta %q en:\n%s", want, out)
-		}
+	if len(d.Findings) != 0 || d.Findings == nil {
+		t.Errorf("sin trabas debe venir una lista vacía: %+v", d.Findings)
 	}
-}
-
-func TestDiagnosisHandler_DisabledAccount(t *testing.T) {
-	fake := &fakeReader{account: domain.AccountInfo{Name: "Mas Hats", Status: domain.AccountDisabled, DisableReason: 3}}
-
-	out := diagnosisText(t, fake)
-
-	if !strings.Contains(out, "La cuenta está deshabilitada") || !strings.Contains(out, "problema con el pago") {
-		t.Errorf("bloqueo de cuenta poco claro:\n%s", out)
-	}
-}
-
-func TestFindingText_Others(t *testing.T) {
-	limit := domain.Money{Cents: 1000}
-	acc := domain.AccountInfo{SpendCap: &limit, AmountSpent: domain.Money{Cents: 1000}}
-	cases := []struct {
-		f    app.Finding
-		want string
-	}{
-		{app.Finding{Kind: app.FindingSpendCapReached, Account: &acc}, "Se alcanzó el límite de gasto"},
-		{app.Finding{Kind: app.FindingSpendCapNear, Account: &acc}, "Estás cerca del límite de gasto"},
-		{app.Finding{Kind: app.FindingLearningLimited, AdSets: []string{"Frío", "Cálido"}}, "Aprendizaje limitado en 2 conjuntos activos: Frío, Cálido"},
-		{app.Finding{Kind: app.FindingDeliveryRecommendation, Recommendation: &domain.Recommendation{Body: "Revisá el pago"}}, "Meta marca un error de entrega: Revisá el pago"},
-		{app.Finding{Kind: app.FindingNoActiveCampaigns}, "No hay ninguna campaña activa"},
-	}
-	for _, tc := range cases {
-		if got := findingText(tc.f); !strings.Contains(got, tc.want) {
-			t.Errorf("findingText = %q, want contiene %q", got, tc.want)
-		}
+	if d.Account.SpendCap != nil {
+		t.Errorf("sin límite de gasto debe venir null: %v", *d.Account.SpendCap)
 	}
 }
 
@@ -110,24 +87,28 @@ func TestDiagnosis_ManyAdIssuesAreCapped(t *testing.T) {
 	}
 	fake := &fakeReader{account: domain.AccountInfo{Status: domain.AccountActive}, adIssues: issues}
 
-	out := diagnosisText(t, fake)
+	d := diagnosisData(t, fake)
 
-	if strings.Count(out, "Anuncio «a»") != maxIssuesShown || !strings.Contains(out, "y 3 anuncios más con problemas") {
-		t.Errorf("tope de anuncios mal aplicado:\n%s", out)
+	n := 0
+	for _, f := range d.Findings {
+		if f.Code == "ad_issue" {
+			n++
+		}
+	}
+	if n != maxIssuesShown || d.AdIssuesOmitted != 3 {
+		t.Errorf("tope de anuncios mal aplicado: %d listados, %d afuera", n, d.AdIssuesOmitted)
 	}
 }
 
 func TestDiagnosis_ListsWhatCouldNotBeChecked(t *testing.T) {
-	rep := app.AccountDiagnosis{
+	d := toDiagnosisDTO(app.AccountDiagnosis{
 		Account:         domain.AccountInfo{Status: domain.AccountActive},
 		ActiveCampaigns: -1, TotalCampaigns: -1,
 		Unavailable: []string{"campañas", "historial de cambios"},
-	}
+	})
 
-	out := formatDiagnosis(rep)
-
-	if !strings.Contains(out, "No pude revisar: campañas, historial de cambios") || strings.Contains(out, "Campañas publicando") {
-		t.Errorf("faltantes mal informados:\n%s", out)
+	if d.ActiveCampaigns != nil || d.TotalCampaigns != nil || len(d.Unavailable) != 2 || d.Unavailable[1] != "historial de cambios" {
+		t.Errorf("faltantes mal informados: %+v", d)
 	}
 }
 
@@ -177,17 +158,17 @@ func TestNoActiveText_ArgentinaTimeAndActor(t *testing.T) {
 	}
 }
 
-func TestDiagnosis_TruncatedTotalAndLookbackText(t *testing.T) {
-	out := formatDiagnosis(app.AccountDiagnosis{
+func TestDiagnosis_TruncatedTotalAndLookback(t *testing.T) {
+	d := toDiagnosisDTO(app.AccountDiagnosis{
 		Account:         domain.AccountInfo{Status: domain.AccountActive},
 		ActiveCampaigns: 0, TotalCampaigns: 500, TotalTruncated: true,
 		RecentChanges: []domain.Activity{{Description: "x"}},
 	})
-	if !strings.Contains(out, "Campañas publicando: 0 de 500 o más") {
-		t.Errorf("total truncado:\n%s", out)
+	if d.TotalCampaigns == nil || *d.TotalCampaigns != 500 || !d.TotalTruncated || *d.ActiveCampaigns != 0 {
+		t.Errorf("total truncado: %+v", d)
 	}
-	if !strings.Contains(out, "últimos 14 días") {
-		t.Errorf("período del historial:\n%s", out)
+	if d.RecentChangesDays != 14 || d.RecentChanges[0].Time != nil {
+		t.Errorf("período del historial o fecha ilegible: %+v", d)
 	}
 }
 

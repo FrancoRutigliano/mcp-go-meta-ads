@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -29,14 +28,13 @@ func proposeNewCampaignHandler(uc *app.ProposeNewCampaign) server.ToolHandlerFun
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		r, msg := newCampaignRequest(req)
 		if msg != "" {
-			return mcp.NewToolResultError(msg), nil
+			return jsonBadArg(msg), nil
 		}
 		p, err := uc.Execute(ctx, r)
 		if err != nil {
-			slog.Error("propose_new_campaign falló", "tool", "propose_new_campaign", "kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(newCampaignErrorMessage(err)), nil
+			return jsonFailMsg("propose_new_campaign", err, newCampaignErrorMessage(err)), nil
 		}
-		return mcp.NewToolResultText(formatNewCampaignProposal(p)), nil
+		return jsonProposal(p, kindDetail(p), formatNewCampaignProposal(p)), nil
 	}
 }
 

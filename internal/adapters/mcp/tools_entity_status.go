@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -48,10 +47,9 @@ func entityStatusHandler(uc *app.ProposeEntityStatus, kind domain.ProposalKind, 
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		p, err := uc.Execute(ctx, kind, req.GetString(idParam, ""), domain.CampaignAction(req.GetString("action", "")))
 		if err != nil {
-			slog.Error(tool+" falló", "tool", tool, "kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES(tool, err), nil
 		}
-		return mcp.NewToolResultText(formatEntityStatusProposal(p)), nil
+		return jsonProposal(p, statusDetail(p), formatEntityStatusProposal(p)), nil
 	}
 }
 

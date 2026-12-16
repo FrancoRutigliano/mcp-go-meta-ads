@@ -28,18 +28,29 @@ func audienceReader() *fakeReader {
 
 func TestGetAudiences_ListsWithSizes(t *testing.T) {
 	res, _ := getAudiencesHandler(app.NewGetAudiences(audienceReader()))(context.Background(), newRequest(nil))
-	out := resultText(res)
-	if res.IsError {
-		t.Fatal(out)
+	var got struct {
+		Count     int           `json:"count"`
+		Audiences []audienceDTO `json:"audiences"`
 	}
-	for _, want := range []string{
-		"COMPRADORES 730", "52524540392467", "1.000 a 1.200 personas", "Está desactualizada.",
-		"Similar 3%", "Meta no informa el tamaño", "COMPRADORES 180 (id 6954459379663): menos de 1.000 personas", "Promo sombrero", "10.600.000 a 12.500.000",
-		"Personalizados", "Similares", "Guardados",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("falta %q en:\n%s", want, out)
-		}
+	dataOf(t, res, &got)
+	if got.Count != 4 || len(got.Audiences) != 4 {
+		t.Fatalf("se esperaban 4 públicos: %+v", got)
+	}
+	byID := map[string]audienceDTO{}
+	for _, a := range got.Audiences {
+		byID[a.ID] = a
+	}
+	if a := byID["52524540392467"]; a.Size["low"] != 1000 || a.Size["high"] != 1200 || a.Status != "Está desactualizada." || a.Kind != string(domain.AudienceListCustom) {
+		t.Errorf("COMPRADORES 730 inesperado: %+v", a)
+	}
+	if a := byID["6954459379663"]; !a.Under1000 || a.Size != nil {
+		t.Errorf("COMPRADORES 180 debería figurar como menos de 1.000: %+v", a)
+	}
+	if a := byID["6998622956863"]; a.Size != nil || a.Under1000 || a.Kind != string(domain.AudienceListLookalike) {
+		t.Errorf("Similar 3%% no tiene tamaño informado: %+v", a)
+	}
+	if a := byID["6116927467263"]; a.Size["low"] != 10600000 || a.Size["high"] != 12500000 {
+		t.Errorf("Promo sombrero inesperado: %+v", a)
 	}
 }
 

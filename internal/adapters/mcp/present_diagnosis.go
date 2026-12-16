@@ -19,68 +19,6 @@ const (
 // argentinaTZ es la hora de Buenos Aires (sin horario de verano).
 var argentinaTZ = time.FixedZone("ART", -3*60*60)
 
-// formatDiagnosis arma la respuesta de get_account_diagnosis: bloqueos primero,
-// después lo que hay que revisar, el límite de gasto y los últimos cambios.
-func formatDiagnosis(d app.AccountDiagnosis) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Diagnóstico de la cuenta %s:\n", nameOr(d.Account.Name, "publicitaria"))
-	b.WriteString(campaignCountLine(d))
-	b.WriteString(findingsSection(d.Findings))
-	b.WriteString(spendCapLine(d.Account))
-	b.WriteString(changesSection(d.RecentChanges))
-	if len(d.Unavailable) > 0 {
-		fmt.Fprintf(&b, "\nNo pude revisar: %s.", strings.Join(d.Unavailable, ", "))
-	}
-	return strings.TrimRight(b.String(), "\n")
-}
-
-func campaignCountLine(d app.AccountDiagnosis) string {
-	switch {
-	case d.ActiveCampaigns < 0:
-		return ""
-	case d.TotalCampaigns < 0:
-		return fmt.Sprintf("Campañas publicando: %d.\n", d.ActiveCampaigns)
-	case d.TotalTruncated:
-		return fmt.Sprintf("Campañas publicando: %d de %d o más.\n", d.ActiveCampaigns, d.TotalCampaigns)
-	default:
-		return fmt.Sprintf("Campañas publicando: %d de %d.\n", d.ActiveCampaigns, d.TotalCampaigns)
-	}
-}
-
-func findingsSection(fs []app.Finding) string {
-	if len(fs) == 0 {
-		return "\n✅ No encontré trabas de configuración.\n"
-	}
-	var blockers, warnings []string
-	issues := 0
-	for _, f := range fs {
-		if f.Kind == app.FindingAdIssue {
-			issues++
-			if issues > maxIssuesShown {
-				continue
-			}
-		}
-		line := "• " + findingText(f)
-		if f.Severity == app.SeverityBlocker {
-			blockers = append(blockers, line)
-		} else {
-			warnings = append(warnings, line)
-		}
-	}
-	if extra := issues - maxIssuesShown; extra > 0 {
-		warnings = append(warnings, fmt.Sprintf("• y %d anuncios más con problemas", extra))
-	}
-
-	var b strings.Builder
-	if len(blockers) > 0 {
-		fmt.Fprintf(&b, "\n🔴 Bloqueos (frenan la entrega):\n%s\n", strings.Join(blockers, "\n"))
-	}
-	if len(warnings) > 0 {
-		fmt.Fprintf(&b, "\n⚠️ Para revisar:\n%s\n", strings.Join(warnings, "\n"))
-	}
-	return b.String()
-}
-
 // findingText explica un hallazgo en castellano.
 func findingText(f app.Finding) string {
 	switch f.Kind {
@@ -160,42 +98,6 @@ func nonEmpty(parts ...string) []string {
 		out[len(out)-1] += "."
 	}
 	return out
-}
-
-func spendCapLine(acc domain.AccountInfo) string {
-	usage := acc.SpendCapUsage()
-	if usage == nil {
-		return "\nSin límite de gasto en la cuenta.\n"
-	}
-	return fmt.Sprintf("\nLímite de gasto: usaste %s de %s (%.0f%%).\n",
-		formatMoney(acc.AmountSpent), formatMoney(*acc.SpendCap), *usage*100)
-}
-
-func changesSection(acts []domain.Activity) string {
-	if len(acts) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "\nÚltimos cambios en la cuenta (últimos %d días):\n", app.DiagnosisLookbackDays)
-	for _, a := range acts {
-		b.WriteString(activityLine(a))
-	}
-	return b.String()
-}
-
-func activityLine(a domain.Activity) string {
-	when := "sin fecha"
-	if !a.Time.IsZero() {
-		when = a.Time.In(argentinaTZ).Format("02/01 15:04")
-	}
-	line := fmt.Sprintf("• %s — %s: %s", when, nameOr(a.Actor, "alguien"), a.Description)
-	if a.ObjectName != "" {
-		line += fmt.Sprintf(" «%s»", a.ObjectName)
-	}
-	if a.OldValue != "" || a.NewValue != "" {
-		line += fmt.Sprintf(" (%s → %s)", nameOr(a.OldValue, "—"), nameOr(a.NewValue, "—"))
-	}
-	return line + "\n"
 }
 
 func accountStatusES(s domain.AccountStatus) string {

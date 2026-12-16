@@ -2,13 +2,15 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/mashats/meta-ads-manager/internal/app/guards"
-	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mashats/meta-ads-manager/internal/app/guards"
+	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 
 	"github.com/mark3labs/mcp-go/mcp"
 
@@ -200,7 +202,8 @@ func newRequest(args map[string]any) mcp.CallToolRequest {
 	return req
 }
 
-func resultText(r *mcp.CallToolResult) string {
+// rawResultText es el texto tal cual lo devuelve la tool (el JSON entero).
+func rawResultText(r *mcp.CallToolResult) string {
 	var b strings.Builder
 	for _, c := range r.Content {
 		if tc, ok := c.(mcp.TextContent); ok {
@@ -208,6 +211,47 @@ func resultText(r *mcp.CallToolResult) string {
 		}
 	}
 	return b.String()
+}
+
+// resultText devuelve lo que Duet le muestra a Franco: el mensaje del error o
+// el resumen de una propuesta o confirmación. Para el resto, el JSON entero.
+func resultText(r *mcp.CallToolResult) string {
+	raw := rawResultText(r)
+	var env struct {
+		OK   bool `json:"ok"`
+		Data struct {
+			Summary string `json:"summary"`
+		} `json:"data"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(raw), &env); err != nil {
+		return raw
+	}
+	if env.Error != nil {
+		return env.Error.Message
+	}
+	if env.Data.Summary != "" {
+		return env.Data.Summary
+	}
+	return raw
+}
+
+// dataOf decodifica el data de una respuesta correcta en out.
+func dataOf(t *testing.T, r *mcp.CallToolResult, out any) {
+	t.Helper()
+	var env struct {
+		OK   bool            `json:"ok"`
+		Data json.RawMessage `json:"data"`
+	}
+	raw := rawResultText(r)
+	if err := json.Unmarshal([]byte(raw), &env); err != nil || !env.OK {
+		t.Fatalf("se esperaba ok=true con data: %s", raw)
+	}
+	if err := json.Unmarshal(env.Data, out); err != nil {
+		t.Fatalf("data ilegible: %v: %s", err, env.Data)
+	}
 }
 
 func TestCampaignsHandler_Success(t *testing.T) {
@@ -261,8 +305,16 @@ func TestInsightsHandler_DefaultPeriod(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("expected success, got: %q", resultText(res))
 	}
-	if !strings.Contains(resultText(res), "Rendimiento") {
-		t.Errorf("unexpected output: %q", resultText(res))
+	var got struct {
+		Period    periodDTO    `json:"period"`
+		Campaigns []insightDTO `json:"campaigns"`
+	}
+	dataOf(t, res, &got)
+	if len(got.Campaigns) != 1 || got.Campaigns[0].CampaignID != "1" || got.Campaigns[0].Metrics.Spend != 1000 {
+		t.Errorf("campañas inesperadas: %+v", got.Campaigns)
+	}
+	if got.Period.Since == "" || got.Period.Until == "" {
+		t.Errorf("debería informar el período aplicado: %+v", got.Period)
 	}
 }
 
@@ -300,9 +352,16 @@ func TestAudienceHandler_Success(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("expected success, got: %q", resultText(res))
 	}
-	out := resultText(res)
-	if !strings.Contains(out, "edad") || !strings.Contains(out, "25-34") {
-		t.Errorf("breakdown output inesperado: %q", out)
+	var got struct {
+		Dimension string       `json:"dimension"`
+		Segments  []segmentDTO `json:"segments"`
+	}
+	dataOf(t, res, &got)
+	if got.Dimension != "age" || len(got.Segments) != 1 || got.Segments[0].Label != "25-34" {
+		t.Errorf("desglose inesperado: %+v", got)
+	}
+	if r := got.Segments[0].Metrics.ROAS; r == nil || *r != 4 {
+		t.Errorf("ROAS inesperado: %v", r)
 	}
 }
 
@@ -332,8 +391,19 @@ func TestFunnelHandler_Success(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("expected success, got: %q", resultText(res))
 	}
-	if !strings.Contains(resultText(res), "Embudo") {
-		t.Errorf("unexpected funnel output: %q", resultText(res))
+	var got struct {
+		Campaigns []funnelDTO `json:"campaigns"`
+	}
+	dataOf(t, res, &got)
+	if len(got.Campaigns) != 1 {
+		t.Fatalf("se esperaba un embudo: %+v", got)
+	}
+	f := got.Campaigns[0]
+	if f.Leak == nil || f.Leak.To != "Agregar al carrito" || f.Leak.Hint == "" {
+		t.Errorf("la mayor caída debería ser hacia el carrito, con explicación: %+v", f.Leak)
+	}
+	if last := f.Steps[len(f.Steps)-1]; last.Count == nil || *last.Count != 8 || last.RetentionPct == nil || *last.RetentionPct != 40 {
+		t.Errorf("el último paso debería ser 8 compras (40%% del pago): %+v", last)
 	}
 }
 
@@ -562,15 +632,20 @@ func TestBudgetsHandler_AdSetLevelListsThem(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("no esperaba error: %s", resultText(res))
 	}
-	text := resultText(res)
-	for _, want := range []string{"Público frío", "Remarketing", "$1.500", "$800", "pausada", "as1"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("la salida debería mencionar %q, vino: %s", want, text)
-		}
+	var got budgetsDTO
+	dataOf(t, res, &got)
+	if got.Level != "adset" || len(got.AdSets) != 2 || got.Campaign != nil {
+		t.Fatalf("debería listar los dos conjuntos a nivel conjunto: %+v", got)
+	}
+	if a := got.AdSets[0]; a.ID != "as1" || a.Budget == nil || a.Budget.Amount != 1500 {
+		t.Errorf("primer conjunto inesperado: %+v", a)
+	}
+	if a := got.AdSets[1]; a.Status != "PAUSED" || a.Budget.Amount != 800 {
+		t.Errorf("segundo conjunto inesperado: %+v", a)
 	}
 	// Sólo el conjunto activo cuenta como gasto comprometido.
-	if !strings.Contains(text, "Gasto diario comprometido: $1.500") {
-		t.Errorf("el total diario debería ser $1.500, vino: %s", text)
+	if got.TotalDaily != 1500 {
+		t.Errorf("el total diario debería ser 1500, vino %v", got.TotalDaily)
 	}
 }
 
@@ -583,13 +658,14 @@ func TestBudgetsHandler_CampaignLevel(t *testing.T) {
 
 	res, _ := h(context.Background(), newRequest(map[string]any{"campaign_id": "c1"}))
 
-	text := resultText(res)
-	if !strings.Contains(text, "a nivel campaña") || !strings.Contains(text, "$3.000") {
-		t.Errorf("salida inesperada: %s", text)
+	var got budgetsDTO
+	dataOf(t, res, &got)
+	if got.Level != "campaign" || got.Campaign == nil || got.Campaign.Amount != 3000 {
+		t.Errorf("salida inesperada: %+v", got)
 	}
 	// $3.000/día ≈ $90.000/mes.
-	if !strings.Contains(text, "$90.000") {
-		t.Errorf("debería proyectar el gasto mensual, vino: %s", text)
+	if got.MonthlyProjection != 90000 {
+		t.Errorf("debería proyectar 90000 por mes, vino %v", got.MonthlyProjection)
 	}
 }
 

@@ -259,45 +259,6 @@ func adSetBudgetText(set domain.AdSet) string {
 	return fmt.Sprintf("%s %s", formatMoney(set.Budget.Amount), budgetTypeES(set.Budget.Type))
 }
 
-// formatBudgets presenta dónde vive el presupuesto de una campaña y cuánto hay
-// en cada lugar (FR-009, FR-010).
-func formatBudgets(ov app.BudgetOverview) string {
-	var b strings.Builder
-
-	if ov.Level == domain.LevelCampaign {
-		fmt.Fprintf(&b, "Campaña \"%s\": el presupuesto se maneja a nivel campaña.\n", ov.CampaignName)
-		fmt.Fprintf(&b, "• Presupuesto %s: %s\n", budgetTypeES(ov.Campaign.Type), formatMoney(ov.Campaign.Amount))
-		if ov.TotalDaily.IsZero() {
-			b.WriteString("• Hoy no está gastando (la campaña no está activa o el presupuesto no es diario).\n")
-		} else {
-			fmt.Fprintf(&b, "• Gasto diario comprometido: %s (unos %s por mes).\n",
-				formatMoney(ov.TotalDaily), formatMoney(domain.Money{Cents: ov.TotalDaily.Cents * 30}))
-		}
-		b.WriteString("\nPara cambiarlo, usá propose_budget con el campaign_id.")
-		return strings.TrimRight(b.String(), "\n")
-	}
-
-	if n := len(ov.AdSets); n == 1 {
-		fmt.Fprintf(&b, "Campaña \"%s\": el presupuesto lo maneja su único conjunto de anuncios.\n",
-			ov.CampaignName)
-	} else {
-		fmt.Fprintf(&b, "Campaña \"%s\": la plata está repartida entre %d conjuntos de anuncios.\n",
-			ov.CampaignName, n)
-	}
-	for _, set := range ov.AdSets {
-		fmt.Fprintf(&b, "• %s — %s — %s (id %s)\n",
-			set.Name, statusES(set.Status), adSetBudgetText(set), set.ID)
-	}
-	if ov.TotalDaily.IsZero() {
-		b.WriteString("\nHoy no hay gasto diario comprometido: no hay conjuntos activos con presupuesto diario.")
-	} else {
-		fmt.Fprintf(&b, "\nGasto diario comprometido: %s (unos %s por mes).",
-			formatMoney(ov.TotalDaily), formatMoney(domain.Money{Cents: ov.TotalDaily.Cents * 30}))
-	}
-	b.WriteString("\nPara cambiar uno, usá propose_budget con el campaign_id y el adset_id.")
-	return b.String()
-}
-
 // formatMoney presenta un monto en pesos con separador de miles local. El
 // usuario nunca ve unidades internas de la API (FR-034).
 func formatMoney(m domain.Money) string {
@@ -322,63 +283,6 @@ func groupThousands(n int64) string {
 		b.WriteRune(d)
 	}
 	return b.String()
-}
-
-// formatCampaigns arma un resumen legible de las campañas. truncated indica que
-// hay más resultados de los devueltos (FR-012).
-func formatCampaigns(campaigns []domain.Campaign, truncated bool) string {
-	if len(campaigns) == 0 {
-		return "No hay campañas que coincidan con el pedido en esta cuenta."
-	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "Se encontraron %d campañas:\n", len(campaigns))
-	for _, c := range campaigns {
-		fmt.Fprintf(&b, "• %s — %s — objetivo: %s (id %s)\n",
-			c.Name, statusES(c.Status), objectiveES(c.Objective), c.ID)
-	}
-	if truncated {
-		b.WriteString("\nHay más campañas de las mostradas. Pedí un límite mayor o filtrá para ver el resto.")
-	}
-	return strings.TrimRight(b.String(), "\n")
-}
-
-// formatInsights arma un resumen legible del rendimiento evaluado, indicando el
-// período aplicado (FR-004) y el estado de cada métrica vs umbral (Principio VIII).
-func formatInsights(reports []app.CampaignInsight, applied domain.DateRange) string {
-	period := periodES(applied)
-	if len(reports) == 0 {
-		return fmt.Sprintf("No hubo actividad registrada en el período %s.", period)
-	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "Rendimiento %s:\n", period)
-	for _, r := range reports {
-		fmt.Fprintf(&b, "• %s (id %s)\n", nameOr(r.Insight.CampaignName, r.Insight.CampaignID), r.Insight.CampaignID)
-		b.WriteString(metricsReport(r.Insight.Metrics, r.Eval))
-	}
-	return strings.TrimRight(b.String(), "\n")
-}
-
-// formatBreakdown arma un resumen legible del desglose por audiencia.
-func formatBreakdown(br app.EvaluatedBreakdown, applied domain.DateRange) string {
-	period := periodES(applied)
-	if len(br.Segments) == 0 {
-		return fmt.Sprintf("No hubo actividad segmentada por %s en el período %s.",
-			dimensionES(br.Dimension), period)
-	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "Rendimiento por %s %s:\n", dimensionES(br.Dimension), period)
-	for _, s := range br.Segments {
-		label := s.Label
-		if strings.TrimSpace(label) == "" {
-			label = "(segmento sin dato)"
-		}
-		fmt.Fprintf(&b, "• %s\n", label)
-		b.WriteString(metricsReport(s.Metrics, s.Eval))
-	}
-	return strings.TrimRight(b.String(), "\n")
 }
 
 // formatProposal presenta una propuesta de escritura SIN aplicar, explicando
@@ -552,78 +456,6 @@ func accionES(after string) string {
 	return "pausar"
 }
 
-// formatAdPerformance arma el ranking de anuncios (mejor a peor), indicando el
-// período aplicado y el estado de cada métrica vs umbral.
-func formatAdPerformance(reports []app.AdReport, applied domain.DateRange) string {
-	period := periodES(applied)
-	if len(reports) == 0 {
-		return fmt.Sprintf("No hubo anuncios con actividad en el período %s.", period)
-	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "Rendimiento por anuncio %s (de mejor a peor):\n", period)
-	for _, r := range reports {
-		name := nameOr(r.Ad.AdName, r.Ad.AdID)
-		if strings.TrimSpace(r.Ad.CampaignName) != "" {
-			fmt.Fprintf(&b, "• %s — campaña: %s\n", name, r.Ad.CampaignName)
-		} else {
-			fmt.Fprintf(&b, "• %s\n", name)
-		}
-		b.WriteString(metricsReport(r.Ad.Metrics, r.Eval))
-		b.WriteString(rankingLine(r.Ad.Rankings))
-	}
-	return strings.TrimRight(b.String(), "\n")
-}
-
-// formatFunnel arma el embudo de conversión, mostrando la retención en cada
-// paso y resaltando dónde se cae (responde "¿por qué no vende?").
-func formatFunnel(funnels []app.CampaignFunnel, applied domain.DateRange) string {
-	period := periodES(applied)
-	if len(funnels) == 0 {
-		return fmt.Sprintf("No hubo actividad registrada en el período %s.", period)
-	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "Embudo de conversión %s:\n", period)
-	for _, f := range funnels {
-		fmt.Fprintf(&b, "• %s (id %s)\n", nameOr(f.CampaignName, f.CampaignID), f.CampaignID)
-		if !f.AnyActivity {
-			b.WriteString("   Sin actividad en el período.\n")
-			continue
-		}
-
-		var prevName string
-		var prevCount int64
-		for _, s := range f.Steps {
-			if !s.Known {
-				continue
-			}
-			if prevName == "" {
-				fmt.Fprintf(&b, "   %s: %d\n", s.Name, s.Count)
-			} else {
-				ret := 0.0
-				if prevCount > 0 {
-					ret = float64(s.Count) / float64(prevCount) * 100
-				}
-				fmt.Fprintf(&b, "   %s: %d (%.1f%% de %s)\n", s.Name, s.Count, ret, strings.ToLower(prevName))
-			}
-			prevName, prevCount = s.Name, s.Count
-		}
-
-		if f.HasLeak {
-			fmt.Fprintf(&b, "   🔴 Mayor caída: de \"%s\" a \"%s\" (se pierde %.1f%%).\n",
-				f.LeakFrom, f.LeakTo, f.LeakPct)
-			if hint := leakHint(f.LeakTo); hint != "" {
-				fmt.Fprintf(&b, "   → %s\n", hint)
-			}
-		}
-		if f.PixelGaps {
-			b.WriteString("   ℹ️ El pixel no registra algunos pasos intermedios (carrito/pago); el embudo puede estar incompleto.\n")
-		}
-	}
-	return strings.TrimRight(b.String(), "\n")
-}
-
 // leakHint traduce dónde se cae el embudo a una explicación accionable.
 func leakHint(leakTo string) string {
 	switch leakTo {
@@ -638,27 +470,6 @@ func leakHint(leakTo string) string {
 	default:
 		return ""
 	}
-}
-
-// metricsReport renderiza el bloque de métricas de un conjunto, con íconos por
-// estado y "no calculable" cuando falta el dato (Principios VIII y IX).
-func metricsReport(m domain.Metrics, e app.Evaluation) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "   gasto: $%.2f ARS · impresiones: %d · clics: %d · alcance: %d\n",
-		m.Spend, m.Impressions, m.Clicks, m.Reach)
-	b.WriteString(extraMetricsLine(m))
-	if !e.Objective.SeeksSales() {
-		b.WriteString(nonSalesReport(m, e))
-		return b.String()
-	}
-	fmt.Fprintf(&b, "   ROAS: %s · compras: %s · facturación: %s\n",
-		roasText(m, e), purchasesText(m), revenueText(m))
-	fmt.Fprintf(&b, "   CPA: %s · CTR enlace: %s · frecuencia: %s\n",
-		cpaText(m, e), linkCTRText(m, e), freqText(m, e))
-	if e.Insufficient {
-		b.WriteString("   ⚠️ Datos insuficientes para recomendar apagar o prender esta campaña.\n")
-	}
-	return b.String()
 }
 
 func periodES(r domain.DateRange) string {
@@ -688,59 +499,11 @@ func roasText(m domain.Metrics, e app.Evaluation) string {
 	return fmt.Sprintf("%s %.2fx", icon(e.ROAS), *m.ROAS)
 }
 
-func cpaText(m domain.Metrics, e app.Evaluation) string {
-	if m.CPA == nil {
-		return "no calculable (sin conversiones)"
-	}
-	if e.CPA == domain.StatusNoData {
-		return fmt.Sprintf("$%.2f ARS (datos insuficientes)", *m.CPA)
-	}
-	return fmt.Sprintf("%s $%.2f ARS (ticket ref $%.0f)", icon(e.CPA), *m.CPA, e.TicketUsed)
-}
-
 func purchasesText(m domain.Metrics) string {
 	if m.Purchases == nil {
 		return "sin datos"
 	}
 	return fmt.Sprintf("%d", *m.Purchases)
-}
-
-func revenueText(m domain.Metrics) string {
-	if m.Revenue == nil {
-		return "sin datos"
-	}
-	return fmt.Sprintf("$%.2f ARS", *m.Revenue)
-}
-
-func linkCTRText(m domain.Metrics, e app.Evaluation) string {
-	if e.LinkCTR == domain.StatusNoData {
-		return "sin datos suficientes"
-	}
-	return fmt.Sprintf("%s %.2f%%", icon(e.LinkCTR), m.LinkCTR)
-}
-
-func freqText(m domain.Metrics, e app.Evaluation) string {
-	if e.Frequency == domain.StatusNoData {
-		return "sin datos"
-	}
-	return fmt.Sprintf("%s %.2f", icon(e.Frequency), m.Frequency)
-}
-
-func dimensionES(d domain.BreakdownDimension) string {
-	switch d {
-	case domain.DimensionAge:
-		return "edad"
-	case domain.DimensionGender:
-		return "género"
-	case domain.DimensionRegion:
-		return "región"
-	case domain.DimensionPublisherPlatform:
-		return "plataforma"
-	case domain.DimensionPlatformPosition:
-		return "posición del anuncio"
-	default:
-		return string(d)
-	}
 }
 
 func nameOr(name, id string) string {
@@ -762,26 +525,5 @@ func statusES(s domain.CampaignStatus) string {
 		return "eliminada"
 	default:
 		return string(s)
-	}
-}
-
-func objectiveES(o string) string {
-	switch o {
-	case "OUTCOME_SALES":
-		return "Ventas"
-	case "MESSAGES":
-		return "Mensajes"
-	case "LINK_CLICKS":
-		return "Clics en enlace"
-	case "OUTCOME_TRAFFIC":
-		return "Tráfico"
-	case "OUTCOME_ENGAGEMENT":
-		return "Interacción"
-	case "OUTCOME_LEADS":
-		return "Clientes potenciales"
-	case "OUTCOME_AWARENESS":
-		return "Reconocimiento"
-	default:
-		return o
 	}
 }

@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -31,10 +30,9 @@ func proposeDuplicateHandler(uc *app.ProposeDuplicate) server.ToolHandlerFunc {
 		p, err := uc.Execute(ctx, level, strings.TrimSpace(req.GetString("source_id", "")),
 			strings.TrimSpace(req.GetString("destination_id", "")))
 		if err != nil {
-			slog.Error("propose_duplicate falló", "tool", "propose_duplicate", "kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("propose_duplicate", err), nil
 		}
-		return mcp.NewToolResultText(formatDuplicateProposal(p)), nil
+		return jsonProposal(p, kindDetail(p), formatDuplicateProposal(p)), nil
 	}
 }
 

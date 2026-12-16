@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"github.com/mashats/meta-ads-manager/internal/app"
@@ -22,22 +21,19 @@ func TestRecommendationsHandler_ShowsScoreAndItems(t *testing.T) {
 	h := recommendationsHandler(app.NewGetRecommendations(fake))
 
 	res, _ := h(context.Background(), newRequest(nil))
-	out := resultText(res)
+	var got metaRecsDTO
+	dataOf(t, res, &got)
 
-	for _, want := range []string{
-		"Puntaje de oportunidad: 72/100",
-		"Presupuesto limitado",
-		"Subí el presupuesto",
-		"Hasta 12% más resultados",
-		"+8 puntos",
-		"Ventas Fríos",
-		"un conjunto o anuncio (id as9)",
-		"https://adsmanager.facebook.com/x",
-		"Administrador de anuncios",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("falta %q en:\n%s", want, out)
-		}
+	if got.OpportunityScore == nil || *got.OpportunityScore != 72 || len(got.Recommendations) != 1 {
+		t.Fatalf("respuesta inesperada: %+v", got)
+	}
+	r := got.Recommendations[0]
+	if r.Type != "BUDGET_LIMITED" || r.TypeText != "Presupuesto limitado" || r.Body != "Subí el presupuesto" ||
+		r.LiftEstimate != "Hasta 12% más resultados" || r.ScoreLift != "8" || r.URL != "https://adsmanager.facebook.com/x" {
+		t.Errorf("recomendación inesperada: %+v", r)
+	}
+	if len(r.Targets) != 2 || r.Targets[0].Name != "Ventas Fríos" || r.Targets[1].ID != "as9" || r.Targets[1].Name != "" {
+		t.Errorf("objetivos inesperados: %+v", r.Targets)
 	}
 }
 
@@ -48,11 +44,11 @@ func TestRecommendationsHandler_EmptyExplains(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	out := resultText(res)
+	var got metaRecsDTO
+	dataOf(t, res, &got)
 
-	if !strings.Contains(out, "no tiene recomendaciones") || !strings.Contains(out, "sin puntaje") ||
-		!strings.Contains(out, "Puede ser porque") {
-		t.Errorf("respuesta vacía poco clara:\n%s", out)
+	if got.Recommendations == nil || len(got.Recommendations) != 0 || got.OpportunityScore != nil || got.ScoreUnavailable {
+		t.Errorf("sin recomendaciones debe venir lista vacía y puntaje null: %s", rawResultText(res))
 	}
 }
 

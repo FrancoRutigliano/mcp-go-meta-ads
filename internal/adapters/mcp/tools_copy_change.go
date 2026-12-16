@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -29,10 +28,9 @@ func proposeCopyChangeHandler(uc *app.ProposeCopyChange) server.ToolHandlerFunc 
 		change := domain.CopyChange{PrimaryText: req.GetString("primary_text", ""), Headline: req.GetString("headline", "")}
 		p, err := uc.Execute(ctx, strings.TrimSpace(req.GetString("ad_id", "")), change)
 		if err != nil {
-			slog.Error("propose_copy_change falló", "tool", "propose_copy_change", "kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("propose_copy_change", err), nil
 		}
-		return mcp.NewToolResultText(formatCopyChangeProposal(p)), nil
+		return jsonProposal(p, kindDetail(p), formatCopyChangeProposal(p)), nil
 	}
 }
 

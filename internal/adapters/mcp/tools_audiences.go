@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"math"
 	"strings"
 
@@ -34,58 +33,10 @@ func getAudiencesHandler(uc *app.GetAudiences) server.ToolHandlerFunc {
 	return func(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		list, err := uc.Execute(ctx)
 		if err != nil {
-			slog.Error("get_audiences falló", "tool", "get_audiences", "kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("get_audiences", err), nil
 		}
-		return mcp.NewToolResultText(formatAudienceList(list)), nil
+		return jsonOK(map[string]any{"count": len(list), "audiences": toAudienceDTOs(list)}, ""), nil
 	}
-}
-
-var audienceGroups = []struct {
-	kind  domain.AudienceListKind
-	title string
-}{
-	{domain.AudienceListCustom, "Personalizados"},
-	{domain.AudienceListLookalike, "Similares"},
-	{domain.AudienceListSaved, "Guardados (segmentación)"},
-}
-
-func formatAudienceList(list []domain.AudienceInfo) string {
-	if len(list) == 0 {
-		return "La cuenta no tiene públicos."
-	}
-	var b strings.Builder
-	for _, g := range audienceGroups {
-		var lines []string
-		for _, a := range list {
-			if a.Kind == g.kind {
-				lines = append(lines, audienceLine(a))
-			}
-		}
-		if len(lines) > 0 {
-			fmt.Fprintf(&b, "%s:\n%s\n", g.title, strings.Join(lines, "\n"))
-		}
-	}
-	return strings.TrimSpace(b.String())
-}
-
-func audienceLine(a domain.AudienceInfo) string {
-	size := "Meta no informa el tamaño"
-	switch {
-	case a.SizeKnown() && a.SizeHigh <= smallAudienceFloor:
-		// Meta no da el número de los públicos chicos: informa un piso.
-		size = "menos de 1.000 personas"
-	case a.SizeKnown():
-		size = fmt.Sprintf("%s a %s personas", groupThousands(a.SizeLow), groupThousands(a.SizeHigh))
-	}
-	line := fmt.Sprintf("• %s (id %s): %s.", a.Name, a.ID, size)
-	if !a.Ready {
-		line += " Meta todavía no lo puede usar."
-	}
-	if a.Status != "" {
-		line += " Aviso de Meta: " + a.Status
-	}
-	return line
 }
 
 func proposeAudienceTool() mcp.Tool {
@@ -107,10 +58,9 @@ func proposeAudienceHandler(uc *app.ProposeAudience) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		p, err := uc.Execute(ctx, audienceSpecFrom(req))
 		if err != nil {
-			slog.Error("propose_audience falló", "tool", "propose_audience", "kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("propose_audience", err), nil
 		}
-		return mcp.NewToolResultText(formatAudienceProposal(p)), nil
+		return jsonProposal(p, kindDetail(p), formatAudienceProposal(p)), nil
 	}
 }
 

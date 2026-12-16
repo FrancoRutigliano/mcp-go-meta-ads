@@ -2,9 +2,6 @@ package mcp
 
 import (
 	"context"
-	"fmt"
-	"log/slog"
-	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -32,11 +29,9 @@ func pixelStatsHandler(uc *app.GetPixelStats) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		stats, err := uc.Execute(ctx, req.GetString("pixel_id", ""))
 		if err != nil {
-			slog.Error("get_pixel_stats falló", "tool", "get_pixel_stats",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(pixelErrorMessage(err)), nil
+			return jsonFailMsg("get_pixel_stats", err, pixelErrorMessage(err)), nil
 		}
-		return mcp.NewToolResultText(formatPixelStats(stats)), nil
+		return jsonOK(toPixelDTO(stats), ""), nil
 	}
 }
 
@@ -51,21 +46,4 @@ func pixelErrorMessage(err error) string {
 	default:
 		return messageForError(err)
 	}
-}
-
-// formatPixelStats presenta una tabla corta por ventana.
-func formatPixelStats(s app.PixelStats) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Píxel %s: todo el tráfico de la web (no sólo el de anuncios).\n\n", s.PixelID)
-	b.WriteString("| Período | Visitas | Carritos | Compras |\n|---|---|---|---|\n")
-	for _, w := range s.Windows {
-		fmt.Fprintf(&b, "| Últimas %s | %s | %s | %s |\n", w.Label,
-			groupThousands(int64(w.Counts.PageView)),
-			groupThousands(int64(w.Counts.AddToCart)),
-			groupThousands(int64(w.Counts.Purchase)))
-	}
-	if s.Truncated {
-		b.WriteString("\nOjo: Meta devolvió más horas de las que se leen; los números pueden quedar cortos.\n")
-	}
-	return b.String()
 }

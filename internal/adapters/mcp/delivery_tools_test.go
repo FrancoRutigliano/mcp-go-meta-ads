@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -30,17 +29,25 @@ func TestAdSetPerformanceHandler_ShowsLearningAndDelivery(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("esperaba éxito: err=%v out=%q", err, resultText(res))
 	}
-	out := resultText(res)
-	for _, want := range []string{
-		"Público frío", "Posts",
-		"en aprendizaje", "preliminar",
-		"aprendizaje limitado",
-		"campaña pausada",
-		"interacción con la publicación", "volumen más alto",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("falta %q en la salida:\n%s", want, out)
-		}
+	var got adSetPerformanceDTO
+	dataOf(t, res, &got)
+	if len(got.AdSets) != 2 || got.ConfigUnavailable {
+		t.Fatalf("se esperaban dos conjuntos con su configuración: %+v", got)
+	}
+	byID := map[string]adSetReportDTO{}
+	for _, a := range got.AdSets {
+		byID[a.AdSetID] = a
+	}
+	frio := byID["as1"]
+	if frio.AdSetName != "Público frío" || frio.CampaignName != "Posts" || frio.Delivery == nil {
+		t.Fatalf("conjunto frío inesperado: %+v", frio)
+	}
+	if d := frio.Delivery; d.Learning.Status != string(domain.LearningInProgress) || d.Learning.Conversions != 12 ||
+		d.OptimizationGoal != "POST_ENGAGEMENT" || d.BidStrategy != "LOWEST_COST_WITHOUT_CAP" {
+		t.Errorf("entrega del frío inesperada: %+v", d)
+	}
+	if d := byID["as2"].Delivery; d == nil || d.Learning.Status != string(domain.LearningLimited) || d.EffectiveStatus != "CAMPAIGN_PAUSED" {
+		t.Errorf("entrega de cálidos inesperada: %+v", d)
 	}
 }
 
@@ -54,8 +61,10 @@ func TestAdSetPerformanceHandler_WarnsWhenConfigMissing(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("no debe fallar: %q", resultText(res))
 	}
-	if !strings.Contains(resultText(res), "No pude leer la fase de aprendizaje") {
-		t.Errorf("debe avisar que falta la fase de aprendizaje: %q", resultText(res))
+	var got adSetPerformanceDTO
+	dataOf(t, res, &got)
+	if !got.ConfigUnavailable || got.AdSets[0].Delivery != nil {
+		t.Errorf("debe avisar que falta la configuración y no inventarla: %+v", got)
 	}
 }
 
@@ -70,8 +79,10 @@ func TestAdSetPerformanceHandler_EmptyAndBadRange(t *testing.T) {
 	h := adSetPerformanceHandler(app.NewGetAdSetPerformance(&fakeReader{}, th(), su()))
 
 	res, _ := h(context.Background(), newRequest(map[string]any{}))
-	if !strings.Contains(resultText(res), "No hubo conjuntos de anuncios con actividad") {
-		t.Errorf("salida vacía inesperada: %q", resultText(res))
+	var got adSetPerformanceDTO
+	dataOf(t, res, &got)
+	if got.AdSets == nil || len(got.AdSets) != 0 {
+		t.Errorf("sin actividad debe devolver una lista vacía, no null: %s", rawResultText(res))
 	}
 
 	res, _ = h(context.Background(), newRequest(map[string]any{"since": "2026-05-01"}))
@@ -98,11 +109,23 @@ func TestDailyTrendHandler_ShowsDaysAndSustainedRise(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("esperaba éxito: err=%v out=%q", err, resultText(res))
 	}
-	out := resultText(res)
-	for _, want := range []string{"Ventas", "01/05", "09/05", "clics en enlace", "Del 07/05 al 09/05", "subió", "100%"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("falta %q en la salida:\n%s", want, out)
-		}
+	var got dailyTrendDTO
+	dataOf(t, res, &got)
+	if len(got.Entities) != 1 {
+		t.Fatalf("se esperaba una campaña: %+v", got)
+	}
+	e := got.Entities[0]
+	if e.EntityName != "Ventas" || len(e.Days) != 9 || e.Days[0].Date != "2026-05-01" || e.Days[8].Date != "2026-05-09" {
+		t.Errorf("días inesperados: %+v", e.Days)
+	}
+	if c := e.Days[8].CostPerLinkClick; c == nil || *c != 20 {
+		t.Errorf("el costo por clic del 09/05 debería ser 20: %v", c)
+	}
+	if len(e.Fluctuations) != 1 {
+		t.Fatalf("se esperaba una racha: %+v", e.Fluctuations)
+	}
+	if f := e.Fluctuations[0]; f.From != "2026-05-07" || f.To != "2026-05-09" || f.Direction != "up" || f.AvgDeviationPct != 100 {
+		t.Errorf("racha inesperada: %+v", f)
 	}
 }
 
@@ -117,26 +140,28 @@ func TestDailyTrendHandler_InvalidLevelAndTooFewDays(t *testing.T) {
 	}
 
 	res, _ = h(context.Background(), newRequest(map[string]any{"level": "adset"}))
-	if !strings.Contains(resultText(res), "Pocos días con clics") {
-		t.Errorf("debe avisar que no hay referencia: %q", resultText(res))
+	var got dailyTrendDTO
+	dataOf(t, res, &got)
+	if len(got.Entities) != 1 || got.Entities[0].Baseline != nil {
+		t.Errorf("con pocos días no debe haber referencia: %+v", got)
 	}
 }
 
-func TestDailyTrendHandler_WarnsWhenTruncated(t *testing.T) {
-	out := formatDailyTrend(app.DailyTrend{
+func TestDailyTrend_ReportsTruncation(t *testing.T) {
+	d := toDailyTrendDTO(app.DailyTrend{
 		Level: domain.LevelAdInsights, Truncated: true,
 		Entities: []app.EntityTrend{{EntityID: "a1", EntityName: "Piluso"}},
 	})
-	if !strings.Contains(out, "incompleta") {
-		t.Errorf("debe avisar que la serie está incompleta: %q", out)
+	if !d.Truncated || d.Level != "ad" || d.Entities[0].Days == nil {
+		t.Errorf("debe avisar que la serie está incompleta, con listas vacías y no null: %+v", d)
 	}
 }
 
-func TestAdSetPerformance_ExplainsMissingConfigForSingleAdSet(t *testing.T) {
-	out := formatAdSetPerformance(app.AdSetPerformance{Reports: []app.AdSetReport{
+func TestAdSetPerformance_NoDeliveryForMissingAdSet(t *testing.T) {
+	d := toAdSetPerformanceDTO(app.AdSetPerformance{Reports: []app.AdSetReport{
 		{Insight: domain.AdSetInsight{AdSetID: "viejo", AdSetName: "Archivado"}},
 	}})
-	if !strings.Contains(out, "puede estar archivado") {
-		t.Errorf("debe explicar por qué no hay fase de aprendizaje: %q", out)
+	if d.ConfigUnavailable || d.AdSets[0].Delivery != nil {
+		t.Errorf("un conjunto que ya no está vigente no trae entrega: %+v", d)
 	}
 }

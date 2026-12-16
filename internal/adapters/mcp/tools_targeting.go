@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -39,47 +38,10 @@ func getAdSetTargetingHandler(uc *app.GetAdSetTargeting) server.ToolHandlerFunc 
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		set, err := uc.Execute(ctx, strings.TrimSpace(req.GetString("adset_id", "")))
 		if err != nil {
-			slog.Error("get_adset_targeting falló", "tool", "get_adset_targeting", "kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("get_adset_targeting", err), nil
 		}
-		return mcp.NewToolResultText(formatAdSetTargeting(set)), nil
+		return jsonOK(toAdSetTargetingDTO(set), ""), nil
 	}
-}
-
-func formatAdSetTargeting(set domain.AdSetTargeting) string {
-	t := set.Targeting
-	var b strings.Builder
-	fmt.Fprintf(&b, "Segmentación del conjunto \"%s\" (id %s, %s):\n", set.Name, set.ID, statusES(set.Status))
-	for _, dim := range domain.TargetingDimensions() {
-		fmt.Fprintf(&b, "• %s: %s\n", targetingDimES[dim], dimensionValue(t, dim))
-	}
-	advantage := "no"
-	if t.AdvantageAudience() {
-		advantage = "sí (Meta puede ampliar el público; la edad, el sexo, los intereses y los públicos incluidos son sugerencias)"
-	}
-	if other := t.OtherLocations(); len(other) > 0 {
-		fmt.Fprintf(&b, "• Otras ubicaciones (el MCP no las edita; un cambio de ubicación las reemplaza): %s\n", strings.Join(other, ", "))
-	}
-	fmt.Fprintf(&b, "• Advantage+ audiencia: %s\n", advantage)
-	b.WriteString("Lo demás (plataformas y ubicaciones de los anuncios, Advantage+) no se toca al cambiar una parte.")
-	return b.String()
-}
-
-// dimensionValue muestra el valor exacto y, en las listas, los nombres.
-func dimensionValue(t domain.Targeting, dim domain.TargetingDimension) string {
-	current := t.Current(dim)
-	if dim == domain.DimAge || dim == domain.DimGender {
-		return current
-	}
-	items := t.Items(dim)
-	if len(items) == 0 {
-		return string(dim) + ": ninguno"
-	}
-	names := make([]string, len(items))
-	for i, it := range items {
-		names[i] = fmt.Sprintf("%s (%s)", nameOr(it.Name, it.ID), it.ID)
-	}
-	return fmt.Sprintf("%s → %s", current, strings.Join(names, ", "))
 }
 
 func searchTargetingTool() mcp.Tool {
@@ -104,29 +66,10 @@ func searchTargetingHandler(uc *app.SearchTargeting) server.ToolHandlerFunc {
 			Query: req.GetString("query", ""), Country: country}
 		opts, err := uc.Execute(ctx, s)
 		if err != nil {
-			slog.Error("search_targeting falló", "tool", "search_targeting", "kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("search_targeting", err), nil
 		}
-		return mcp.NewToolResultText(formatTargetingOptions(s, opts)), nil
+		return jsonOK(map[string]any{"kind": string(s.Kind), "query": s.Query, "count": len(opts), "options": toTargetingOptionDTOs(opts)}, ""), nil
 	}
-}
-
-func formatTargetingOptions(s domain.TargetingSearch, opts []domain.TargetingOption) string {
-	if len(opts) == 0 {
-		return fmt.Sprintf("Meta no encontró nada para \"%s\".", strings.TrimSpace(s.Query))
-	}
-	lines := make([]string, len(opts))
-	for i, o := range opts {
-		line := fmt.Sprintf("• %s (id %s)", o.Name, o.ID)
-		if o.Detail != "" {
-			line += ": " + o.Detail
-		}
-		if o.SizeLow >= 0 && o.SizeHigh > 0 {
-			line += fmt.Sprintf(", %s a %s personas", groupThousands(o.SizeLow), groupThousands(o.SizeHigh))
-		}
-		lines[i] = line
-	}
-	return "Resultados:\n" + strings.Join(lines, "\n")
 }
 
 func proposeAudienceChangeTool() mcp.Tool {
@@ -150,11 +93,10 @@ func proposeAudienceChangeHandler(uc *app.ProposeTargeting) server.ToolHandlerFu
 			var p domain.Proposal
 			p, err = uc.Execute(ctx, strings.TrimSpace(req.GetString("adset_id", "")), change)
 			if err == nil {
-				return mcp.NewToolResultText(formatTargetingProposal(p)), nil
+				return jsonProposal(p, kindDetail(p), formatTargetingProposal(p)), nil
 			}
 		}
-		slog.Error("propose_audience_change falló", "tool", "propose_audience_change", "kind", domain.KindOf(err), "error", err.Error())
-		return mcp.NewToolResultError(messageForError(err)), nil
+		return jsonFailES("propose_audience_change", err), nil
 	}
 }
 

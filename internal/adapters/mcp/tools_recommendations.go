@@ -2,13 +2,11 @@ package mcp
 
 import (
 	"context"
-	"log/slog"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
 	"github.com/mashats/meta-ads-manager/internal/app"
-	"github.com/mashats/meta-ads-manager/internal/domain"
 )
 
 // recommendationsHandler construye el handler de get_recommendations.
@@ -16,11 +14,9 @@ func recommendationsHandler(uc *app.GetRecommendations) server.ToolHandlerFunc {
 	return func(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		rep, err := uc.Execute(ctx)
 		if err != nil {
-			slog.Error("get_recommendations falló", "tool", "get_recommendations",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("get_recommendations", err), nil
 		}
-		return mcp.NewToolResultText(formatRecommendations(rep)), nil
+		return jsonOK(toMetaRecsDTO(rep), ""), nil
 	}
 }
 

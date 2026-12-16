@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -39,10 +38,9 @@ func proposeNewAdHandler(uc *app.ProposeNewAd) server.ToolHandlerFunc {
 		}
 		p, err := uc.Execute(ctx, in)
 		if err != nil {
-			slog.Error("propose_new_ad falló", "tool", "propose_new_ad", "kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("propose_new_ad", err), nil
 		}
-		return mcp.NewToolResultText(formatNewAdProposal(p)), nil
+		return jsonProposal(p, kindDetail(p), formatNewAdProposal(p)), nil
 	}
 }
 

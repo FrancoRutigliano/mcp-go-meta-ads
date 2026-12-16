@@ -36,24 +36,41 @@ func targetingReader(t *testing.T) *fakeReader {
 func TestGetAdSetTargeting_ShowsEachDimension(t *testing.T) {
 	res, _ := getAdSetTargetingHandler(app.NewGetAdSetTargeting(targetingReader(t)))(context.Background(),
 		newRequest(map[string]any{"adset_id": "6960821350463"}))
-	out := resultText(res)
-	if res.IsError {
-		t.Fatal(out)
+	var got adSetTargetingDTO
+	dataOf(t, res, &got)
+	if got.Name != "3.1 Todos" || got.AdvantageAudience {
+		t.Errorf("conjunto inesperado: %+v", got)
 	}
-	for _, want := range []string{"3.1 Todos", "age:18-65", "gender:female", "countries:AR", "Sombrero (6003352962957)",
-		"WEB 180 (6954459176263)", "exclude_audiences: ninguno", "Advantage+ audiencia: no"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("falta %q en:\n%s", want, out)
+	want := map[string]string{"age": "age:18-65", "gender": "gender:female", "countries": "countries:AR"}
+	for dim, cur := range want {
+		if got.Dimensions[dim].Current != cur {
+			t.Errorf("%s = %q, se esperaba %q", dim, got.Dimensions[dim].Current, cur)
 		}
+	}
+	if it := got.Dimensions["interests"].Items; len(it) != 1 || it[0] != (targetRefDTO{ID: "6003352962957", Name: "Sombrero"}) {
+		t.Errorf("intereses inesperados: %+v", it)
+	}
+	if it := got.Dimensions["include_audiences"].Items; len(it) != 1 || it[0] != (targetRefDTO{ID: "6954459176263", Name: "WEB 180"}) {
+		t.Errorf("públicos incluidos inesperados: %+v", it)
+	}
+	if len(got.Dimensions["exclude_audiences"].Items) != 0 {
+		t.Errorf("no debería excluir públicos: %+v", got.Dimensions["exclude_audiences"])
 	}
 }
 
 func TestSearchTargeting_ListsIDs(t *testing.T) {
 	res, _ := searchTargetingHandler(app.NewSearchTargeting(targetingReader(t)))(context.Background(),
 		newRequest(map[string]any{"kind": "interest", "query": "sombrero"}))
-	out := resultText(res)
-	if res.IsError || !strings.Contains(out, "Sombrero (id 6003352962957): Compras > Sombrero, 1.000.000 a 1.200.000 personas") {
-		t.Errorf("respuesta = %q", out)
+	var got struct {
+		Options []targetingOptionDTO `json:"options"`
+	}
+	dataOf(t, res, &got)
+	if len(got.Options) != 1 {
+		t.Fatalf("se esperaba una opción: %+v", got)
+	}
+	o := got.Options[0]
+	if o.ID != "6003352962957" || o.Name != "Sombrero" || o.Detail != "Compras > Sombrero" || o.Size["low"] != 1000000 || o.Size["high"] != 1200000 {
+		t.Errorf("opción inesperada: %+v", o)
 	}
 }
 

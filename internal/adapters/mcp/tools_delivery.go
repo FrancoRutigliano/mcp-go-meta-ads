@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"log/slog"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -18,16 +17,14 @@ func adSetPerformanceHandler(uc *app.GetAdSetPerformance) server.ToolHandlerFunc
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		rng, ok := parseOptionalRange(req.GetString("since", ""), req.GetString("until", ""))
 		if !ok {
-			return mcp.NewToolResultError(badRangeMessage), nil
+			return jsonBadArg(badRangeMessage), nil
 		}
 
 		perf, err := uc.Execute(ctx, req.GetString("campaign_id", ""), rng)
 		if err != nil {
-			slog.Error("get_adset_performance falló", "tool", "get_adset_performance",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("get_adset_performance", err), nil
 		}
-		return mcp.NewToolResultText(formatAdSetPerformance(perf)), nil
+		return jsonOK(toAdSetPerformanceDTO(perf), ""), nil
 	}
 }
 
@@ -36,27 +33,21 @@ func dailyTrendHandler(uc *app.GetDailyTrend) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		level := domain.InsightLevel(req.GetString("level", ""))
 		if !level.Valid() {
-			return mcp.NewToolResultError(
-				"Indicá el nivel: 'campaign' (campañas), 'adset' (conjuntos de anuncios) o 'ad' (anuncios).",
-			), nil
+			return jsonBadArg("Indicá el nivel: 'campaign' (campañas), 'adset' (conjuntos de anuncios) o 'ad' (anuncios)."), nil
 		}
 		rng, ok := parseOptionalRange(req.GetString("since", ""), req.GetString("until", ""))
 		if !ok {
-			return mcp.NewToolResultError(badRangeMessage), nil
+			return jsonBadArg(badRangeMessage), nil
 		}
 		if rng != nil && rng.Days() > domain.MaxDailyRangeDays {
-			return mcp.NewToolResultError(
-				"La serie día por día admite hasta 90 días. Pedí un período más corto.",
-			), nil
+			return jsonBadArg("La serie día por día admite hasta 90 días. Pedí un período más corto."), nil
 		}
 
 		trend, err := uc.Execute(ctx, level, req.GetString("entity_id", ""), rng)
 		if err != nil {
-			slog.Error("get_daily_trend falló", "tool", "get_daily_trend",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("get_daily_trend", err), nil
 		}
-		return mcp.NewToolResultText(formatDailyTrend(trend)), nil
+		return jsonOK(toDailyTrendDTO(trend), ""), nil
 	}
 }
 

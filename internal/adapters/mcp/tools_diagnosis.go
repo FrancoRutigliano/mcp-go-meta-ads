@@ -2,13 +2,11 @@ package mcp
 
 import (
 	"context"
-	"log/slog"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
 	"github.com/mashats/meta-ads-manager/internal/app"
-	"github.com/mashats/meta-ads-manager/internal/domain"
 )
 
 // diagnosisHandler construye el handler de get_account_diagnosis.
@@ -16,11 +14,9 @@ func diagnosisHandler(uc *app.GetAccountDiagnosis) server.ToolHandlerFunc {
 	return func(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		d, err := uc.Execute(ctx)
 		if err != nil {
-			slog.Error("get_account_diagnosis falló", "tool", "get_account_diagnosis",
-				"kind", domain.KindOf(err), "error", err.Error())
-			return mcp.NewToolResultError(messageForError(err)), nil
+			return jsonFailES("get_account_diagnosis", err), nil
 		}
-		return mcp.NewToolResultText(formatDiagnosis(d)), nil
+		return jsonOK(toDiagnosisDTO(d), ""), nil
 	}
 }
 

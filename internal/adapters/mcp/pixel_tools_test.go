@@ -36,11 +36,17 @@ func TestPixelStatsHandler_ShowsEachWindow(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("esperaba éxito: err=%v out=%q", err, resultText(res))
 	}
-	out := resultText(res)
-	for _, want := range []string{"2168842219931692", "24 horas", "3 días", "7 días", "1.234", "Carritos", "Compras", "todo el tráfico"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("falta %q en:\n%s", want, out)
-		}
+	var got pixelDTO
+	dataOf(t, res, &got)
+	if got.PixelID != "2168842219931692" || !strings.Contains(got.Scope, "todo el tráfico") || len(got.Windows) != 3 {
+		t.Fatalf("píxel inesperado: %+v", got)
+	}
+	day, three, week := got.Windows[0], got.Windows[1], got.Windows[2]
+	if day.Hours != 24 || day.PageView != 1234 || day.AddToCart != 12 || day.Purchase != 0 {
+		t.Errorf("24 horas inesperado: %+v", day)
+	}
+	if three.Hours != 72 || three.Purchase != 3 || week.Hours != 168 || week.Purchase != 3 {
+		t.Errorf("3 y 7 días inesperados: %+v %+v", three, week)
 	}
 }
 
