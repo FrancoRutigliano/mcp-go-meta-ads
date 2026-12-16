@@ -40,9 +40,8 @@ func jsonOK(data any, warning string) *mcp.CallToolResult {
 // jsonFail arma la respuesta de error y deja el detalle en el log del servidor.
 // Los errores internos no exponen su causa técnica.
 func jsonFail(tool string, err error) *mcp.CallToolResult {
-	code, msg := classify(err)
-	slog.Error("herramienta falló", "tool", tool, "code", code, "error", err.Error())
-	return encode(jsonEnvelope{OK: false, Error: &jsonError{Code: code, Message: msg}}, true)
+	_, msg := classify(err)
+	return jsonFailMsg(tool, err, msg)
 }
 
 var invalidInputErrors = []error{
@@ -50,7 +49,24 @@ var invalidInputErrors = []error{
 	registry.ErrInvalidOutcome, registry.ErrInvalidLearning, registry.ErrInvalidAdState, registry.ErrInvalidCap,
 }
 
+// Una escritura a medias o incierta puede haber creado algo en Meta: no es un
+// error para reintentar, porque repetirla puede duplicarlo.
+var writeOutcomeErrors = []struct {
+	err  error
+	code string
+}{
+	{domain.ErrCopyPartial, "partial_write"},
+	{domain.ErrCampaignPartial, "partial_write"},
+	{domain.ErrCopyUncertain, "outcome_uncertain"},
+	{domain.ErrCampaignUncertain, "outcome_uncertain"},
+}
+
 func classify(err error) (code, message string) {
+	for _, w := range writeOutcomeErrors {
+		if errors.Is(err, w.err) {
+			return w.code, "la escritura pudo quedar hecha en parte en Meta; revisar antes de repetirla"
+		}
+	}
 	var ge *registry.GuardError
 	if errors.As(err, &ge) {
 		return ge.Code, err.Error()
