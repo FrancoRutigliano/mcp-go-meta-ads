@@ -15,6 +15,8 @@ const (
 )
 
 // maxContradictions: una lección contradicha dos veces se descarta (sección 8).
+// Las lecciones de mails (maillearning) siguen las mismas reglas: si se cambia
+// el promedio o las contradicciones acá, revisar allá.
 const maxContradictions = 2
 
 // Learning es una lección aprendida sobre una variable.
