@@ -69,7 +69,8 @@ type Draft struct {
 	CheckoutID int64
 	Subject    string
 	Body       string
-	CouponID   int64 // 0 = sin cupón
+	// CouponPercent: 0 = sin cupón; si no, CouponPercent (DECISIONES.md #55).
+	CouponPercent int
 }
 
 // Normalize saca espacios de los bordes y unifica los saltos de línea.
@@ -95,12 +96,10 @@ func (d Draft) Validate(c Checkout) error {
 		return fmt.Errorf("%w: falta el cuerpo", ErrInvalidDraft)
 	case utf8.RuneCountInString(d.Body) > maxBodyRunes:
 		return fmt.Errorf("%w: el cuerpo pasa los %d caracteres", ErrInvalidDraft, maxBodyRunes)
-	case d.CouponID < 0:
-		return fmt.Errorf("%w: el id del cupón no es válido", ErrInvalidDraft)
 	case c.RecoveryURL == "":
 		return fmt.Errorf("%w: el carrito no tiene link para volver", ErrNotRecoverable)
 	}
-	return nil
+	return validateCoupon(d.CouponPercent, c)
 }
 
 // NormalizeAddress pasa un mail a minúsculas y sin espacios; "" si no es una
@@ -121,8 +120,12 @@ type Email struct {
 	ContactName string
 	Subject     string
 	Body        string
-	CouponID    int64
-	CheckoutURL string
+	// CouponPercent es el descuento pedido; CouponID y CouponCode son el
+	// cupón que se creó en Tiendanube al aprobar (0 y "" hasta entonces).
+	CouponPercent int
+	CouponID      int64
+	CouponCode    string
+	CheckoutURL   string
 	// Foto del carrito al proponer: el mail que sale es el que Franco vio.
 	CheckoutSubtotal int64 // centavos de pesos
 	CheckoutShipping int64 // centavos de pesos
@@ -147,7 +150,7 @@ func (e Email) Expired(now time.Time) bool {
 func NewEmail(c Checkout, d Draft, now time.Time) Email {
 	return Email{
 		CheckoutID: c.ID, To: NormalizeAddress(c.ContactEmail), ContactName: c.ContactName,
-		Subject: d.Subject, Body: d.Body, CouponID: d.CouponID, CheckoutURL: c.RecoveryURL,
+		Subject: d.Subject, Body: d.Body, CouponPercent: d.CouponPercent, CheckoutURL: c.RecoveryURL,
 		CheckoutSubtotal: c.Subtotal.Cents, CheckoutShipping: c.Shipping.Cents, CheckoutTotal: c.Total.Cents,
 		Items: append([]Item(nil), c.Items...), Status: StatusPending, CreatedAt: now,
 	}

@@ -69,7 +69,6 @@ func TestDraftValidate(t *testing.T) {
 		"asunto con salto": {CheckoutID: 9, Subject: "a\nb", Body: ok.Body},
 		"asunto largo":     {CheckoutID: 9, Subject: strings.Repeat("a", 151), Body: ok.Body},
 		"sin cuerpo":       {CheckoutID: 9, Subject: "x"},
-		"cupón negativo":   {CheckoutID: 9, Subject: "x", Body: ok.Body, CouponID: -1},
 		"sin carrito":      {Subject: "x", Body: ok.Body},
 	}
 	for name, d := range bad {
@@ -111,8 +110,8 @@ func TestStatusBlocks_OnlyFailedAndExpiredAllowAnother(t *testing.T) {
 func TestNewEmailAndExpiry(t *testing.T) {
 	c := cart(9, 29900, Item{ProductID: 1, Name: "Aros Flor rojo", Quantity: 1})
 	c.ContactEmail = "Ana@Example.com"
-	e := NewEmail(c, Draft{CheckoutID: 9, Subject: "s", Body: "b", CouponID: 7}, now)
-	if e.To != "ana@example.com" || e.Status != StatusPending || e.CheckoutTotal != 2990000 || e.Items[0].Name != "Aros Flor rojo" || e.ProductNames()[0] != "Aros Flor rojo" || e.CouponID != 7 {
+	e := NewEmail(c, Draft{CheckoutID: 9, Subject: "s", Body: "b", CouponPercent: 10}, now)
+	if e.To != "ana@example.com" || e.Status != StatusPending || e.CheckoutTotal != 2990000 || e.Items[0].Name != "Aros Flor rojo" || e.ProductNames()[0] != "Aros Flor rojo" || e.CouponPercent != 10 {
 		t.Fatalf("mail = %+v", e)
 	}
 	if e.Expired(now.Add(47*time.Hour)) || !e.Expired(now.Add(48*time.Hour)) {
