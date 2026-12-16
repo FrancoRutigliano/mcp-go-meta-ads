@@ -26,6 +26,7 @@ var storeOnly = map[string]bool{
 	"propose_post_purchase_mail":      true,
 	"get_post_purchase_mail":          true,
 	"get_post_purchase_stop_link":     true,
+	"tn_get_customers":                true,
 }
 
 // shared son las tools de la tienda que anuncios también usa: el stock y las
