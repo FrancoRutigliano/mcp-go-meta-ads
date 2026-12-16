@@ -124,6 +124,7 @@ func main() {
 		Creatives:          reg.creatives,
 		CreativeLinks:      reg.creativeLinks,
 		Mixer:              reg.mixer,
+		Frames:             reg.frames,
 	})
 
 	// Transporte Streamable HTTP sobre $PORT (apto para contenedor/Railway).

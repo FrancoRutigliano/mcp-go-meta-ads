@@ -69,6 +69,9 @@ type Deps struct {
 	// Mixer pone música o voz a los videos con FFmpeg (DECISIONES.md #50).
 	// nil = falta FFmpeg o el bucket y mix_creative_audio no se publica.
 	Mixer *creativeapp.Mixer
+	// Frames saca cuadros de los videos con FFmpeg (DECISIONES.md #56).
+	// nil = falta FFmpeg o el bucket y get_creative_frames no se publica.
+	Frames *creativeapp.FrameReader
 }
 
 // NewServer construye el servidor MCP con las tools registradas: lectura y el
@@ -153,6 +156,9 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	}
 	if d.Mixer != nil {
 		s.AddTools(mixTool(d.Mixer))
+	}
+	if d.Frames != nil {
+		s.AddTools(framesTool(d.Frames))
 	}
 
 	return s

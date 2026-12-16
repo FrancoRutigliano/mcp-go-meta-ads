@@ -35,16 +35,18 @@ func buildCreatives(cfg *config.Config, store *postgres.Store, verifier registry
 	return svc, objects
 }
 
-// buildMixer arma la mezcla de sonido con FFmpeg (DECISIONES.md #50). Sin
-// los binarios, mix_creative_audio no se publica y se avisa en el log.
-func buildMixer(objects ports.ObjectStore, store *postgres.Store) *creativeapp.Mixer {
+// buildMedia arma lo que usa FFmpeg: la mezcla de sonido (DECISIONES.md #50)
+// y los cuadros de los videos (DECISIONES.md #56). Sin los binarios,
+// mix_creative_audio y get_creative_frames no se publican y se avisa en el log.
+func buildMedia(objects ports.ObjectStore, store *postgres.Store) (*creativeapp.Mixer, *creativeapp.FrameReader) {
 	media, err := ffmpeg.Find()
 	if err != nil {
-		slog.Warn("mezcla de sonido apagada", "error", err)
-		return nil
+		slog.Warn("mezcla de sonido y cuadros apagados", "error", err)
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	slog.Info("mezcla de sonido lista", "ffmpeg", media.Version(ctx))
-	return creativeapp.NewMixer(creativeapp.MixDeps{Objects: objects, Store: store, Recs: store, Media: media})
+	slog.Info("mezcla de sonido y cuadros listos", "ffmpeg", media.Version(ctx))
+	return creativeapp.NewMixer(creativeapp.MixDeps{Objects: objects, Store: store, Recs: store, Media: media}),
+		creativeapp.NewFrameReader(creativeapp.FrameDeps{Objects: objects, Media: media})
 }
