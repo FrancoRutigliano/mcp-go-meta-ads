@@ -49,7 +49,9 @@ type registryParts struct {
 	// anuncio usa cada archivo (nil sin base).
 	objects ports.ObjectStore
 	linker  app.CreativeLinker
-	close   func()
+	// mixer pone sonido a los videos; nil sin FFmpeg o sin bucket.
+	mixer *creativeapp.Mixer
+	close func()
 }
 
 // buildRegistry abre la base del registro y aplica las migraciones. Sin
@@ -113,6 +115,7 @@ func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres
 	if cr, objects := buildCreatives(cfg, store, verifier, ads); cr != nil {
 		opts = append(opts, approvalweb.WithCreatives(cr))
 		parts.creatives, parts.creativeLinks, parts.objects = cr, links, objects
+		parts.mixer = buildMixer(objects, store)
 	}
 	parts.pages = approvalweb.NewHandler(signer, svc, cfg.PublicURL, slog.Default(), opts...)
 	parts.links = links

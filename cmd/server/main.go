@@ -120,6 +120,7 @@ func main() {
 		RecoveryLinks:      reg.recoveryLinks,
 		Creatives:          reg.creatives,
 		CreativeLinks:      reg.creativeLinks,
+		Mixer:              reg.mixer,
 	})
 
 	// Transporte Streamable HTTP sobre $PORT (apto para contenedor/Railway).

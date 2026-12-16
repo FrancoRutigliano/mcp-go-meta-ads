@@ -66,6 +66,9 @@ type Deps struct {
 	// (o sin CreativeLinks) = sus herramientas no se publican.
 	Creatives     *creativeapp.Service
 	CreativeLinks CreativeLinks
+	// Mixer pone música o voz a los videos con FFmpeg (DECISIONES.md #50).
+	// nil = falta FFmpeg o el bucket y mix_creative_audio no se publica.
+	Mixer *creativeapp.Mixer
 }
 
 // NewServer construye el servidor MCP con las tools registradas: lectura y el
@@ -147,6 +150,9 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	// Bucket: listar y proponer borrados; se borra con el código de Franco.
 	if d.Creatives != nil && d.CreativeLinks != nil {
 		s.AddTools(creativeTools(d.Creatives, d.CreativeLinks)...)
+	}
+	if d.Mixer != nil {
+		s.AddTools(mixTool(d.Mixer))
 	}
 
 	return s

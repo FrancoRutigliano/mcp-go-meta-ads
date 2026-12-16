@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/mashats/meta-ads-manager/internal/adapters/ffmpeg"
 	"github.com/mashats/meta-ads-manager/internal/adapters/postgres"
 	"github.com/mashats/meta-ads-manager/internal/adapters/s3store"
 	"github.com/mashats/meta-ads-manager/internal/app/creativeapp"
@@ -31,4 +33,18 @@ func buildCreatives(cfg *config.Config, store *postgres.Store, verifier registry
 	svc := creativeapp.New(creativeapp.Deps{Objects: objects, Store: store, Ads: ads, Verifier: verifier}, time.Now)
 	slog.Info("bucket de creativos listo", "bucket", cfg.Storage.Bucket, "region", cfg.Storage.Region)
 	return svc, objects
+}
+
+// buildMixer arma la mezcla de sonido con FFmpeg (DECISIONES.md #50). Sin
+// los binarios, mix_creative_audio no se publica y se avisa en el log.
+func buildMixer(objects ports.ObjectStore, store *postgres.Store) *creativeapp.Mixer {
+	media, err := ffmpeg.Find()
+	if err != nil {
+		slog.Warn("mezcla de sonido apagada", "error", err)
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	slog.Info("mezcla de sonido lista", "ffmpeg", media.Version(ctx))
+	return creativeapp.NewMixer(creativeapp.MixDeps{Objects: objects, Store: store, Recs: store, Media: media})
 }
