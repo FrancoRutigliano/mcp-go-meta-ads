@@ -83,8 +83,8 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "15/12/2026, mezcla de sonido con FFmpeg lista (mix_creative_audio) y recomendación 13 aplicada";
-const NOW = "Fases 1 a 5 en producción y get_pixel_stats también. La app del MCP está publicada (Live). Fase 7: propose_new_campaign está en producción y probada contra Meta (campaña y conjunto nacen pausados). La copia del conjunto 3.1 quedó completa: sus 5 anuncios copiados y todo pausado, incluidos los que tenían la mejora vieja de Meta y los posts de Instagram. propose_copy_change está en producción y probada: la recomendación 13 cambió el título de un anuncio pausado. Prioridad 2: recuperar carritos abandonados por mail con tu aprobación antes de cada envío (decisiones 46 y 47) está en producción, con diseño (logo, foto del producto, montos en pesos y botón), y el primer mail real te llegó. Los cupones esperan el permiso write_orders. Fase 6: el bucket privado de Railway está en producción, con list_creatives y propose_delete_creative; aprobaste el primer borrado con tu código y el archivo se fue (decisión 48). propose_new_ad está en producción: crea anuncios pausados con un archivo del bucket o la foto del producto, chequea el stock y Meta aceptó el formato con imagen y con video (decisión 49). La mezcla de sonido con FFmpeg está hecha (mix_creative_audio, decisión 50): pone música de music/ o la voz en off al video crudo y deja el final listo para propose_new_ad; falta subirla a producción. Las horas de vencimiento ya salen en hora argentina (decisión 51). Siguiente: Higgsfield, que genera el video crudo, cuando esté la suscripción.";;
+const UPDATED = "15/12/2026, mezcla de sonido con FFmpeg en producción (mix_creative_audio) y recomendación 13 aplicada";
+const NOW = "Fases 1 a 5 en producción y get_pixel_stats también. La app del MCP está publicada (Live). Fase 7: propose_new_campaign está en producción y probada contra Meta (campaña y conjunto nacen pausados). La copia del conjunto 3.1 quedó completa: sus 5 anuncios copiados y todo pausado, incluidos los que tenían la mejora vieja de Meta y los posts de Instagram. propose_copy_change está en producción y probada: la recomendación 13 cambió el título de un anuncio pausado. Prioridad 2: recuperar carritos abandonados por mail con tu aprobación antes de cada envío (decisiones 46 y 47) está en producción, con diseño (logo, foto del producto, montos en pesos y botón), y el primer mail real te llegó. Los cupones esperan el permiso write_orders. Fase 6: el bucket privado de Railway está en producción, con list_creatives y propose_delete_creative; aprobaste el primer borrado con tu código y el archivo se fue (decisión 48). propose_new_ad está en producción: crea anuncios pausados con un archivo del bucket o la foto del producto, chequea el stock y Meta aceptó el formato con imagen y con video (decisión 49). La mezcla de sonido con FFmpeg está hecha (mix_creative_audio, decisión 50): pone música de music/ o la voz en off al video crudo y deja el final listo para propose_new_ad; está en producción con FFmpeg 9.1 en la imagen. Falta una forma de subir temas a music/. Las horas de vencimiento ya salen en hora argentina (decisión 51). Siguiente: Higgsfield, que genera el video crudo, cuando esté la suscripción.";;
 
 // s: done | doing | todo | blocked
 const STEPS = [
@@ -169,7 +169,7 @@ const STEPS = [
  {n:"8", name:"Despliegue y conexión", tasks:[
   {t:"Deploy en Railway con Postgres; cada push a main despliega solo", s:"done"},
   {t:"MCP conectado en Claude Duet", s:"done"},
-  {t:"FFmpeg en la imagen (binarios estáticos 9.1, decisión 50); falta subirla a producción", s:"doing"},
+  {t:"FFmpeg en la imagen (binarios estáticos 9.1, decisión 50), en producción y probado", s:"done"},
   {t:"Reconectar el conector en Duet para ver las herramientas nuevas", s:"done"}]}
 ];
 
