@@ -28,11 +28,13 @@ func (s *Store) SaveMailEvent(ctx context.Context, e mailevent.Event) (bool, err
 	return n == 1, nil
 }
 
-// RecipientOf busca la dirección del mail de recuperación con ese id de Resend.
+// RecipientOf busca la dirección del mail (de recuperación o post compra)
+// con ese id de Resend.
 func (s *Store) RecipientOf(ctx context.Context, emailID string) (string, bool, error) {
 	const op = "postgres.RecipientOf"
 	var to string
-	err := s.db.QueryRowContext(ctx, `SELECT recipient FROM recovery_emails WHERE provider_id = $1 AND provider_id <> '' LIMIT 1`, emailID).Scan(&to)
+	err := s.db.QueryRowContext(ctx, `SELECT recipient FROM recovery_emails WHERE provider_id = $1 AND provider_id <> ''
+ UNION ALL SELECT recipient FROM purchase_mails WHERE provider_id = $1 AND provider_id <> '' LIMIT 1`, emailID).Scan(&to)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
