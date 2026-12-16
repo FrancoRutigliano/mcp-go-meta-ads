@@ -29,7 +29,7 @@ const (
 // fuera del login del MCP; una página apagada responde 404 desde acá.
 func Paths() []string {
 	return []string{PathApprove, PathDailyCap, PathRecoveryEmail, PathUnsubscribe, PathCreativeDeletion,
-		PathUpload, PathRecoveryBatch}
+		PathUpload, PathRecoveryBatch, PathPurchaseTemplate, PathPurchaseStop, PathPurchaseUnsubscribe}
 }
 
 // Registry son los casos de uso que usa la página (lo implementa
