@@ -12,6 +12,9 @@ const (
 	// defaultRecoveryDailyCap es lo que permite el plan gratis de Resend.
 	defaultRecoveryDailyCap = 100
 	maxRecoveryDailyCap     = 1000
+	// defaultPurchaseDailyCap es el tope del mail post compra (DECISIONES.md
+	// #60): sobra para las compras de un día y deja lugar en Resend.
+	defaultPurchaseDailyCap = 30
 )
 
 var (
@@ -31,6 +34,8 @@ type RecoveryConfig struct {
 	// WebhookSecret firma los avisos de Resend (DECISIONES.md #58). Vacío =
 	// no se reciben resultados. Secreto — nunca se loguea.
 	WebhookSecret string
+	// PurchaseDailyCap es el tope diario del mail post compra.
+	PurchaseDailyCap int
 }
 
 // WebhookEnabled indica si se reciben los resultados de Resend.
@@ -41,17 +46,18 @@ func (r RecoveryConfig) Enabled() bool { return r.ResendAPIKey != "" }
 
 func loadRecovery(getenv func(string) string) (RecoveryConfig, error) {
 	r := RecoveryConfig{
-		ResendAPIKey:  strings.TrimSpace(getenv("RESEND_API_KEY")),
-		FromEmail:     strings.TrimSpace(getenv("RECOVERY_FROM_EMAIL")),
-		DailyCap:      defaultRecoveryDailyCap,
-		WebhookSecret: strings.TrimSpace(getenv("RESEND_WEBHOOK_SECRET")),
+		ResendAPIKey:     strings.TrimSpace(getenv("RESEND_API_KEY")),
+		FromEmail:        strings.TrimSpace(getenv("RECOVERY_FROM_EMAIL")),
+		DailyCap:         defaultRecoveryDailyCap,
+		WebhookSecret:    strings.TrimSpace(getenv("RESEND_WEBHOOK_SECRET")),
+		PurchaseDailyCap: defaultPurchaseDailyCap,
 	}
-	if raw := strings.TrimSpace(getenv("RECOVERY_DAILY_CAP")); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > maxRecoveryDailyCap {
-			return RecoveryConfig{}, fmt.Errorf("config: RECOVERY_DAILY_CAP va de 1 a %d", maxRecoveryDailyCap)
-		}
-		r.DailyCap = n
+	var err error
+	if r.DailyCap, err = dailyCap(getenv, "RECOVERY_DAILY_CAP", r.DailyCap); err != nil {
+		return RecoveryConfig{}, err
+	}
+	if r.PurchaseDailyCap, err = dailyCap(getenv, "PURCHASE_MAIL_DAILY_CAP", r.PurchaseDailyCap); err != nil {
+		return RecoveryConfig{}, err
 	}
 	if r.WebhookSecret != "" && (!strings.HasPrefix(r.WebhookSecret, "whsec_") || r.ResendAPIKey == "") {
 		return RecoveryConfig{}, ErrRecoveryWebhookSecret
@@ -68,6 +74,19 @@ func loadRecovery(getenv func(string) string) (RecoveryConfig, error) {
 	return r, nil
 }
 
+// dailyCap lee un tope diario de mails (1 a maxRecoveryDailyCap); vacío = def.
+func dailyCap(getenv func(string) string, name string, def int) (int, error) {
+	raw := strings.TrimSpace(getenv(name))
+	if raw == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > maxRecoveryDailyCap {
+		return 0, fmt.Errorf("config: %s va de 1 a %d", name, maxRecoveryDailyCap)
+	}
+	return n, nil
+}
+
 func (r RecoveryConfig) state() string {
 	if !r.Enabled() {
 		return "apagado"
@@ -76,5 +95,5 @@ func (r RecoveryConfig) state() string {
 	if r.WebhookEnabled() {
 		results = "con resultados de Resend"
 	}
-	return fmt.Sprintf("%s, tope %d por día, %s", r.FromEmail, r.DailyCap, results)
+	return fmt.Sprintf("%s, tope %d por día (post compra %d), %s", r.FromEmail, r.DailyCap, r.PurchaseDailyCap, results)
 }

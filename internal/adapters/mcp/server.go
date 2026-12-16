@@ -9,6 +9,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/app/creativeapp"
 	"github.com/mashats/meta-ads-manager/internal/app/maillearnings"
 	"github.com/mashats/meta-ads-manager/internal/app/mailresults"
+	"github.com/mashats/meta-ads-manager/internal/app/purchasemailapp"
 	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/storeapp"
@@ -80,6 +81,10 @@ type Deps struct {
 	// MailLearnings son las lecciones de los mails (DECISIONES.md #59). nil
 	// = sin Postgres o sin mails; no se publican.
 	MailLearnings *maillearnings.Service
+	// PurchaseMail es el mail post compra (DECISIONES.md #60). nil (o sin
+	// PurchaseLinks) = sus herramientas no se publican.
+	PurchaseMail  *purchasemailapp.Service
+	PurchaseLinks PurchaseLinks
 }
 
 // NewServer construye el servidor MCP con las tools registradas: lectura y el
@@ -170,6 +175,9 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	}
 	if d.MailResults != nil {
 		s.AddTools(mailResultsTool(d.MailResults))
+	}
+	if d.PurchaseMail != nil && d.PurchaseLinks != nil {
+		s.AddTools(purchaseMailTools(d.PurchaseMail, d.PurchaseLinks)...)
 	}
 	if d.MailLearnings != nil {
 		s.AddTools(mailLearningTools(d.MailLearnings)...)

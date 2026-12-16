@@ -90,6 +90,12 @@ func main() {
 		defer stopBrake()
 		go brakeJob.Every(brakeCtx, brakeInterval)
 	}
+	if reg.purchase != nil {
+		// Mail post compra (DECISIONES.md #60): sale sólo con una plantilla aprobada.
+		purchaseCtx, stopPurchase := context.WithCancel(context.Background())
+		defer stopPurchase()
+		go reg.purchase.Every(purchaseCtx, purchaseInterval)
+	}
 
 	// Adaptador de entrada: tools MCP.
 	mcpServer := mcpadapter.NewServer(serverName, serverVersion, mcpadapter.Deps{
@@ -128,6 +134,8 @@ func main() {
 		Frames:             reg.frames,
 		MailResults:        reg.mailResults,
 		MailLearnings:      reg.mailLearnings,
+		PurchaseMail:       reg.purchase,
+		PurchaseLinks:      reg.purchaseLinks,
 	})
 
 	// Transporte Streamable HTTP sobre $PORT (apto para contenedor/Railway).
