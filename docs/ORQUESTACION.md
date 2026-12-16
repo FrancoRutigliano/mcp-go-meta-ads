@@ -93,8 +93,10 @@ Reglas de `confirm_action`:
 | `tn_get_product_costs` | — | costo por producto (de Tiendanube o de un archivo de costos que carga Franco) |
 | `tn_get_abandoned_checkouts` | `days?` (1 a 30, por defecto 7) | resumen (cantidad, total y promedio en pesos, productos más abandonados) y por carrito: id, contacto, productos, total en pesos, link para volver, fechas; sin completados ni carritos sin mail |
 | `propose_checkout_recovery_email` | `checkout_id`, `subject`, `body`, `coupon_id?` | no manda nada: guarda el mail pendiente y devuelve el link donde Franco lo aprueba con su código; recién ahí sale con Resend (decisión 46). El servidor lo arma con la plantilla de la tienda: Duet escribe sólo asunto y texto (decisión 47) |
+| `get_recovery_batch_link` | — | arma un lote con los mails de recuperación pendientes y devuelve el link donde Franco aprueba los que deje tildados con un solo código (decisión 54) |
 | `list_creatives` | `folder?` | sólo lectura: archivos del bucket privado con tamaño, fecha, link firmado de 15 minutos y estado del anuncio que lo usa (decisión 48) |
 | `propose_delete_creative` | `key`, `reason` | no borra nada: guarda el pedido y devuelve el link donde Franco lo aprueba con su código; rechaza si lo usa un anuncio activo (decisión 48) |
+| `get_upload_link` | — | link de la página `/subir` donde Franco sube fotos y videos (`uploads/`) o música (`music/`) con su código (decisión 53) |
 | `mix_creative_audio` | `recommendation_id`, `mode` (music/voice), `music_key?` | une con FFmpeg el video crudo con música de `music/` o con la voz en off (y música de fondo); deja `final/{id}/final.mp4` para `propose_new_ad`. No gasta ni toca Meta (decisión 50) |
 | `tn_get_store_analytics` | `since`, `until` | visitas, tasa de conversión y carritos abandonados, si la API los expone |
 
