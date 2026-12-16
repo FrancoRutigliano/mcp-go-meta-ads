@@ -20,12 +20,14 @@ const (
 	PrefixMusic    = "music/"
 	PrefixVoiceRef = "voice-ref/"
 	PrefixTest     = "test/"
+	// PrefixUploads son las fotos y videos que sube Franco (DECISIONES.md #53).
+	PrefixUploads = "uploads/"
 
 	// MaxKeyLength es el largo máximo de una clave.
 	MaxKeyLength = 512
 )
 
-var prefixes = []string{PrefixVideos, PrefixAudio, PrefixFinal, PrefixMusic, PrefixVoiceRef, PrefixTest}
+var prefixes = []string{PrefixVideos, PrefixAudio, PrefixFinal, PrefixMusic, PrefixVoiceRef, PrefixTest, PrefixUploads}
 
 // ErrInvalidKey: la clave no es una de las carpetas conocidas o está mal armada.
 var ErrInvalidKey = errors.New("clave inválida")
