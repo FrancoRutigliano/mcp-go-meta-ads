@@ -83,15 +83,15 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "15/12/2026, todas las tools responden JSON (decisión 52)";
-const NOW = "Fases 1 a 5 en producción y get_pixel_stats también. La app del MCP está publicada (Live). Fase 7: propose_new_campaign está en producción y probada contra Meta (campaña y conjunto nacen pausados). La copia del conjunto 3.1 quedó completa: sus 5 anuncios copiados y todo pausado, incluidos los que tenían la mejora vieja de Meta y los posts de Instagram. propose_copy_change está en producción y probada: la recomendación 13 cambió el título de un anuncio pausado. Prioridad 2: recuperar carritos abandonados por mail con tu aprobación antes de cada envío (decisiones 46 y 47) está en producción, con diseño (logo, foto del producto, montos en pesos y botón), y el primer mail real te llegó. Los cupones esperan el permiso write_orders. Fase 6: el bucket privado de Railway está en producción, con list_creatives y propose_delete_creative; aprobaste el primer borrado con tu código y el archivo se fue (decisión 48). propose_new_ad está en producción: crea anuncios pausados con un archivo del bucket o la foto del producto, chequea el stock y Meta aceptó el formato con imagen y con video (decisión 49). La mezcla de sonido con FFmpeg está hecha (mix_creative_audio, decisión 50): pone música de music/ o la voz en off al video crudo y deja el final listo para propose_new_ad; está en producción con FFmpeg 9.1 en la imagen. Falta una forma de subir temas a music/. Las horas de vencimiento ya salen en hora argentina (decisión 51). Las 25 tools que respondían texto ya responden JSON como las nuevas, y cada propuesta trae la recomendación exacta a aprobar (decisión 52); falta subirlo a producción. Siguiente: Higgsfield, que genera el video crudo, cuando esté la suscripción.";;
+const UPDATED = "15/12/2026, mezcla de sonido con FFmpeg en producción (mix_creative_audio) y recomendación 13 aplicada. 16/12/2026: Duet sumó el paso 9 con todo lo pendiente y los bloques de trabajo del miércoles 16/12. 16/12/2026: todas las tools responden JSON (decisión 52). 16/12/2026: probado en producción que un código repetido o anterior no aprueba; la API de Tiendanube no da las consultas de clientes. 16/12/2026: página para subir archivos y aprobación por lote en producción (decisiones 53 y 54), en 7 commits; el token de Tiendanube no tiene read_customers";
+const NOW = "Fases 1 a 5 en producción y get_pixel_stats también. La app del MCP está publicada (Live). Fase 7: propose_new_campaign está en producción y probada contra Meta (campaña y conjunto nacen pausados). La copia del conjunto 3.1 quedó completa: sus 5 anuncios copiados y todo pausado, incluidos los que tenían la mejora vieja de Meta y los posts de Instagram. propose_copy_change está en producción y probada: la recomendación 13 cambió el título de un anuncio pausado. Prioridad 2: recuperar carritos abandonados por mail con tu aprobación antes de cada envío (decisiones 46 y 47) está en producción, con diseño (logo, foto del producto, montos en pesos y botón), y el primer mail real te llegó. Los cupones esperan el permiso write_orders. Fase 6: el bucket privado de Railway está en producción, con list_creatives y propose_delete_creative; aprobaste el primer borrado con tu código y el archivo se fue (decisión 48). propose_new_ad está en producción: crea anuncios pausados con un archivo del bucket o la foto del producto, chequea el stock y Meta aceptó el formato con imagen y con video (decisión 49). La mezcla de sonido con FFmpeg está hecha (mix_creative_audio, decisión 50): pone música de music/ o la voz en off al video crudo y deja el final listo para propose_new_ad; está en producción con FFmpeg 9.1 en la imagen. La página /subir para subir fotos, videos y temas a music/ está en producción (decisión 53), igual que la aprobación por lote de los mails (decisión 54). Falta tu primera subida real desde el celular. Las horas de vencimiento ya salen en hora argentina (decisión 51). Siguiente: Higgsfield, que genera el video crudo, cuando esté la suscripción.";;
 
 // s: done | doing | todo | blocked
 const STEPS = [
  {n:"0", name:"Preparación", tasks:[
   {t:"Plan v2 guardado en docs/ORQUESTACION.md y CLAUDE.md al día", s:"done"},
   {t:"Tablero de progreso", s:"done"},
-  {t:"DECISIONES.md con las decisiones de diseño tomadas (52 hasta ahora)", s:"done"},
+  {t:"DECISIONES.md con las decisiones de diseño tomadas (54 hasta ahora)", s:"done"},
   {t:"README simple y .env.example completo", s:"done"}]},
  {n:"1", name:"Base de datos Postgres", tasks:[
   {t:"Migración versionada y reversible con el esquema de la sección 14", s:"done"},
@@ -124,8 +124,8 @@ const STEPS = [
   {t:"Permiso write_orders en la app de Tiendanube para poder asignar cupones a un carrito", s:"blocked", b:"Agregar el permiso write_orders a la app de Tiendanube y volver a autorizarla (hoy el token no lo tiene)"},
   {t:"Fase 6: bucket privado de Railway (creatives) con list_creatives y propose_delete_creative, que se aprueba con tu código (decisión 48). En producción y probado: aprobaste un borrado y el archivo se fue", s:"done"},
   {t:"Fase 6: propose_new_ad crea anuncios pausados desde el bucket o la foto de Tiendanube, con chequeo de stock (decisión 49). En producción; probado contra Meta con validate_only, imagen y video", s:"done"},
-  {t:"Idea para más adelante: página del MCP, con tu código, para subir tus fotos y videos al bucket desde el celular y usarlos en propose_new_ad", s:"todo"},
-  {t:"Pasar las 25 tools viejas (lectura de Meta, propose_* y confirm_action) al formato JSON con ok, data y error, como las nuevas (decisión 52); en producción", s:"done"},
+  {t:"Página del MCP, con tu código, para subir tus fotos y videos al bucket desde el celular y usarlos en propose_new_ad (bloque 4 del paso 9). En producción el 16/12: /subir con get_upload_link, código antes del archivo, fotos a uploads/ y música a music/ (decisión 53). Probado en producción que el link abre la página; falta tu primera subida real con tu código", s:"done"},
+  {t:"Pasar las 25 tools viejas (lectura de Meta, propose_* y confirm_action) al formato JSON con ok, data y error, como las nuevas (decisión 52); en producción y probado contra Meta", s:"done"},
   {t:"Fase 7: campañas de ventas completas que nacen pausadas (propose_new_campaign): en producción y probada con una campaña real pausada que después se borró", s:"done"},
   {t:"Fase 7: get_pixel_stats, visitas del píxel (PageView, carritos y compras de toda la web en 24 h, 3 y 7 días) con el endpoint de estadísticas del píxel agrupado por evento y el token del MCP; desplegado en Railway y probado contra Meta", s:"done"},
   {t:"propose_copy_change: cambiar el texto principal o el título de un anuncio con un creativo nuevo (decisión 45); en producción y probada con la recomendación 13 (anuncio pausado, título nuevo)", s:"done"},
@@ -152,25 +152,37 @@ const STEPS = [
   {t:"Aprobación con código de 6 dígitos: un solo uso, 5 errores bloquean 15 min, clave cargada en Railway", s:"done"},
   {t:"Pausar y bajar presupuesto pasan aunque el freno esté activo (decisión 27)", s:"done"},
   {t:"Código bueno aprueba (probado al fijar el tope)", s:"done"},
-  {t:"Prueba: un código viejo o repetido no aprueba", s:"todo"},
+  {t:"Prueba en producción: un código repetido o uno anterior no aprueba (probado en /tope el 16/12)", s:"done"},
   {t:"Tope de gasto diario: $6.000, fijado con tu código en /tope", s:"done"},
   {t:"Arreglo de la página /tope: el navegador mandaba Origin null y se rechazaba el envío", s:"done"}]},
  {n:"6", name:"Higgsfield y voz", tasks:[
   {t:"Conector de Higgsfield disponible", s:"done"},
   {t:"Fase 8: generar video con freno de créditos y aprobación, guardarlo en el bucket y devolver el link", s:"todo"},
-  {t:"Voz en off (Higgsfield o ElevenLabs)", s:"blocked", b:"API key de ElevenLabs y muestra de la voz, si Higgsfield no clona."},
+  {t:"Voz en off con un modelo open source que hable español, corriendo en el servidor de Franco (en vez de ElevenLabs). Va después de Higgsfield", s:"todo"},
   {t:"Prompt base de Higgsfield: lo arma Duet con una guía inicial tuya (decisión 40)", s:"todo"}]},
  {n:"7", name:"Trabajos fijos", tasks:[
   {t:"Freno de emergencia cada hora (tope y gasto sin ventas)", s:"done"},
   {t:"Con gasto por encima del tope, confirm_action rechaza todo salvo pausar y bajar presupuesto", s:"done"},
   {t:"Videos finales en el bucket de Railway (parte de la fase 6)", s:"todo"},
   {t:"Unión de música o voz con el video usando FFmpeg (mix_creative_audio, decisión 50), probada con FFmpeg real en local", s:"done"},
-  {t:"Seguimiento de video_jobs cada 5 minutos", s:"todo"}]},
+  {t:"Seguimiento de video_jobs cada 5 minutos (bloque 4 del paso 9)", s:"todo"}]},
  {n:"8", name:"Despliegue y conexión", tasks:[
   {t:"Deploy en Railway con Postgres; cada push a main despliega solo", s:"done"},
   {t:"MCP conectado en Claude Duet", s:"done"},
   {t:"FFmpeg en la imagen (binarios estáticos 9.1, decisión 50), en producción y probado", s:"done"},
-  {t:"Reconectar el conector en Duet para ver las herramientas nuevas", s:"done"}]}
+  {t:"Reconectar el conector en Duet para ver las herramientas nuevas", s:"done"},
+  {t:"Reconectar el conector en Duet para ver get_upload_link y get_recovery_batch_link (16/12)", s:"blocked", b:"Reconectá el conector Mcp meta ads en Claude Duet para que aparezcan las dos tools nuevas"}]},
+ {n:"9", name:"Pendientes que pide Duet: plan del miércoles 16/12 en bloques de 2 a 3 horas (las tareas de otros pasos que dicen bloque 1 o bloque 4 también entran)", tasks:[
+  {t:"Bloque 1: separar el MCP en dos endpoints, uno de anuncios (Meta) y otro de mails y tienda (Tiendanube, Resend), con el mismo binario y el mismo Postgres; cada endpoint expone solo sus tools, así el modelo no se marea con casi 50", s:"todo"},
+  {t:"Bloque 2: sincronizar los clientes de Tiendanube a Postgres (tn_get_customers), lo primero del módulo de mails porque destraba lo demás. Detalle en MODULO-MAILS.md", s:"blocked", b:"Probado el 16/12: el token no tiene read_customers (Tiendanube responde 403 a /customers; productos y pedidos dan 200). Hay que agregar el permiso de clientes a la app de Tiendanube y volver a autorizarla, como write_orders. Además MODULO-MAILS.md no está en el repo ni en Drive, y guardar clientes en Postgres cambia la decisión 31: el webhook customers-redact tendría que borrar datos de verdad"},
+  {t:"Bloque 2: cupones únicos de un solo uso por cliente, con su nombre (MARIA10; si ya existe, suma la inicial del apellido: MARIAG10). Regla de la rutina de carritos: carrito de más de 100.000 pesos lleva cupón 10 %", s:"blocked", b:"Primero el permiso write_orders en la app de Tiendanube (paso 3)"},
+  {t:"Bloque 3: aprobación por lote: un código TOTP aprueba un lote entero (los mails de un día o de una campaña) en vez de un código por mail. En producción el 16/12 (decisión 54): get_recovery_batch_link y la página /aprobar-lote, donde destildás los que no querés y un código manda el resto; el tope diario se revisa para el lote entero. Probada la tool en producción (hoy no hay mails pendientes); el primer lote real va con los próximos mails que proponga Duet", s:"done"},
+  {t:"Bloque 3: mail post compra como plantilla que Franco aprueba una vez con su código; después sale solo por cada compra", s:"todo"},
+  {t:"Bloque 3: guardar en Postgres los resultados de Resend (entregados, aperturas, clics, rebotes, bajas) por mail", s:"todo"},
+  {t:"Bloque 3: tabla de aprendizaje de mails (asunto, oferta, segmento, imagen y resultado) con su tool de lectura y escritura, como get_learnings", s:"todo"},
+  {t:"Bloque 3: envío masivo a un segmento de clientes con aprobación por lote (arrancar con 500, Resend gratis da 1.000)", s:"todo"},
+  {t:"Bloque 4: forma de subir temas de música sin derechos a music/ del bucket, para mix_creative_audio. Resuelto con la misma página /subir (opción Música), en producción", s:"done"},
+  {t:"Consultas de clientes: revisado el 16/12, la API de Tiendanube no da los mensajes de la tienda (no hay recurso ni webhook de mensajes; sólo se ven en el panel, Clientes > Mensajes). Descartado por ahora", s:"done"}]}
 ];
 
 const DECISIONS = [];
