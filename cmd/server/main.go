@@ -51,6 +51,9 @@ func main() {
 	}
 	// cfg.String() redacta el token: nunca se loguea el secreto.
 	slog.Info("configuración cargada", "config", cfg.String())
+	// Las horas que lee Franco (vencimientos, avisos) van en la zona de la
+	// cuenta, no en la del contenedor, que es UTC (DECISIONES.md #51).
+	time.Local = cfg.Timezone
 
 	// Adaptador de salida: única pieza que habla con Meta (Principio III).
 	reader := meta.New(cfg.AccessToken, cfg.AccountID, cfg.APIVersion)
