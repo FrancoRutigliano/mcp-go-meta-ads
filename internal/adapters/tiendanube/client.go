@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -98,20 +99,32 @@ func (c *Client) get(ctx context.Context, op, path string, params url.Values, ou
 
 // post manda payload como JSON a path y decodifica la respuesta en out.
 func (c *Client) post(ctx context.Context, op, path string, payload, out any) error {
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return domain.NewError(domain.KindInvalidInput, op, err)
+	return c.send(ctx, op, http.MethodPost, path, payload, out)
+}
+
+// send hace un pedido con payload como JSON (nil = sin cuerpo) y decodifica
+// la respuesta en out.
+func (c *Client) send(ctx context.Context, op, method, path string, payload, out any) error {
+	var body io.Reader
+	if payload != nil {
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return domain.NewError(domain.KindInvalidInput, op, err)
+		}
+		body = bytes.NewReader(raw)
 	}
 	u := fmt.Sprintf("%s/%s%s", c.baseURL, c.storeID, path)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, u, body)
 	if err != nil {
 		return domain.NewError(domain.KindInvalidInput, op, err)
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	return c.do(req, op, out)
 }
 
-// do firma el pedido con el token y decodifica una respuesta 200/201.
+// do firma el pedido con el token y decodifica una respuesta 200/201/204.
 func (c *Client) do(req *http.Request, op string, out any) error {
 	req.Header.Set("Authentication", "bearer "+c.token)
 	req.Header.Set("User-Agent", c.userAgent)
@@ -124,8 +137,11 @@ func (c *Client) do(req *http.Request, op string, out any) error {
 	if err != nil {
 		return domain.NewError(domain.KindUpstream, op, fmt.Errorf("no se pudo leer la respuesta: %w", err))
 	}
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusNoContent {
 		return statusError(op, resp.StatusCode, body)
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		return nil // p. ej. un DELETE sin cuerpo
 	}
 	if err := json.Unmarshal(body, out); err != nil {
 		return domain.NewError(domain.KindUpstream, op, fmt.Errorf("respuesta ilegible de Tiendanube: %w", err))
@@ -136,7 +152,8 @@ func (c *Client) do(req *http.Request, op string, out any) error {
 func statusError(op string, status int, body []byte) error {
 	var ae apiError
 	_ = json.Unmarshal(body, &ae) // si no es JSON, queda el código HTTP
-	detail := fmt.Errorf("Tiendanube respondió %d: %s", status, strings.TrimSpace(ae.Message+" "+ae.Description))
+	detail := fmt.Errorf("Tiendanube respondió %d: %s", status,
+		strings.TrimSpace(ae.Message+" "+ae.Description+" "+fieldErrors(body)))
 	switch {
 	case status == http.StatusNotFound && strings.HasPrefix(ae.Description, "Last page is"):
 		return errLastPage
@@ -150,6 +167,28 @@ func statusError(op string, status int, body []byte) error {
 		return domain.NewError(domain.KindInvalidInput, op, detail)
 	}
 	return domain.NewError(domain.KindUpstream, op, detail)
+}
+
+// fieldErrors junta los errores por campo de un 422 de Tiendanube
+// ({"code": ["The code has already been taken."]}), ordenados por campo.
+func fieldErrors(body []byte) string {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(body, &fields) != nil {
+		return ""
+	}
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var parts []string
+	for _, k := range keys {
+		var msgs []string
+		if json.Unmarshal(fields[k], &msgs) == nil && len(msgs) > 0 {
+			parts = append(parts, k+": "+strings.Join(msgs, " "))
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 // pages recorre las páginas de path hasta la última y junta los elementos.
