@@ -49,6 +49,18 @@ type RouterConfig struct {
 	// código. Nil la omite.
 	ApprovalPages http.Handler
 	ApprovalPaths []string
+
+	// Extra son los endpoints recortados (anuncios, tienda).
+	Extra []EndpointConfig
+}
+
+// EndpointConfig es un endpoint MCP más del mismo servidor (DECISIONES.md
+// #57), con su propio login y su propio documento de descubrimiento.
+type EndpointConfig struct {
+	Path     string
+	Handler  http.Handler
+	Auth     AuthConfig
+	Metadata *MetadataConfig
 }
 
 // NewRouter compone el endpoint MCP, el documento de descubrimiento y el
@@ -59,16 +71,8 @@ type RouterConfig struct {
 func NewRouter(cfg RouterConfig) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(cfg.Endpoint, cfg.MCPHandler)
-
 	if cfg.Metadata != nil {
-		mux.Handle(cfg.Metadata.Path, server.NewProtectedResourceMetadataHandler(
-			server.ProtectedResourceMetadataConfig{
-				Resource:               cfg.Metadata.Resource,
-				AuthorizationServers:   cfg.Metadata.AuthorizationServers,
-				ScopesSupported:        cfg.Metadata.ScopesSupported,
-				BearerMethodsSupported: []string{"header"},
-				ResourceName:           cfg.Metadata.ResourceName,
-			}))
+		mux.Handle(cfg.Metadata.Path, metadataHandler(*cfg.Metadata))
 	}
 
 	// Los webhooks de privacidad de Tiendanube quedan fuera de la autenticación:
@@ -85,6 +89,23 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			root.Handle(path, cfg.ApprovalPages)
 		}
 	}
+	for _, e := range cfg.Extra {
+		root.Handle(e.Path, NewAuthMiddleware(e.Auth)(e.Handler))
+		if e.Metadata != nil {
+			root.Handle(e.Metadata.Path, metadataHandler(*e.Metadata))
+		}
+	}
 	root.Handle("/", NewAuthMiddleware(cfg.Auth)(mux))
 	return root
+}
+
+// metadataHandler publica el documento RFC 9728 de un endpoint.
+func metadataHandler(m MetadataConfig) http.Handler {
+	return server.NewProtectedResourceMetadataHandler(server.ProtectedResourceMetadataConfig{
+		Resource:               m.Resource,
+		AuthorizationServers:   m.AuthorizationServers,
+		ScopesSupported:        m.ScopesSupported,
+		BearerMethodsSupported: []string{"header"},
+		ResourceName:           m.ResourceName,
+	})
 }
