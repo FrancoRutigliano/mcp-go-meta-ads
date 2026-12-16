@@ -34,7 +34,7 @@ No hay un segundo agente con IA. Eso elimina el canal entre agentes y el manejo 
 ## 5. Herramientas del MCP (especificación)
 
 Convenciones para todas:
-- Respuestas en JSON, con `ok`, `data` y `error`.
+- Respuestas en JSON, con `ok`, `data` y `error` (todas, también las viejas: decisión 52). Cada `propose_*` trae `detail.approve_as` con la recomendación exacta a registrar y aprobar, y `summary` con el texto para mostrarle a Franco.
 - Montos en la moneda de la cuenta, en números (no texto).
 - Fechas en `AAAA-MM-DD`. Si no se pasan, últimos 30 días.
 - Toda herramienta que escribe registra en `executions` quién la llamó, cuándo y con qué parámetros.
