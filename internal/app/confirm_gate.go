@@ -65,6 +65,46 @@ func changeFor(p domain.Proposal) (guards.Change, error) {
 	}
 }
 
+// Approval es lo que Franco tiene que aprobar para que confirm_action ejecute
+// una propuesta: el cambio que verifican los frenos y el nivel de Meta sobre
+// el que se registra la recomendación.
+type Approval struct {
+	Change     guards.Change
+	TargetType registry.TargetType
+}
+
+// ApprovalFor arma la aprobación de una propuesta con el mismo changeFor que
+// usa confirm_action, así que no puede divergir de lo que se verifica.
+func ApprovalFor(p domain.Proposal) (Approval, error) {
+	c, err := changeFor(p)
+	if err != nil {
+		return Approval{}, err
+	}
+	return Approval{Change: c, TargetType: approvalTarget(p)}, nil
+}
+
+// approvalTarget es el target_type de la recomendación para cada propuesta.
+func approvalTarget(p domain.Proposal) registry.TargetType {
+	switch p.Kind {
+	case domain.ProposalNewAudience, domain.ProposalNewCampaign:
+		return registry.TargetAccount
+	case domain.ProposalTargeting, domain.ProposalNewAd, domain.ProposalAdSetStatus:
+		return registry.TargetAdSet
+	case domain.ProposalCopyChange, domain.ProposalAdStatus:
+		return registry.TargetAd
+	case domain.ProposalDuplicate:
+		if p.Duplicate != nil && p.Duplicate.Level == domain.LevelAd {
+			return registry.TargetAd
+		}
+		return registry.TargetAdSet
+	case domain.ProposalBudget:
+		if p.Level == domain.LevelAdSet {
+			return registry.TargetAdSet
+		}
+	}
+	return registry.TargetCampaign
+}
+
 // statusChange: pausar baja el gasto; activar reserva el presupuesto diario y,
 // si no se puede calcular, no se activa desde acá.
 func statusChange(p domain.Proposal) (guards.Change, error) {
