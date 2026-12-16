@@ -25,6 +25,13 @@ const (
 	approvedVia = "página de aprobación"
 )
 
+// Paths son todas las rutas públicas de las páginas. El servidor las monta
+// fuera del login del MCP; una página apagada responde 404 desde acá.
+func Paths() []string {
+	return []string{PathApprove, PathDailyCap, PathRecoveryEmail, PathUnsubscribe, PathCreativeDeletion,
+		PathUpload}
+}
+
 // Registry son los casos de uso que usa la página (lo implementa
 // *registryapp.Service).
 type Registry interface {
@@ -39,6 +46,7 @@ type handler struct {
 	reg       Registry
 	recovery  Recovery  // nil = sin mails de recuperación
 	creatives Creatives // nil = sin borrados del bucket
+	uploads   Uploads   // nil = sin página de subida
 	origin    string    // esquema y host de PUBLIC_URL, sin barra final
 	log       *slog.Logger
 }

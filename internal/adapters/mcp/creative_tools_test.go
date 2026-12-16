@@ -79,6 +79,20 @@ func (crLinks) CreativeDeletion(id int64) (string, time.Time) {
 	return fmt.Sprintf("https://mcp.example/aprobar-borrado?t=%d", id), recNow.Add(48 * time.Hour)
 }
 
+func (crLinks) Upload() (string, time.Time) {
+	return "https://mcp.example/subir?t=up", recNow.Add(48 * time.Hour)
+}
+
+func TestUploadLinkTool_ReturnsThePageLink(t *testing.T) {
+	env, _ := callTool(t, uploadLinkHandler(crLinks{}), map[string]any{})
+	data := string(env.Data)
+	for _, want := range []string{`"url":"https://mcp.example/subir?t=up"`, `"expires_at":"2026-`, "list_creatives"} {
+		if !strings.Contains(data, want) {
+			t.Errorf("falta %s en %s", want, data)
+		}
+	}
+}
+
 func creativeService() (*creativeapp.Service, *crStore) {
 	st := &crStore{}
 	objs := crObjects{objs: map[string]creative.Object{

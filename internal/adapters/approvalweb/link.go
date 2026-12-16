@@ -28,6 +28,8 @@ const (
 	SubjectUnsubscribe Subject = "baja"
 	// SubjectCreativeDeletion aprueba borrar un archivo del bucket.
 	SubjectCreativeDeletion Subject = "borrado"
+	// SubjectUpload abre la página para subir archivos al bucket.
+	SubjectUpload Subject = "subir"
 )
 
 const (
@@ -143,7 +145,7 @@ func validSubjectID(s Subject, id int64) bool {
 	switch s {
 	case SubjectRecommendation, SubjectRecoveryEmail, SubjectUnsubscribe, SubjectCreativeDeletion:
 		return id > 0
-	case SubjectDailyCap:
+	case SubjectDailyCap, SubjectUpload:
 		return id == 0
 	default:
 		return false

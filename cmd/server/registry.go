@@ -113,7 +113,7 @@ func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres
 		parts.recovery, parts.recoveryLinks = rec, links
 	}
 	if cr, objects := buildCreatives(cfg, store, verifier, ads); cr != nil {
-		opts = append(opts, approvalweb.WithCreatives(cr))
+		opts = append(opts, approvalweb.WithCreatives(cr), approvalweb.WithUploads(cr))
 		parts.creatives, parts.creativeLinks, parts.objects = cr, links, objects
 		parts.mixer = buildMixer(objects, store)
 	}

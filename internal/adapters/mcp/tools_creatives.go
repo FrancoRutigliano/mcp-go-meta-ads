@@ -11,9 +11,11 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/domain/creative"
 )
 
-// CreativeLinks arma el link donde Franco aprueba borrar un archivo.
+// CreativeLinks arma los links de la página del bucket: aprobar un borrado y
+// subir archivos.
 type CreativeLinks interface {
 	CreativeDeletion(id int64) (url string, expires time.Time)
+	Upload() (url string, expires time.Time)
 }
 
 // creativeTools son los archivos del bucket privado (DECISIONES.md #48):
@@ -22,6 +24,25 @@ func creativeTools(svc *creativeapp.Service, links CreativeLinks) []server.Serve
 	return []server.ServerTool{
 		{Tool: listCreativesTool(), Handler: listCreativesHandler(svc)},
 		{Tool: proposeDeleteCreativeTool(), Handler: proposeDeleteCreativeHandler(svc, links)},
+		{Tool: uploadLinkTool(), Handler: uploadLinkHandler(links)},
+	}
+}
+
+func uploadLinkTool() mcp.Tool {
+	return newTool("get_upload_link",
+		"Devuelve el link de la página donde Franco sube desde el celular sus fotos y videos para anuncios (quedan en "+
+			"uploads/, para propose_new_ad con creative_key) o música sin derechos (queda en music/, para mix_creative_audio "+
+			"con music_key). Cada archivo pide su código de Google Authenticator; el agente nunca ve el código. El link sirve "+
+			"para varias subidas y vence en 48 horas. Después, list_creatives muestra lo subido. Responde JSON {ok, data, error}.",
+		registryRead(),
+	)
+}
+
+func uploadLinkHandler(links CreativeLinks) server.ToolHandlerFunc {
+	return func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		url, expires := links.Upload()
+		return jsonOK(map[string]string{"url": url, "expires_at": rfc3339(expires),
+			"next_step": "Mandale el link a Franco. Cuando suba, list_creatives con folder=uploads o folder=music muestra la clave."}, ""), nil
 	}
 }
 
@@ -30,10 +51,10 @@ func listCreativesTool() mcp.Tool {
 		"Lista los archivos del bucket privado de los anuncios, del más nuevo al más viejo: clave, tamaño, fecha, un link "+
 			"para verlo que vence en 15 minutos y los anuncios que lo usan con su estado en Meta (active=true si puede gastar). "+
 			"Carpetas: videos/{recommendation_id}/raw.mp4 (video crudo de Higgsfield), audio/{id}/voice.mp3, "+
-			"final/{id}/final.mp4 (listo para el anuncio), music/ (pistas con licencia), voice-ref/ y test/. "+
+			"final/{id}/final.mp4 (listo para el anuncio), music/ (pistas con licencia), uploads/ (fotos y videos que subió Franco), voice-ref/ y test/. "+
 			"Sólo lectura. Responde JSON {ok, data, error}.",
 		registryRead(),
-		mcp.WithString("folder", mcp.Description("Carpeta: videos, audio, final, music, voice-ref o test. Vacío = todo el bucket.")),
+		mcp.WithString("folder", mcp.Description("Carpeta: videos, audio, final, music, uploads, voice-ref o test. Vacío = todo el bucket.")),
 	)
 }
 

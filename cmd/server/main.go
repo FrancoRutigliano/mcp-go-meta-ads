@@ -162,8 +162,7 @@ func main() {
 		Metadata:   metadataConfig(cfg.OAuth),
 
 		ApprovalPages: reg.pages,
-		ApprovalPaths: []string{approvalweb.PathApprove, approvalweb.PathDailyCap, approvalweb.PathRecoveryEmail, approvalweb.PathUnsubscribe,
-			approvalweb.PathCreativeDeletion},
+		ApprovalPaths: approvalweb.Paths(),
 	})
 
 	addr := ":" + cfg.Port

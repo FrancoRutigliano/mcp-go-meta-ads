@@ -37,6 +37,11 @@ func (l Links) CreativeDeletion(id int64) (string, time.Time) {
 	return l.build(PathCreativeDeletion, SubjectCreativeDeletion, id)
 }
 
+// Upload es el link de la página para subir archivos al bucket.
+func (l Links) Upload() (string, time.Time) {
+	return l.build(PathUpload, SubjectUpload, 0)
+}
+
 // Unsubscribe es el link de baja que va en cada mail de recuperación.
 func (l Links) Unsubscribe(emailID int64) string {
 	token, _ := l.signer.SignFor(SubjectUnsubscribe, emailID, unsubscribeLinkTTL)
