@@ -124,6 +124,11 @@ type MediaInfo struct {
 	Duration time.Duration
 	HasVideo bool
 	HasAudio bool
+	// Del primer stream de video: tamaño guardado, cuadros por segundo y
+	// rotación en grados (los videos de celular vienen girados).
+	Width, Height int
+	FPS           float64
+	Rotation      int
 }
 
 // MixTrack es una pista ya bajada a disco.
