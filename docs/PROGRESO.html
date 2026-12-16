@@ -83,15 +83,15 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const UPDATED = "15/12/2026, propose_new_ad en producción: anuncios pausados desde el bucket o la foto del producto";
-const NOW = "Fases 1 a 5 en producción y get_pixel_stats también. La app del MCP está publicada (Live). Fase 7: propose_new_campaign está en producción y probada contra Meta (campaña y conjunto nacen pausados). La copia del conjunto 3.1 quedó completa: sus 5 anuncios copiados y todo pausado, incluidos los que tenían la mejora vieja de Meta y los posts de Instagram. propose_copy_change está en producción; falta probarla con la recomendación 13 ya aprobada. Prioridad 2: recuperar carritos abandonados por mail con tu aprobación antes de cada envío (decisiones 46 y 47) está en producción, con diseño (logo, foto del producto, montos en pesos y botón), y el primer mail real te llegó. Los cupones esperan el permiso write_orders. Fase 6: el bucket privado de Railway está en producción, con list_creatives y propose_delete_creative; aprobaste el primer borrado con tu código y el archivo se fue (decisión 48). propose_new_ad está en producción: crea anuncios pausados con un archivo del bucket o la foto del producto, chequea el stock y Meta aceptó el formato con imagen y con video (decisión 49). Siguiente: el video con música en Higgsfield, cuando esté la suscripción.";;
+const UPDATED = "15/12/2026, mezcla de sonido con FFmpeg lista (mix_creative_audio) y recomendación 13 aplicada";
+const NOW = "Fases 1 a 5 en producción y get_pixel_stats también. La app del MCP está publicada (Live). Fase 7: propose_new_campaign está en producción y probada contra Meta (campaña y conjunto nacen pausados). La copia del conjunto 3.1 quedó completa: sus 5 anuncios copiados y todo pausado, incluidos los que tenían la mejora vieja de Meta y los posts de Instagram. propose_copy_change está en producción y probada: la recomendación 13 cambió el título de un anuncio pausado. Prioridad 2: recuperar carritos abandonados por mail con tu aprobación antes de cada envío (decisiones 46 y 47) está en producción, con diseño (logo, foto del producto, montos en pesos y botón), y el primer mail real te llegó. Los cupones esperan el permiso write_orders. Fase 6: el bucket privado de Railway está en producción, con list_creatives y propose_delete_creative; aprobaste el primer borrado con tu código y el archivo se fue (decisión 48). propose_new_ad está en producción: crea anuncios pausados con un archivo del bucket o la foto del producto, chequea el stock y Meta aceptó el formato con imagen y con video (decisión 49). La mezcla de sonido con FFmpeg está hecha (mix_creative_audio, decisión 50): pone música de music/ o la voz en off al video crudo y deja el final listo para propose_new_ad; falta subirla a producción. Las horas de vencimiento ya salen en hora argentina (decisión 51). Siguiente: Higgsfield, que genera el video crudo, cuando esté la suscripción.";;
 
 // s: done | doing | todo | blocked
 const STEPS = [
  {n:"0", name:"Preparación", tasks:[
   {t:"Plan v2 guardado en docs/ORQUESTACION.md y CLAUDE.md al día", s:"done"},
   {t:"Tablero de progreso", s:"done"},
-  {t:"DECISIONES.md con las decisiones de diseño tomadas (49 hasta ahora)", s:"done"},
+  {t:"DECISIONES.md con las decisiones de diseño tomadas (51 hasta ahora)", s:"done"},
   {t:"README simple y .env.example completo", s:"done"}]},
  {n:"1", name:"Base de datos Postgres", tasks:[
   {t:"Migración versionada y reversible con el esquema de la sección 14", s:"done"},
@@ -124,11 +124,14 @@ const STEPS = [
   {t:"Permiso write_orders en la app de Tiendanube para poder asignar cupones a un carrito", s:"blocked", b:"Agregar el permiso write_orders a la app de Tiendanube y volver a autorizarla (hoy el token no lo tiene)"},
   {t:"Fase 6: bucket privado de Railway (creatives) con list_creatives y propose_delete_creative, que se aprueba con tu código (decisión 48). En producción y probado: aprobaste un borrado y el archivo se fue", s:"done"},
   {t:"Fase 6: propose_new_ad crea anuncios pausados desde el bucket o la foto de Tiendanube, con chequeo de stock (decisión 49). En producción; probado contra Meta con validate_only, imagen y video", s:"done"},
+  {t:"Idea para más adelante: página del MCP, con tu código, para subir tus fotos y videos al bucket desde el celular y usarlos en propose_new_ad", s:"todo"},
+  {t:"Pasar las 23 tools viejas (lectura de Meta, propose_* y confirm_action) al formato JSON con ok, data y error, como las nuevas", s:"doing"},
   {t:"Fase 7: campañas de ventas completas que nacen pausadas (propose_new_campaign): en producción y probada con una campaña real pausada que después se borró", s:"done"},
   {t:"Fase 7: get_pixel_stats, visitas del píxel (PageView, carritos y compras de toda la web en 24 h, 3 y 7 días) con el endpoint de estadísticas del píxel agrupado por evento y el token del MCP; desplegado en Railway y probado contra Meta", s:"done"},
-  {t:"propose_copy_change: cambiar el texto principal o el título de un anuncio con un creativo nuevo (decisión 45); en producción, falta aplicar la recomendación 13 ya aprobada", s:"doing"},
+  {t:"propose_copy_change: cambiar el texto principal o el título de un anuncio con un creativo nuevo (decisión 45); en producción y probada con la recomendación 13 (anuncio pausado, título nuevo)", s:"done"},
   {t:"Prueba en vivo de las escrituras nuevas con una campaña de prueba pausada", s:"done"},
-  {t:"Confirmar el id de Instagram con el primer público de Instagram que apruebes", s:"todo"}]},
+  {t:"Confirmar el id de Instagram con el primer público de Instagram que apruebes", s:"todo"},
+  {t:"Horas de vencimiento de las propuestas en hora argentina, no en UTC (decisión 51)", s:"done"}]},
  {n:"4", name:"Tiendanube", tasks:[
   {t:"Adaptador de lectura: productos con caché de 15 min y pedidos paginados", s:"done"},
   {t:"tn_get_products, tn_get_product, tn_get_orders, tn_get_sales_summary", s:"done"},
@@ -161,18 +164,16 @@ const STEPS = [
   {t:"Freno de emergencia cada hora (tope y gasto sin ventas)", s:"done"},
   {t:"Con gasto por encima del tope, confirm_action rechaza todo salvo pausar y bajar presupuesto", s:"done"},
   {t:"Videos finales en el bucket de Railway (parte de la fase 6)", s:"todo"},
-  {t:"Unión de voz y video con FFmpeg, probado con archivos locales", s:"todo"},
+  {t:"Unión de música o voz con el video usando FFmpeg (mix_creative_audio, decisión 50), probada con FFmpeg real en local", s:"done"},
   {t:"Seguimiento de video_jobs cada 5 minutos", s:"todo"}]},
  {n:"8", name:"Despliegue y conexión", tasks:[
   {t:"Deploy en Railway con Postgres; cada push a main despliega solo", s:"done"},
   {t:"MCP conectado en Claude Duet", s:"done"},
-  {t:"FFmpeg en la imagen", s:"todo"},
-  {t:"Reconectar el conector en Duet para ver las herramientas nuevas", s:"blocked", b:"Lo hacés vos desde Duet."}]}
+  {t:"FFmpeg en la imagen (binarios estáticos 9.1, decisión 50); falta subirla a producción", s:"doing"},
+  {t:"Reconectar el conector en Duet para ver las herramientas nuevas", s:"done"}]}
 ];
 
-const DECISIONS = [
-  {t:"¿Formato de respuesta de las tools viejas?", d:"El plan pide JSON con ok, data y error. Las tools nuevas van así; las de lectura que ya existen hoy responden texto en español. ¿Las paso a JSON también?"}
-];
+const DECISIONS = [];
 
 const C = {done:"var(--done)",doing:"var(--doing)",todo:"var(--todo)",blocked:"var(--block)"};
 const esc = v => String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

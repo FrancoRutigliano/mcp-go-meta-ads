@@ -95,6 +95,7 @@ Reglas de `confirm_action`:
 | `propose_checkout_recovery_email` | `checkout_id`, `subject`, `body`, `coupon_id?` | no manda nada: guarda el mail pendiente y devuelve el link donde Franco lo aprueba con su código; recién ahí sale con Resend (decisión 46). El servidor lo arma con la plantilla de la tienda: Duet escribe sólo asunto y texto (decisión 47) |
 | `list_creatives` | `folder?` | sólo lectura: archivos del bucket privado con tamaño, fecha, link firmado de 15 minutos y estado del anuncio que lo usa (decisión 48) |
 | `propose_delete_creative` | `key`, `reason` | no borra nada: guarda el pedido y devuelve el link donde Franco lo aprueba con su código; rechaza si lo usa un anuncio activo (decisión 48) |
+| `mix_creative_audio` | `recommendation_id`, `mode` (music/voice), `music_key?` | une con FFmpeg el video crudo con música de `music/` o con la voz en off (y música de fondo); deja `final/{id}/final.mp4` para `propose_new_ad`. No gasta ni toca Meta (decisión 50) |
 | `tn_get_store_analytics` | `since`, `until` | visitas, tasa de conversión y carritos abandonados, si la API los expone |
 
 ### 5.4 Higgsfield (con freno)
@@ -223,7 +224,7 @@ Claude Duet le manda a Franco el link de `get_approval_link`. Franco abre la pá
 
 ## 11. Trabajos fijos del servidor (sin IA)
 
-- **Unión de voz y video:** cuando un `video_job` y su audio terminan, baja ambos, los une con FFmpeg, sube el resultado y guarda `final_url`.
+- **Unión de voz y video:** cuando un `video_job` y su audio terminan, baja ambos, los une con FFmpeg, sube el resultado y guarda `final_url`. La mezcla ya existe como `mix_creative_audio` (decisión 50); el seguimiento de Higgsfield la va a llamar.
 - **Seguimiento de videos:** consulta periódicamente los jobs pendientes de Higgsfield y actualiza `video_jobs`.
 - **Freno de emergencia:** cada hora compara el gasto del día con el tope. Si lo supera, o un anuncio gasta mucho sin vender, activa `brake_triggered` y `confirm_action` rechaza toda ejecución nueva hasta que Franco lo libere.
 
