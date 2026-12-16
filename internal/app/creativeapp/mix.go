@@ -164,24 +164,31 @@ func (m *Mixer) prepare(ctx context.Context, op string, req creative.MixRequest,
 
 // download baja un archivo del bucket a disco, con tope de tamaño.
 func (m *Mixer) download(ctx context.Context, key, path string) (string, error) {
-	body, _, err := m.d.Objects.Get(ctx, key)
+	p, _, err := downloadObject(ctx, m.d.Objects, key, path, "creativeapp.Mix")
+	return p, err
+}
+
+// downloadObject baja key a path y devuelve la ruta y el tamaño. Rechaza los
+// archivos de más de MaxMixInputBytes.
+func downloadObject(ctx context.Context, objects ports.ObjectStore, key, path, op string) (string, int64, error) {
+	body, _, err := objects.Get(ctx, key)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	defer body.Close()
 	f, err := os.Create(path)
 	if err != nil {
-		return "", fmt.Errorf("guardar %s: %w", key, err)
+		return "", 0, fmt.Errorf("guardar %s: %w", key, err)
 	}
 	defer f.Close()
 	n, err := io.Copy(f, io.LimitReader(body, creative.MaxMixInputBytes+1))
 	if err != nil {
-		return "", fmt.Errorf("bajar %s: %w", key, err)
+		return "", 0, fmt.Errorf("bajar %s: %w", key, err)
 	}
 	if n > creative.MaxMixInputBytes {
-		return "", invalid("creativeapp.Mix", fmt.Errorf("%w: %s pasa los %s", creative.ErrTooLarge, key, creative.SizeText(creative.MaxMixInputBytes)))
+		return "", 0, invalid(op, fmt.Errorf("%w: %s pasa los %s", creative.ErrTooLarge, key, creative.SizeText(creative.MaxMixInputBytes)))
 	}
-	return path, nil
+	return path, n, nil
 }
 
 // upload sube el final y devuelve un link para verlo.
