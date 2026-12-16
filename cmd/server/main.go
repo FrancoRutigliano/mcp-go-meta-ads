@@ -23,6 +23,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/adapters/memstore"
 	"github.com/mashats/meta-ads-manager/internal/adapters/meta"
 	"github.com/mashats/meta-ads-manager/internal/adapters/oauth"
+	"github.com/mashats/meta-ads-manager/internal/adapters/resend"
 	"github.com/mashats/meta-ads-manager/internal/app"
 	"github.com/mashats/meta-ads-manager/internal/app/brake"
 	"github.com/mashats/meta-ads-manager/internal/config"
@@ -125,6 +126,7 @@ func main() {
 		CreativeLinks:      reg.creativeLinks,
 		Mixer:              reg.mixer,
 		Frames:             reg.frames,
+		MailResults:        reg.mailResults,
 	})
 
 	// Transporte Streamable HTTP sobre $PORT (apto para contenedor/Railway).
@@ -171,6 +173,9 @@ func main() {
 		ApprovalPages: reg.pages,
 		ApprovalPaths: approvalweb.Paths(),
 		Extra:         extra,
+
+		MailWebhookPath: resend.WebhookPath,
+		MailWebhook:     reg.mailWebhook,
 	})
 
 	addr := ":" + cfg.Port

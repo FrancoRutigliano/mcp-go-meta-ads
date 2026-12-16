@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net/http"
+	"os"
 	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/adapters/postgres"
 	"github.com/mashats/meta-ads-manager/internal/adapters/resend"
 	"github.com/mashats/meta-ads-manager/internal/adapters/tiendanube"
+	"github.com/mashats/meta-ads-manager/internal/app/mailresults"
 	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/config"
@@ -52,4 +55,22 @@ func storeLogo(c *tiendanube.Client) string {
 		return ""
 	}
 	return logo
+}
+
+// buildMailResults arma los resultados de los mails que avisa Resend
+// (DECISIONES.md #58): la tool de lectura va con los mails de recuperación, y
+// la dirección que recibe los avisos sólo si está RESEND_WEBHOOK_SECRET.
+func buildMailResults(cfg *config.Config, store *postgres.Store) (*mailresults.Service, http.Handler) {
+	svc := mailresults.New(store, store, time.Now)
+	if !cfg.Recovery.WebhookEnabled() {
+		slog.Warn("resultados de Resend apagados: falta RESEND_WEBHOOK_SECRET")
+		return svc, nil
+	}
+	v, err := resend.NewWebhookVerifier(cfg.Recovery.WebhookSecret)
+	if err != nil {
+		slog.Error("la clave del webhook de Resend no sirve; no se puede arrancar", "error", err)
+		os.Exit(1)
+	}
+	slog.Info("resultados de Resend listos", "path", resend.WebhookPath)
+	return svc, resend.WebhookHandler(v, svc, time.Now)
 }

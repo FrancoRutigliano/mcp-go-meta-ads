@@ -16,6 +16,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/app/brake"
 	"github.com/mashats/meta-ads-manager/internal/app/creativeapp"
 	"github.com/mashats/meta-ads-manager/internal/app/guards"
+	"github.com/mashats/meta-ads-manager/internal/app/mailresults"
 	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/config"
@@ -41,6 +42,10 @@ type registryParts struct {
 	// Resend, Tiendanube o la página de aprobación.
 	recovery      *recoveryapp.Service
 	recoveryLinks mcpadapter.RecoveryLinks
+	// mailResults y mailWebhook: resultados de Resend; mailWebhook nil sin
+	// RESEND_WEBHOOK_SECRET.
+	mailResults *mailresults.Service
+	mailWebhook http.Handler
 	// creatives y creativeLinks: el bucket de los creativos; nil si faltan
 	// las variables S3_* o la página de aprobación.
 	creatives     *creativeapp.Service
@@ -113,6 +118,7 @@ func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres
 	if rec := buildRecovery(cfg, store, verifier, links); rec != nil {
 		opts = append(opts, approvalweb.WithRecovery(rec), approvalweb.WithRecoveryBatches(rec))
 		parts.recovery, parts.recoveryLinks = rec, links
+		parts.mailResults, parts.mailWebhook = buildMailResults(cfg, store)
 	}
 	if cr, objects := buildCreatives(cfg, store, verifier, ads); cr != nil {
 		opts = append(opts, approvalweb.WithCreatives(cr), approvalweb.WithUploads(cr))

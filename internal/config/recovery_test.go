@@ -37,3 +37,32 @@ func TestLoadRecovery(t *testing.T) {
 		t.Fatalf("sólo el from: %v", err)
 	}
 }
+
+func TestLoadRecovery_WebhookSecret(t *testing.T) {
+	base := map[string]string{"RESEND_API_KEY": "re_x", "RECOVERY_FROM_EMAIL": "hola@mashats.com"}
+	with := func(secret string) map[string]string {
+		m := map[string]string{"RESEND_WEBHOOK_SECRET": secret}
+		for k, v := range base {
+			m[k] = v
+		}
+		return m
+	}
+
+	off, err := loadRecovery(recoveryEnv(base))
+	if err != nil || off.WebhookEnabled() {
+		t.Fatalf("sin clave = %+v, %v", off, err)
+	}
+	on, err := loadRecovery(recoveryEnv(with(" whsec_abc= ")))
+	if err != nil || !on.WebhookEnabled() || on.WebhookSecret != "whsec_abc=" {
+		t.Fatalf("con clave = %+v, %v", on, err)
+	}
+	if strings.Contains(on.state(), "whsec_abc") || !strings.Contains(on.state(), "resultados") {
+		t.Fatalf("estado = %q", on.state())
+	}
+	if _, err := loadRecovery(recoveryEnv(with("abc"))); !errors.Is(err, ErrRecoveryWebhookSecret) {
+		t.Errorf("sin whsec_: %v", err)
+	}
+	if _, err := loadRecovery(recoveryEnv(map[string]string{"RESEND_WEBHOOK_SECRET": "whsec_abc"})); !errors.Is(err, ErrRecoveryWebhookSecret) {
+		t.Errorf("clave sin Resend: %v", err)
+	}
+}
