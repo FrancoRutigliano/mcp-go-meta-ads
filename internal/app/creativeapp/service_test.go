@@ -17,13 +17,29 @@ import (
 var t0 = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 
 type fakeObjects struct {
+	put       map[string][]byte
+	failPut   error
 	objects   map[string]creative.Object
 	failDel   error
 	deleted   []string
 	presigned int
 }
 
-func (f *fakeObjects) Put(context.Context, string, io.Reader, int64, string) error { return nil }
+func (f *fakeObjects) Put(_ context.Context, key string, body io.Reader, size int64, contentType string) error {
+	if f.failPut != nil {
+		return f.failPut
+	}
+	b, err := io.ReadAll(body)
+	if err != nil || int64(len(b)) != size {
+		return errors.New("fake: el tamaño no coincide")
+	}
+	if f.put == nil {
+		f.put = map[string][]byte{}
+	}
+	f.put[key] = b
+	f.objects[key] = creative.Object{Key: key, Size: size, ContentType: contentType}
+	return nil
+}
 func (f *fakeObjects) Get(context.Context, string) (io.ReadCloser, creative.Object, error) {
 	return io.NopCloser(strings.NewReader("")), creative.Object{}, nil
 }
@@ -112,13 +128,18 @@ func (f fakeAds) GetAd(_ context.Context, id string) (domain.Ad, error) {
 }
 
 type fakeVerifier struct {
-	calls int
-	ok    bool
+	calls  int
+	ok     bool
+	action string // "" = ActionApproveDeletion
 }
 
 func (v *fakeVerifier) Verify(_ context.Context, r registryapp.ApprovalRequest) (string, error) {
 	v.calls++
-	if !v.ok || r.Action != ActionApproveDeletion || r.Proof != "123456" {
+	want := v.action
+	if want == "" {
+		want = ActionApproveDeletion
+	}
+	if !v.ok || r.Action != want || r.Proof != "123456" {
 		return "", registryapp.ErrApprovalUnverified
 	}
 	return "totp", nil

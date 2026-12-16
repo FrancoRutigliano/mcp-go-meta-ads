@@ -34,6 +34,8 @@ type Deps struct {
 	Store    ports.CreativeStore
 	Ads      AdReader
 	Verifier registryapp.ApprovalVerifier
+	// TempDir es donde pasan los archivos que sube Franco ("" = el del sistema).
+	TempDir string
 }
 
 // Service son los creativos del bucket.
@@ -42,12 +44,15 @@ type Service struct {
 	store    ports.CreativeStore
 	ads      AdReader
 	verifier registryapp.ApprovalVerifier
+	tempDir  string
+	maxBytes func(key string) int64
 	now      func() time.Time
 }
 
 // New arma el servicio.
 func New(d Deps, now func() time.Time) *Service {
-	return &Service{objects: d.Objects, store: d.Store, ads: d.Ads, verifier: d.Verifier, now: now}
+	return &Service{objects: d.Objects, store: d.Store, ads: d.Ads, verifier: d.Verifier,
+		tempDir: d.TempDir, maxBytes: creative.MaxUploadBytes, now: now}
 }
 
 // Listed es un archivo con los anuncios que lo usan y un link para verlo.
