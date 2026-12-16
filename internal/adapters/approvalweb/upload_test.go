@@ -185,7 +185,7 @@ func TestUploadPage_BadLinkIsRejectedBeforeReadingTheBody(t *testing.T) {
 
 func TestPaths_IncludeTheNewPages(t *testing.T) {
 	paths := strings.Join(Paths(), " ")
-	for _, p := range []string{PathUpload, PathApprove, PathCreativeDeletion} {
+	for _, p := range []string{PathUpload, PathRecoveryBatch, PathApprove, PathCreativeDeletion} {
 		if !strings.Contains(paths, p) {
 			t.Errorf("falta %s en Paths(): el servidor no la montaría", p)
 		}

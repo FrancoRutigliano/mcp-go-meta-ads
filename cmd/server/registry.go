@@ -109,7 +109,7 @@ func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres
 	slog.Info("página de aprobación lista", "url", cfg.PublicURL+approvalweb.PathApprove)
 	var opts []approvalweb.Option
 	if rec := buildRecovery(cfg, store, verifier, links); rec != nil {
-		opts = append(opts, approvalweb.WithRecovery(rec))
+		opts = append(opts, approvalweb.WithRecovery(rec), approvalweb.WithRecoveryBatches(rec))
 		parts.recovery, parts.recoveryLinks = rec, links
 	}
 	if cr, objects := buildCreatives(cfg, store, verifier, ads); cr != nil {

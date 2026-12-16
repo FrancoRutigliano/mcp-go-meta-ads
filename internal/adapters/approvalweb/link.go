@@ -28,6 +28,9 @@ const (
 	SubjectUnsubscribe Subject = "baja"
 	// SubjectCreativeDeletion aprueba borrar un archivo del bucket.
 	SubjectCreativeDeletion Subject = "borrado"
+	// SubjectRecoveryBatch aprueba varios mails de recuperación con un
+	// código; el id es el corte (segundos Unix): entran los propuestos antes.
+	SubjectRecoveryBatch Subject = "lote"
 	// SubjectUpload abre la página para subir archivos al bucket.
 	SubjectUpload Subject = "subir"
 )
@@ -143,7 +146,7 @@ func parsePayload(p string) (Link, error) {
 
 func validSubjectID(s Subject, id int64) bool {
 	switch s {
-	case SubjectRecommendation, SubjectRecoveryEmail, SubjectUnsubscribe, SubjectCreativeDeletion:
+	case SubjectRecommendation, SubjectRecoveryEmail, SubjectUnsubscribe, SubjectCreativeDeletion, SubjectRecoveryBatch:
 		return id > 0
 	case SubjectDailyCap, SubjectUpload:
 		return id == 0

@@ -29,7 +29,7 @@ const (
 // fuera del login del MCP; una página apagada responde 404 desde acá.
 func Paths() []string {
 	return []string{PathApprove, PathDailyCap, PathRecoveryEmail, PathUnsubscribe, PathCreativeDeletion,
-		PathUpload}
+		PathUpload, PathRecoveryBatch}
 }
 
 // Registry son los casos de uso que usa la página (lo implementa
@@ -44,10 +44,11 @@ type Registry interface {
 type handler struct {
 	signer    *Signer
 	reg       Registry
-	recovery  Recovery  // nil = sin mails de recuperación
-	creatives Creatives // nil = sin borrados del bucket
-	uploads   Uploads   // nil = sin página de subida
-	origin    string    // esquema y host de PUBLIC_URL, sin barra final
+	recovery  Recovery        // nil = sin mails de recuperación
+	creatives Creatives       // nil = sin borrados del bucket
+	uploads   Uploads         // nil = sin página de subida
+	batches   RecoveryBatches // nil = sin aprobación por lote
+	origin    string          // esquema y host de PUBLIC_URL, sin barra final
 	log       *slog.Logger
 }
 

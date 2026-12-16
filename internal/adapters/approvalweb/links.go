@@ -37,6 +37,12 @@ func (l Links) CreativeDeletion(id int64) (string, time.Time) {
 	return l.build(PathCreativeDeletion, SubjectCreativeDeletion, id)
 }
 
+// RecoveryBatch es el link para aprobar de una vez los mails de recuperación
+// propuestos hasta cutoff.
+func (l Links) RecoveryBatch(cutoff time.Time) (string, time.Time) {
+	return l.build(PathRecoveryBatch, SubjectRecoveryBatch, cutoff.Unix())
+}
+
 // Upload es el link de la página para subir archivos al bucket.
 func (l Links) Upload() (string, time.Time) {
 	return l.build(PathUpload, SubjectUpload, 0)

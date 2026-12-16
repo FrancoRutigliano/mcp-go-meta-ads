@@ -69,6 +69,9 @@ type recLinks struct{}
 func (recLinks) RecoveryEmail(id int64) (string, time.Time) {
 	return fmt.Sprintf("https://mcp.example/aprobar-mail?t=%d", id), recNow.Add(48 * time.Hour)
 }
+func (recLinks) RecoveryBatch(cutoff time.Time) (string, time.Time) {
+	return fmt.Sprintf("https://mcp.example/aprobar-lote?t=%d", cutoff.Unix()), recNow.Add(48 * time.Hour)
+}
 func (recLinks) Unsubscribe(int64) string { return "https://mcp.example/baja?t=x" }
 
 func recoveryService() (*recoveryapp.Service, *recStore) {
@@ -113,6 +116,25 @@ func TestProposeRecoveryEmailTool_ReturnsApprovalLinkAndSendsNothing(t *testing.
 	noLink := map[string]any{"checkout_id": 7.0, "subject": "x", "body": "Hola Ana"}
 	if env, _ := callTool(t, proposeRecoveryEmailHandler(svc, recLinks{}), noLink); env.OK {
 		t.Fatal("sin el link al carrito se rechaza")
+	}
+}
+
+func TestRecoveryBatchLinkTool_ListsThePendingEmailsAndTheLink(t *testing.T) {
+	svc, _ := recoveryService()
+	if env, _ := callTool(t, recoveryBatchLinkHandler(svc, recLinks{}), map[string]any{}); env.OK {
+		t.Fatalf("sin mails pendientes tiene que fallar: %s", env.Data)
+	}
+	if _, err := svc.Propose(context.Background(), recovery.Draft{CheckoutID: 7, Subject: "Tu boina", Body: "Hola"}); err != nil {
+		t.Fatal(err)
+	}
+
+	env, _ := callTool(t, recoveryBatchLinkHandler(svc, recLinks{}), map[string]any{})
+
+	data := string(env.Data)
+	for _, want := range []string{`"count":1`, `"email_id":31`, `"approval_url":"https://mcp.example/aprobar-lote?t=`, `"to":"ana@example.com"`} {
+		if !strings.Contains(data, want) {
+			t.Errorf("falta %s en %s", want, data)
+		}
 	}
 }
 

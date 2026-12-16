@@ -12,9 +12,11 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 )
 
-// RecoveryLinks arma el link donde Franco aprueba un mail de recuperación.
+// RecoveryLinks arma los links donde Franco aprueba los mails de
+// recuperación: de a uno o en lote.
 type RecoveryLinks interface {
 	RecoveryEmail(id int64) (url string, expires time.Time)
+	RecoveryBatch(cutoff time.Time) (url string, expires time.Time)
 }
 
 // recoveryTools son los carritos abandonados (DECISIONES.md #46): leer y
@@ -23,6 +25,39 @@ func recoveryTools(svc *recoveryapp.Service, links RecoveryLinks) []server.Serve
 	return []server.ServerTool{
 		{Tool: abandonedCheckoutsTool(), Handler: abandonedCheckoutsHandler(svc)},
 		{Tool: proposeRecoveryEmailTool(), Handler: proposeRecoveryEmailHandler(svc, links)},
+		{Tool: recoveryBatchLinkTool(), Handler: recoveryBatchLinkHandler(svc, links)},
+	}
+}
+
+func recoveryBatchLinkTool() mcp.Tool {
+	return newTool("get_recovery_batch_link",
+		"Arma un lote con todos los mails de recuperación pendientes (propuestos con propose_checkout_recovery_email y sin "+
+			"vencer) y devuelve el link donde Franco los ve juntos, destilda los que no quiere y aprueba los tildados con UN solo "+
+			"código. Entran sólo los propuestos hasta este momento (hasta 50); los que propongas después van en otro lote. Cada "+
+			"mail se manda igual que uno suelto: se vuelve a leer el carrito y la baja, y el tope diario se revisa para el lote "+
+			"entero antes de gastar el código. Usalo cuando propusiste varios mails (los de un día o de una campaña). "+
+			"Responde JSON {ok, data, error}.",
+		registryRead(),
+	)
+}
+
+func recoveryBatchLinkHandler(svc *recoveryapp.Service, links RecoveryLinks) server.ToolHandlerFunc {
+	const tool = "get_recovery_batch_link"
+	return func(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		cutoff, emails, err := svc.OpenBatch(ctx)
+		if err != nil {
+			return jsonFail(tool, err), nil
+		}
+		list := make([]map[string]any, 0, len(emails))
+		for _, e := range emails {
+			list = append(list, map[string]any{"email_id": e.ID, "checkout_id": e.CheckoutID, "to": e.To, "subject": e.Subject,
+				"checkout_total": pesosText(domain.Money{Cents: e.CheckoutTotal})})
+		}
+		url, expires := links.RecoveryBatch(cutoff)
+		return jsonOK(map[string]any{
+			"count": len(emails), "emails": list, "approval_url": url, "expires_at": expires.UTC().Format(time.RFC3339),
+			"next_step": "Mandale el link a Franco. Con un solo código manda los que deje tildados; la página le muestra qué pasó con cada uno. No hay que llamar a nada más.",
+		}, ""), nil
 	}
 }
 
