@@ -156,6 +156,12 @@ func main() {
 		authCfg.Verifier = verifier
 	}
 
+	extra, err := buildProfileEndpoints(mcpServer, cfg.OAuth, verifier, authCfg)
+	if err != nil {
+		slog.Error("no se pudieron armar los endpoints de anuncios y tienda", "error", err)
+		os.Exit(1)
+	}
+
 	handler := mcpadapter.NewRouter(mcpadapter.RouterConfig{
 		Endpoint:   cfg.Endpoint,
 		MCPHandler: streamable,
@@ -164,10 +170,11 @@ func main() {
 
 		ApprovalPages: reg.pages,
 		ApprovalPaths: approvalweb.Paths(),
+		Extra:         extra,
 	})
 
 	addr := ":" + cfg.Port
-	slog.Info("servidor MCP escuchando", "addr", addr, "endpoint", cfg.Endpoint,
+	slog.Info("servidor MCP escuchando", "addr", addr, "endpoint", cfg.Endpoint, "endpoints_recortados", len(extra),
 		"account", cfg.AccountID, "api_version", cfg.APIVersion)
 
 	httpServer := &http.Server{
