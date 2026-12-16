@@ -125,6 +125,19 @@ func (f *fakeStore) CountRecoveryAttemptsSince(context.Context, time.Time) (int,
 	return n, nil
 }
 
+func (f *fakeStore) PendingRecoveryEmails(_ context.Context, until time.Time, limit int) ([]recovery.Email, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []recovery.Email
+	for id := int64(1); id <= f.nextID && len(out) < limit; id++ {
+		e, ok := f.emails[id]
+		if ok && e.Status == recovery.StatusPending && e.CreatedAt.Before(until) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeStore) IsUnsubscribed(_ context.Context, a string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -152,13 +165,15 @@ func (f *fakeMailer) Send(_ context.Context, m ports.OutgoingMail) (string, erro
 }
 
 type fakeVerifier struct {
-	calls int
-	err   error
+	calls   int
+	err     error
+	actions []string
 }
 
 func (f *fakeVerifier) Verify(_ context.Context, r registryapp.ApprovalRequest) (string, error) {
 	f.calls++
-	if r.Action != ActionApproveRecoveryEmail {
+	f.actions = append(f.actions, r.Action)
+	if r.Action != ActionApproveRecoveryEmail && r.Action != ActionApproveRecoveryBatch {
 		return "", errors.New("acción equivocada")
 	}
 	if f.err != nil {

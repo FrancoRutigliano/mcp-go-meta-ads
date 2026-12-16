@@ -44,6 +44,9 @@ type RecoveryStore interface {
 	// CountRecoveryAttemptsSince cuenta los mails que salieron o pudieron
 	// salir desde since (para el tope diario).
 	CountRecoveryAttemptsSince(ctx context.Context, since time.Time) (int, error)
+	// PendingRecoveryEmails son los mails pendientes creados antes de until,
+	// del más viejo al más nuevo, como mucho limit (aprobación por lote).
+	PendingRecoveryEmails(ctx context.Context, until time.Time, limit int) ([]recovery.Email, error)
 	IsUnsubscribed(ctx context.Context, address string) (bool, error)
 	Unsubscribe(ctx context.Context, address string, at time.Time) error
 }

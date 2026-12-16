@@ -74,6 +74,30 @@ func (s *Store) BlockingRecoveryEmail(ctx context.Context, checkoutID int64) (re
 	return e, true, nil
 }
 
+// PendingRecoveryEmails son los mails pendientes creados antes de until, del
+// más viejo al más nuevo (aprobación por lote).
+func (s *Store) PendingRecoveryEmails(ctx context.Context, until time.Time, limit int) ([]recovery.Email, error) {
+	const op = "postgres.PendingRecoveryEmails"
+	rows, err := s.db.QueryContext(ctx, `SELECT `+recoveryColumns+` FROM recovery_emails
+ WHERE status = 'pending' AND created_at < $1 ORDER BY created_at, id LIMIT $2`, until, limit)
+	if err != nil {
+		return nil, dbErr(op, err)
+	}
+	defer rows.Close()
+	var out []recovery.Email
+	for rows.Next() {
+		e, err := scanRecoveryEmail(rows)
+		if err != nil {
+			return nil, dbErr(op, err)
+		}
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dbErr(op, err)
+	}
+	return out, nil
+}
+
 // UpdateRecoveryEmail guarda el estado nuevo sólo si sigue en from.
 func (s *Store) UpdateRecoveryEmail(ctx context.Context, e recovery.Email, from recovery.Status) error {
 	const op = "postgres.UpdateRecoveryEmail"

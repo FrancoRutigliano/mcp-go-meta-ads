@@ -96,3 +96,23 @@ func TestDecodeItems_ReadsRowsSavedBeforeMigration7(t *testing.T) {
 		t.Fatalf("ida y vuelta = %+v, err = %v", back, err)
 	}
 }
+
+func TestPendingRecoveryEmails_OldestFirstUpToTheCutoff(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	at := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	first, _ := s.CreateRecoveryEmail(ctx, pendingEmail(1, at))
+	second, _ := s.CreateRecoveryEmail(ctx, pendingEmail(2, at.Add(time.Minute)))
+	_, _ = s.CreateRecoveryEmail(ctx, pendingEmail(3, at.Add(time.Hour)))
+	sent := pendingEmail(4, at)
+	sent.Status = recovery.StatusSent
+	_, _ = s.CreateRecoveryEmail(ctx, sent)
+
+	got, err := s.PendingRecoveryEmails(ctx, at.Add(time.Minute+time.Second), 10)
+
+	if err != nil || len(got) != 2 || got[0].ID != first.ID || got[1].ID != second.ID {
+		t.Fatalf("pendientes = %+v, err = %v", got, err)
+	}
+	if got, _ := s.PendingRecoveryEmails(ctx, at.Add(time.Hour), 1); len(got) != 1 {
+		t.Fatalf("no respeta el límite: %d", len(got))
+	}
+}

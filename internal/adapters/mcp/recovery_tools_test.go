@@ -47,8 +47,16 @@ func (s *recStore) UpdateRecoveryEmail(context.Context, recovery.Email, recovery
 	return nil
 }
 func (s *recStore) CountRecoveryAttemptsSince(context.Context, time.Time) (int, error) { return 0, nil }
-func (s *recStore) IsUnsubscribed(context.Context, string) (bool, error)               { return false, nil }
-func (s *recStore) Unsubscribe(context.Context, string, time.Time) error               { return nil }
+func (s *recStore) PendingRecoveryEmails(context.Context, time.Time, int) ([]recovery.Email, error) {
+	out := make([]recovery.Email, 0, len(s.saved))
+	for _, e := range s.saved {
+		e.Status = recovery.StatusPending
+		out = append(out, e)
+	}
+	return out, nil
+}
+func (s *recStore) IsUnsubscribed(context.Context, string) (bool, error) { return false, nil }
+func (s *recStore) Unsubscribe(context.Context, string, time.Time) error { return nil }
 
 type noMailer struct{}
 
