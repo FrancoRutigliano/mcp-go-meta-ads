@@ -97,6 +97,7 @@ Reglas de `confirm_action`:
 | `list_creatives` | `folder?` | sólo lectura: archivos del bucket privado con tamaño, fecha, link firmado de 15 minutos y estado del anuncio que lo usa (decisión 48) |
 | `propose_delete_creative` | `key`, `reason` | no borra nada: guarda el pedido y devuelve el link donde Franco lo aprueba con su código; rechaza si lo usa un anuncio activo (decisión 48) |
 | `get_upload_link` | — | link de la página `/subir` donde Franco sube fotos y videos (`uploads/`) o música (`music/`) con su código (decisión 53) |
+| `get_creative_frames` | `key`, `every_seconds?` | sólo lectura: hasta 8 cuadros JPEG de un video del bucket como imágenes, con duración, tamaño como se ve, cuadros por segundo y si tiene sonido (decisión 56) |
 | `mix_creative_audio` | `recommendation_id`, `mode` (music/voice), `music_key?` | une con FFmpeg el video crudo con música de `music/` o con la voz en off (y música de fondo); deja `final/{id}/final.mp4` para `propose_new_ad`. No gasta ni toca Meta (decisión 50) |
 | `tn_get_store_analytics` | `since`, `until` | visitas, tasa de conversión y carritos abandonados, si la API los expone |
 
