@@ -28,7 +28,9 @@ const (
 	// defaultMaxPages acota una consulta: 50 páginas de 200 son 10.000 pedidos.
 	defaultMaxPages = 50
 	requestTimeout  = 20 * time.Second
-	maxBodyBytes    = 20 << 20
+	// defaultRetryWait es la espera antes de repetir una página frenada (429).
+	defaultRetryWait = 2 * time.Second
+	maxBodyBytes     = 20 << 20
 )
 
 // Client habla con la API de Tiendanube de una sola tienda.
@@ -40,6 +42,7 @@ type Client struct {
 	http      *http.Client
 	perPage   int
 	maxPages  int
+	retryWait time.Duration
 }
 
 // Option configura el cliente.
@@ -66,7 +69,7 @@ func New(token, storeID string, opts ...Option) *Client {
 			// El token va en un encabezado propio que Go no borra al redirigir:
 			// una redirección se trata como error y el token no sale de la API.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		}, perPage: defaultPerPage, maxPages: defaultMaxPages,
+		}, perPage: defaultPerPage, maxPages: defaultMaxPages, retryWait: defaultRetryWait,
 	}
 	for _, o := range opts {
 		o(c)
@@ -193,6 +196,14 @@ func fieldErrors(body []byte) string {
 
 // pages recorre las páginas de path hasta la última y junta los elementos.
 func pages[T any](ctx context.Context, c *Client, op, path string, params url.Values) ([]T, error) {
+	return pagesUpTo[T](ctx, c, op, path, params, c.maxPages, 0)
+}
+
+// pagesUpTo es pages con otro tope de páginas: la copia diaria de clientes
+// recorre la tienda entera (DECISIONES.md #61). Con retries, una página que
+// Tiendanube frena por exceso de pedidos (429) se vuelve a pedir, hasta
+// retries veces, esperando c.retryWait y el doble cada vez (2, 4, 8 s).
+func pagesUpTo[T any](ctx context.Context, c *Client, op, path string, params url.Values, maxPages, retries int) ([]T, error) {
 	var all []T
 	for page := 1; ; page++ {
 		p := url.Values{}
@@ -203,6 +214,13 @@ func pages[T any](ctx context.Context, c *Client, op, path string, params url.Va
 		p.Set("page", strconv.Itoa(page))
 		var batch []T
 		err := c.get(ctx, op, path, p, &batch)
+		for try := 0; try < retries && err != nil && domain.KindOf(err) == domain.KindRateLimited; try++ {
+			if waitErr := sleepCtx(ctx, c.retryWait<<try); waitErr != nil {
+				return nil, domain.NewError(domain.KindUpstream, op, waitErr)
+			}
+			batch = nil
+			err = c.get(ctx, op, path, p, &batch)
+		}
 		if errors.Is(err, errLastPage) {
 			return all, nil
 		}
@@ -213,9 +231,21 @@ func pages[T any](ctx context.Context, c *Client, op, path string, params url.Va
 		if len(batch) < c.perPage {
 			return all, nil
 		}
-		if page == c.maxPages {
+		if page == maxPages {
 			return nil, domain.NewError(domain.KindInvalidInput, op,
-				fmt.Errorf("la consulta trae más de %d resultados: acotá el período", c.maxPages*c.perPage))
+				fmt.Errorf("la consulta trae más de %d resultados: acotá el período", maxPages*c.perPage))
 		}
+	}
+}
+
+// sleepCtx espera d o hasta que se cancele ctx.
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
 	}
 }
