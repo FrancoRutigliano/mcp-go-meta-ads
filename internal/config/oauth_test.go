@@ -226,3 +226,28 @@ func TestLoad_RequiredScopesAreAlwaysAdvertised(t *testing.T) {
 		t.Errorf("ScopesSupported = %v, debe incluir los exigidos", cfg.OAuth.ScopesSupported)
 	}
 }
+
+func TestOAuthConfig_ForEndpoint(t *testing.T) {
+	cfg, err := Load(oauthEnv(map[string]string{
+		"OAUTH_ISSUER": "https://tenant.authkit.app",
+		"PUBLIC_URL":   "https://mcp.example.com",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ads := cfg.OAuth.ForEndpoint("/mcp/anuncios")
+
+	if ads.Resource != "https://mcp.example.com/mcp/anuncios" {
+		t.Errorf("Resource = %q", ads.Resource)
+	}
+	if want := "https://mcp.example.com/.well-known/oauth-protected-resource/mcp/anuncios"; ads.MetadataURL() != want {
+		t.Errorf("MetadataURL = %q, quiero %q", ads.MetadataURL(), want)
+	}
+	if ads.Issuer != cfg.OAuth.Issuer || cfg.OAuth.Resource != "https://mcp.example.com/mcp" {
+		t.Error("el issuer se comparte y la configuración original no cambia")
+	}
+	if (OAuthConfig{}).ForEndpoint("/x").Enabled() {
+		t.Error("sin OAuth sigue apagado")
+	}
+}

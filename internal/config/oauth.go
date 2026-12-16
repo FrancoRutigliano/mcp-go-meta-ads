@@ -75,6 +75,21 @@ func (c OAuthConfig) MetadataURL() string {
 	return u.Scheme + "://" + u.Host + c.MetadataPath()
 }
 
+// ForEndpoint es la misma configuración para otro endpoint de este servidor:
+// mismo emisor y scopes, con el resource de ese endpoint (DECISIONES.md #57).
+// Sin OAuth devuelve la configuración vacía.
+func (c OAuthConfig) ForEndpoint(endpoint string) OAuthConfig {
+	u, err := url.Parse(c.Resource)
+	if !c.Enabled() || err != nil || u.Host == "" {
+		return OAuthConfig{}
+	}
+	out := c
+	out.Resource = u.Scheme + "://" + u.Host + endpoint
+	out.RequiredScopes = append([]string(nil), c.RequiredScopes...)
+	out.ScopesSupported = append([]string(nil), c.ScopesSupported...)
+	return out
+}
+
 // loadOAuth arma la configuración de OAuth desde el entorno.
 //
 // Cuando OAUTH_ISSUER está presente, todo lo demás es obligatorio y se valida

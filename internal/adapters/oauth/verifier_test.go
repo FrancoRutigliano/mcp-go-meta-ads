@@ -309,3 +309,28 @@ func TestNewVerifier_RequiresIssuerAndResource(t *testing.T) {
 		})
 	}
 }
+
+// Cada endpoint exige tokens emitidos para él; las claves se comparten.
+func TestForResource_ChecksItsOwnAudience(t *testing.T) {
+	set, priv := testKeys(t)
+	main := newTestVerifier(t, set, nil)
+	const ads = "https://mcp.example.com/mcp/anuncios"
+
+	adsV, err := main.ForResource(ads)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := adsV.Verify(context.Background(), signToken(t, priv, tokenOpts{audience: ads})); err != nil {
+		t.Errorf("token para %s: %v", ads, err)
+	}
+	if _, err := adsV.Verify(context.Background(), signToken(t, priv, tokenOpts{})); err == nil {
+		t.Error("un token de /mcp no puede abrir /mcp/anuncios")
+	}
+	if _, err := main.Verify(context.Background(), signToken(t, priv, tokenOpts{})); err != nil {
+		t.Errorf("el original no cambia: %v", err)
+	}
+	if _, err := main.ForResource(" "); err == nil {
+		t.Error("sin resource tiene que fallar")
+	}
+}

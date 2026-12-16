@@ -87,6 +87,16 @@ func NewVerifier(cfg Config, keys KeySet) (*Verifier, error) {
 	return &Verifier{cfg: cfg, keys: keys}, nil
 }
 
+// ForResource devuelve un verificador igual para otro endpoint de este mismo
+// servidor: mismo emisor, mismas claves y mismos scopes, pero exige tokens
+// emitidos para resource (DECISIONES.md #57). El original no cambia.
+func (v *Verifier) ForResource(resource string) (*Verifier, error) {
+	cfg := v.cfg
+	cfg.Resource = resource
+	cfg.RequiredScopes = v.RequiredScopes()
+	return NewVerifier(cfg, v.keys)
+}
+
 // RequiredScopes devuelve una copia de los scopes exigidos, para que quien los
 // publique en la cabecera WWW-Authenticate no pueda alterar la configuración.
 func (v *Verifier) RequiredScopes() []string {
