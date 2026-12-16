@@ -26,6 +26,7 @@ func TestProfileOf_AdsStoreAndShared(t *testing.T) {
 		"tn_get_abandoned_checkouts":      {ProfileStore},
 		"propose_checkout_recovery_email": {ProfileStore},
 		"get_recovery_batch_link":         {ProfileStore},
+		"get_email_results":               {ProfileStore},
 	}
 	for tool, want := range cases {
 		for _, p := range []Profile{ProfileAds, ProfileStore} {

@@ -151,3 +151,24 @@ func TestRouter_ApprovalPagesArePublic(t *testing.T) {
 		t.Errorf("el MCP tiene que seguir protegido: code = %d", got)
 	}
 }
+
+// El aviso de Resend entra sin el login del MCP: lo protege su firma.
+func TestRouter_MailWebhookIsPublicOnlyAtItsPath(t *testing.T) {
+	hook := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusAccepted) })
+	h := NewRouter(RouterConfig{
+		Endpoint:        testEndpoint,
+		MCPHandler:      okHandler(),
+		Auth:            AuthConfig{Verifier: fakeVerifier{accept: testValidToken}},
+		MailWebhookPath: "/webhooks/resend",
+		MailWebhook:     hook,
+	})
+	if got := get(h, http.MethodPost, "/webhooks/resend", "").Code; got != http.StatusAccepted {
+		t.Errorf("aviso: code = %d", got)
+	}
+	if got := get(h, http.MethodPost, "/webhooks/resend/otra", "").Code; got != http.StatusUnauthorized {
+		t.Errorf("una ruta parecida queda abierta: code = %d", got)
+	}
+	if got := get(h, http.MethodPost, testEndpoint, "").Code; got != http.StatusUnauthorized {
+		t.Errorf("/mcp: code = %d", got)
+	}
+}

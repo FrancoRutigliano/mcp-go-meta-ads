@@ -52,6 +52,11 @@ type RouterConfig struct {
 
 	// Extra son los endpoints recortados (anuncios, tienda).
 	Extra []EndpointConfig
+
+	// MailWebhook recibe los avisos de Resend en MailWebhookPath, sin el
+	// login del MCP: lo protege la firma (DECISIONES.md #58). Nil lo omite.
+	MailWebhookPath string
+	MailWebhook     http.Handler
 }
 
 // EndpointConfig es un endpoint MCP más del mismo servidor (DECISIONES.md
@@ -88,6 +93,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		for _, path := range cfg.ApprovalPaths {
 			root.Handle(path, cfg.ApprovalPages)
 		}
+	}
+	if cfg.MailWebhook != nil && cfg.MailWebhookPath != "" {
+		root.Handle(cfg.MailWebhookPath, cfg.MailWebhook)
 	}
 	for _, e := range cfg.Extra {
 		root.Handle(e.Path, NewAuthMiddleware(e.Auth)(e.Handler))

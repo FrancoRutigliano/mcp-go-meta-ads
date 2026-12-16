@@ -7,6 +7,7 @@ import (
 
 	"github.com/mashats/meta-ads-manager/internal/app"
 	"github.com/mashats/meta-ads-manager/internal/app/creativeapp"
+	"github.com/mashats/meta-ads-manager/internal/app/mailresults"
 	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/storeapp"
@@ -72,6 +73,9 @@ type Deps struct {
 	// Frames saca cuadros de los videos con FFmpeg (DECISIONES.md #56).
 	// nil = falta FFmpeg o el bucket y get_creative_frames no se publica.
 	Frames *creativeapp.FrameReader
+	// MailResults son los resultados de los mails que avisa Resend
+	// (DECISIONES.md #58). nil = sin Postgres o sin mails; no se publica.
+	MailResults *mailresults.Service
 }
 
 // NewServer construye el servidor MCP con las tools registradas: lectura y el
@@ -159,6 +163,9 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	}
 	if d.Frames != nil {
 		s.AddTools(framesTool(d.Frames))
+	}
+	if d.MailResults != nil {
+		s.AddTools(mailResultsTool(d.MailResults))
 	}
 
 	return s
