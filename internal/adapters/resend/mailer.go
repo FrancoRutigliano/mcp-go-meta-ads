@@ -68,7 +68,7 @@ func (m *Mailer) Send(ctx context.Context, out ports.OutgoingMail) (string, erro
 func classify(err error) error {
 	var limited *resendsdk.RateLimitError
 	if errors.As(err, &limited) {
-		return fmt.Errorf("%w (429): límite de envíos de Resend", recovery.ErrMailRejected)
+		return fmt.Errorf("%w (429): %w: límite de envíos de Resend", recovery.ErrMailRejected, recovery.ErrMailRateLimited)
 	}
 	var re *resendsdk.ResendError
 	if errors.As(err, &re) {
