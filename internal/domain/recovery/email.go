@@ -62,6 +62,9 @@ var (
 	ErrApprovalExpired = errors.New("la propuesta venció: pedile a Duet una nueva")
 	// ErrMailRejected: el proveedor rechazó el mail y seguro no salió.
 	ErrMailRejected = errors.New("el proveedor de mail rechazó el envío")
+	// ErrMailRateLimited: el proveedor pidió bajar el ritmo (429). También es
+	// ErrMailRejected: el mail seguro no salió y se puede volver a intentar.
+	ErrMailRateLimited = errors.New("el proveedor de mail pidió esperar")
 )
 
 // Draft es lo que escribe Duet para un carrito.
