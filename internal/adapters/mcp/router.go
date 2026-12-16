@@ -57,6 +57,11 @@ type RouterConfig struct {
 	// login del MCP: lo protege la firma (DECISIONES.md #58). Nil lo omite.
 	MailWebhookPath string
 	MailWebhook     http.Handler
+
+	// StorePrivacy hace que los webhooks de privacidad de Tiendanube borren
+	// de verdad, con la firma comprobada (DECISIONES.md #61). Nil: no hay
+	// copia de clientes y sólo se confirma la recepción (#31).
+	StorePrivacy *StorePrivacy
 }
 
 // EndpointConfig es un endpoint MCP más del mismo servidor (DECISIONES.md
@@ -81,9 +86,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	}
 
 	// Los webhooks de privacidad de Tiendanube quedan fuera de la autenticación:
-	// Tiendanube no manda nuestro bearer, y el handler no expone ni guarda nada.
+	// Tiendanube no manda nuestro bearer; los protege su firma.
 	root := http.NewServeMux()
-	root.Handle(webhookPrefix, tiendanubeWebhooks())
+	root.Handle(webhookPrefix, tiendanubeWebhooks(cfg.StorePrivacy))
 	// La política de privacidad y la eliminación de datos son públicas: Meta
 	// las exige para publicar la app y no exponen nada de la cuenta.
 	for path, page := range legalPages() {
