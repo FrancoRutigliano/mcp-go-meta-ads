@@ -119,6 +119,17 @@ func TestProposeRecoveryEmailTool_ReturnsApprovalLinkAndSendsNothing(t *testing.
 	}
 }
 
+func TestProposeRecoveryEmailTool_CouponOnlyOnBigCarts(t *testing.T) {
+	svc, st := recoveryService() // 1.234,50 pesos
+	args := map[string]any{"checkout_id": 7.0, "subject": "Tu boina", "body": "Hola", "coupon_percent": 10.0}
+
+	env, _ := callTool(t, proposeRecoveryEmailHandler(svc, recLinks{}), args)
+
+	if env.OK || !strings.Contains(env.Error.Message, "100.000 pesos") || len(st.saved) != 0 {
+		t.Fatalf("respuesta = %s / %+v", env.Data, env.Error)
+	}
+}
+
 func TestRecoveryBatchLinkTool_ListsThePendingEmailsAndTheLink(t *testing.T) {
 	svc, _ := recoveryService()
 	if env, _ := callTool(t, recoveryBatchLinkHandler(svc, recLinks{}), map[string]any{}); env.OK {

@@ -100,7 +100,10 @@ func proposeRecoveryEmailTool() mcp.Tool {
 		mcp.WithNumber("checkout_id", mcp.Required(), mcp.Description("Id del carrito abandonado.")),
 		mcp.WithString("subject", mcp.Required(), mcp.Description("Asunto, una línea, hasta 150 caracteres.")),
 		mcp.WithString("body", mcp.Required(), mcp.Description("Texto del mail en texto plano, hasta 5000 caracteres. Los párrafos se separan con una línea en blanco. Sin saludo ni link: los pone la plantilla.")),
-		mcp.WithNumber("coupon_id", mcp.Description("Id de un cupón de Tiendanube, opcional. Se asigna al carrito justo antes de mandar.")),
+		mcp.WithNumber("coupon_percent", mcp.Description("Opcional. 10 para darle un cupón de 10 % de descuento, sólo en carritos de "+
+			"más de 100.000 pesos; 0 o vacío, sin cupón. No crea nada al proponer: cuando Franco aprueba, el servidor crea en "+
+			"Tiendanube un cupón único de un solo uso con el nombre de la persona (MARIA10; si existe, MARIAG10), que vale 7 días, "+
+			"lo aplica al carrito y lo muestra en el mail. No escribas el código en el texto: lo pone la plantilla.")),
 	)
 }
 
@@ -108,10 +111,10 @@ func proposeRecoveryEmailHandler(svc *recoveryapp.Service, links RecoveryLinks) 
 	const tool = "propose_checkout_recovery_email"
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		e, err := svc.Propose(ctx, recovery.Draft{
-			CheckoutID: int64(req.GetInt("checkout_id", 0)),
-			Subject:    req.GetString("subject", ""),
-			Body:       req.GetString("body", ""),
-			CouponID:   int64(req.GetInt("coupon_id", 0)),
+			CheckoutID:    int64(req.GetInt("checkout_id", 0)),
+			Subject:       req.GetString("subject", ""),
+			Body:          req.GetString("body", ""),
+			CouponPercent: req.GetInt("coupon_percent", 0),
 		})
 		if err != nil {
 			return jsonFail(tool, err), nil
@@ -119,7 +122,7 @@ func proposeRecoveryEmailHandler(svc *recoveryapp.Service, links RecoveryLinks) 
 		url, expires := links.RecoveryEmail(e.ID)
 		return jsonOK(map[string]any{
 			"email_id": e.ID, "status": string(e.Status), "checkout_id": e.CheckoutID, "to": e.To,
-			"subject": e.Subject, "coupon_id": e.CouponID, "approval_url": url, "expires_at": expires.UTC().Format(time.RFC3339),
+			"subject": e.Subject, "coupon_percent": e.CouponPercent, "coupon_code_first_try": e.CouponCodePreview(), "approval_url": url, "expires_at": expires.UTC().Format(time.RFC3339),
 			"next_step": "Mandale el link a Franco. El mail sale sólo cuando él lo aprueba con su código; no hay que llamar a nada más.",
 		}, ""), nil
 	}

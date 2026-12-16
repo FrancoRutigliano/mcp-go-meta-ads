@@ -52,7 +52,7 @@ func (f *fakeRecovery) Preview(e recovery.Email) (template.HTML, error) {
 
 func sampleEmail() recovery.Email {
 	return recovery.Email{ID: 9, CheckoutID: 2152738147, To: "ana@example.com", ContactName: "Ana <b>",
-		Subject: "Tus aros te esperan", Body: "Hola Ana,\nvolvé: https://tienda/c", CouponID: 55,
+		Subject: "Tus aros te esperan", Body: "Hola Ana,\nvolvé: https://tienda/c", CouponPercent: 10,
 		CheckoutTotal: 2990000, Items: []recovery.Item{{Name: "Aros Flor rojo", Variant: "Rojo", Quantity: 1}}, Status: recovery.StatusPending, CreatedAt: testNow}
 }
 
@@ -80,7 +80,7 @@ func TestApproveEmailPage_ShowsRecipientSubjectBodyAndCouponEscaped(t *testing.T
 	rr := get(h, strings.TrimPrefix(link, "https://mcp.example"))
 
 	body := rr.Body.String()
-	for _, want := range []string{"ana@example.com", "Tus aros te esperan", "volvé: https://tienda/c", "cupón 55", "29.900 pesos", "Aros Flor rojo (Rojo)", "Ana &lt;b&gt;", `<div class="preview">`} {
+	for _, want := range []string{"ana@example.com", "Tus aros te esperan", "volvé: https://tienda/c", "10 % con el código ANA10: se crea en Tiendanube cuando aprobás", "29.900 pesos", "Aros Flor rojo (Rojo)", "Ana &lt;b&gt;", `<div class="preview">`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("falta %q en la página", want)
 		}

@@ -3,6 +3,7 @@ package approvalweb
 import (
 	"context"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -145,16 +146,24 @@ var emailStatusLabels = map[recovery.Status]string{
 	recovery.StatusExpired:   "venció sin aprobarse",
 }
 
-func emailView(e recovery.Email, token string, link Link) emailPage {
-	coupon := "sin cupón"
-	if e.CouponID > 0 {
-		coupon = "cupón " + strconv.FormatInt(e.CouponID, 10) + " (se asigna al carrito antes de mandar)"
+// couponText cuenta el cupón del mail (DECISIONES.md #55).
+func couponText(e recovery.Email) string {
+	switch {
+	case e.CouponPercent == 0:
+		return "sin cupón"
+	case e.CouponCode != "":
+		return fmt.Sprintf("%d %% con el código %s (creado en Tiendanube, un solo uso)", e.CouponPercent, e.CouponCode)
 	}
+	return fmt.Sprintf("%d %% con el código %s: se crea en Tiendanube cuando aprobás, de un solo uso y por %d días "+
+		"(si ese código ya existe, se usa uno parecido)", e.CouponPercent, e.CouponCodePreview(), recovery.CouponValidDays)
+}
+
+func emailView(e recovery.Email, token string, link Link) emailPage {
 	rows := []row{
 		{"Para", strings.TrimSpace(e.ContactName + " <" + e.To + ">")},
 		{"Carrito", strconv.FormatInt(e.CheckoutID, 10) + " · " + pesosWord(domain.Money{Cents: e.CheckoutTotal})},
 		{"Productos", strings.Join(e.ProductNames(), ", ")},
-		{"Cupón", coupon},
+		{"Cupón", couponText(e)},
 		{"Asunto", e.Subject},
 	}
 	return emailPage{
