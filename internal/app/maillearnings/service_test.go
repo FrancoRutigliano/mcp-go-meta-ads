@@ -57,7 +57,32 @@ func (f *fakeStore) UnsentEmails(_ context.Context, ids []int64) ([]int64, error
 	return out, nil
 }
 
+func (f *fakeStore) UnsentCampaigns(_ context.Context, ids []int64) ([]int64, error) {
+	var out []int64
+	for _, id := range ids {
+		if f.unsent[-id] { // las campañas sin mails van con id negativo en unsent
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 var now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+
+func TestUpsert_CampaignEvidence(t *testing.T) {
+	f := newFake()
+	f.unsent[-5] = true
+	s := New(f, func() time.Time { return now })
+	l, err := s.Upsert(context.Background(), Input{Variable: maillearning.Subject, Metric: maillearning.Sales,
+		Statement: "El nombre vende más", EvidenceCampaignIDs: []int64{4}, EffectPct: 30, Confidence: 0.6})
+	if err != nil || l.NTests != 1 || l.EvidenceCampaignIDs[0] != 4 {
+		t.Fatalf("lección %+v %v", l, err)
+	}
+	_, err = s.Upsert(context.Background(), Input{ID: l.ID, EvidenceCampaignIDs: []int64{5}, EffectPct: 1, Confidence: 0.5})
+	if domain.KindOf(err) != domain.KindInvalidInput || !strings.Contains(err.Error(), "campañas") {
+		t.Fatalf("campaña sin mails: %v", err)
+	}
+}
 
 func TestUpsert_CreatesThenAddsEvidence(t *testing.T) {
 	f := newFake()

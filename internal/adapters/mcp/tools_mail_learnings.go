@@ -56,14 +56,16 @@ func upsertMailLearningTool() mcp.Tool {
 	return newTool("upsert_mail_learning",
 		"Sin id, crea una lección de mails; con id, le suma evidencia: recalcula el efecto promedio y, si la prueba nueva "+
 			"va en sentido contrario, cuenta una contradicción (con dos, la lección se descarta). Una variable por lección. "+
-			"La evidencia son ids de mails de recuperación que salieron (los de get_email_results); para ventas, medilas "+
-			"con los pedidos reales de Tiendanube. Escribe sólo en la base, no manda nada. Responde JSON {ok, data, error}.",
+			"La evidencia son ids de mails de recuperación que salieron (recovery_email_id de get_email_results) y/o ids de "+
+			"campañas A/B que mandaron mails (get_mail_campaigns); va al menos uno. Cada mail o campaña cuenta como una prueba. "+
+			"Para ventas, medilas con los pedidos reales de Tiendanube (las campañas ya las traen en get_mail_campaigns). Escribe sólo en la base, no manda nada. Responde JSON {ok, data, error}.",
 		registryWrite(),
 		mcp.WithNumber("id", mcp.Description("Id de la lección a la que se suma evidencia. Omitir para crear.")),
 		mcp.WithString("variable", mcp.Enum(mailVariableEnum...), mcp.Description("Lo que cambió entre los mails. Obligatoria al crear.")),
 		mcp.WithString("metric", mcp.Enum(mailMetricEnum...), mcp.Description("Lo que se midió. Obligatoria al crear.")),
 		mcp.WithString("statement", mcp.Description("La lección en una frase (hasta 500 caracteres). Obligatoria al crear.")),
-		mcp.WithArray("evidence_email_ids", mcp.Required(), mcp.WithNumberItems(), mcp.Description("Ids de los mails que la respaldan.")),
+		mcp.WithArray("evidence_email_ids", mcp.WithNumberItems(), mcp.Description("Ids de los mails de recuperación que la respaldan.")),
+		mcp.WithArray("evidence_campaign_ids", mcp.WithNumberItems(), mcp.Description("Ids de las campañas de mail que la respaldan.")),
 		mcp.WithNumber("effect_pct", mcp.Required(), mcp.Description("Efecto % de la evidencia nueva sobre la métrica (negativo si empeoró).")),
 		mcp.WithNumber("confidence", mcp.Required(), mcp.Description("Confianza de 0 a 1.")),
 	)
@@ -76,7 +78,11 @@ func upsertMailLearningHandler(svc *maillearnings.Service) server.ToolHandlerFun
 		if err != nil {
 			return jsonFail(tool, err), nil
 		}
-		ids, err := argIDs(req, "evidence_email_ids")
+		ids, err := argOptionalIDs(req, "evidence_email_ids")
+		if err != nil {
+			return jsonFail(tool, err), nil
+		}
+		campaignIDs, err := argOptionalIDs(req, "evidence_campaign_ids")
 		if err != nil {
 			return jsonFail(tool, err), nil
 		}
@@ -90,7 +96,8 @@ func upsertMailLearningHandler(svc *maillearnings.Service) server.ToolHandlerFun
 		}
 		l, err := svc.Upsert(ctx, maillearnings.Input{
 			ID: id, Variable: maillearning.Variable(req.GetString("variable", "")), Metric: maillearning.Metric(req.GetString("metric", "")),
-			Statement: req.GetString("statement", ""), EvidenceEmailIDs: ids, EffectPct: effect, Confidence: confidence,
+			Statement: req.GetString("statement", ""), EvidenceEmailIDs: ids, EvidenceCampaignIDs: campaignIDs,
+			EffectPct: effect, Confidence: confidence,
 		})
 		if err != nil {
 			return jsonFail(tool, err), nil
@@ -100,22 +107,23 @@ func upsertMailLearningHandler(svc *maillearnings.Service) server.ToolHandlerFun
 }
 
 type mailLearningDTO struct {
-	ID               int64     `json:"id"`
-	Variable         string    `json:"variable"`
-	Metric           string    `json:"metric"`
-	Statement        string    `json:"statement"`
-	EvidenceEmailIDs []int64   `json:"evidence_email_ids"`
-	EffectPctAvg     float64   `json:"effect_pct_avg"`
-	NTests           int       `json:"n_tests"`
-	Confidence       float64   `json:"confidence"`
-	Contradictions   int       `json:"contradictions"`
-	Status           string    `json:"status"`
-	LastUpdated      time.Time `json:"last_updated"`
+	ID                  int64     `json:"id"`
+	Variable            string    `json:"variable"`
+	Metric              string    `json:"metric"`
+	Statement           string    `json:"statement"`
+	EvidenceEmailIDs    []int64   `json:"evidence_email_ids"`
+	EvidenceCampaignIDs []int64   `json:"evidence_campaign_ids"`
+	EffectPctAvg        float64   `json:"effect_pct_avg"`
+	NTests              int       `json:"n_tests"`
+	Confidence          float64   `json:"confidence"`
+	Contradictions      int       `json:"contradictions"`
+	Status              string    `json:"status"`
+	LastUpdated         time.Time `json:"last_updated"`
 }
 
 func toMailLearningDTO(l maillearning.Learning) mailLearningDTO {
 	return mailLearningDTO{ID: l.ID, Variable: string(l.Variable), Metric: string(l.Metric), Statement: l.Statement,
-		EvidenceEmailIDs: l.EvidenceEmailIDs, EffectPctAvg: l.EffectPctAvg, NTests: l.NTests, Confidence: l.Confidence,
+		EvidenceEmailIDs: l.EvidenceEmailIDs, EvidenceCampaignIDs: l.EvidenceCampaignIDs, EffectPctAvg: l.EffectPctAvg, NTests: l.NTests, Confidence: l.Confidence,
 		Contradictions: l.Contradictions, Status: string(l.Status), LastUpdated: l.LastUpdated}
 }
 

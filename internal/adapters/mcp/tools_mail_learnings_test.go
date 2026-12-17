@@ -40,6 +40,21 @@ func (m *mailLearningMem) UnsentEmails(_ context.Context, ids []int64) ([]int64,
 	return out, nil
 }
 
+func (m *mailLearningMem) UnsentCampaigns(context.Context, []int64) ([]int64, error) { return nil, nil }
+
+func TestMailLearningTools_CampaignEvidence(t *testing.T) {
+	svc := maillearnings.New(&mailLearningMem{}, func() time.Time { return time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC) })
+	env, _ := callTool(t, upsertMailLearningHandler(svc), map[string]any{"variable": "subject", "metric": "sales",
+		"statement": "El nombre vende más", "evidence_campaign_ids": []any{3.0}, "effect_pct": 25.0, "confidence": 0.6})
+	if !env.OK || !strings.Contains(string(env.Data), `"evidence_campaign_ids":[3]`) {
+		t.Fatalf("con campaña = %s %+v", env.Data, env.Error)
+	}
+	if env, _ := callTool(t, upsertMailLearningHandler(svc), map[string]any{"variable": "subject", "metric": "sales",
+		"statement": "x", "effect_pct": 1.0, "confidence": 0.5}); env.OK {
+		t.Fatal("sin evidencia tiene que rechazarse")
+	}
+}
+
 func TestMailLearningTools_CreateAddAndList(t *testing.T) {
 	mem := &mailLearningMem{unsent: map[int64]bool{99: true}}
 	svc := maillearnings.New(mem, func() time.Time { return time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC) })

@@ -62,13 +62,26 @@ const (
 // ErrInvalidLearning es una lección que no se puede guardar.
 var ErrInvalidLearning = errors.New("lección de mails inválida")
 
+// Evidence son los mails y las campañas que respaldan una lección. Cada mail
+// de carrito cuenta como una prueba y cada campaña A/B también.
+type Evidence struct {
+	EmailIDs    []int64 // mails de recuperación (get_email_results)
+	CampaignIDs []int64 // campañas de mail (get_mail_campaigns)
+}
+
+// Emails es evidencia sólo de mails de recuperación.
+func Emails(ids ...int64) Evidence { return Evidence{EmailIDs: ids} }
+
+func (e Evidence) size() int { return len(e.EmailIDs) + len(e.CampaignIDs) }
+
 // Learning es una lección de mails.
 type Learning struct {
 	ID               int64
 	Variable         Variable
 	Metric           Metric
 	Statement        string
-	EvidenceEmailIDs []int64 // mails de recuperación que la respaldan
+	EvidenceEmailIDs    []int64 // mails de recuperación que la respaldan
+	EvidenceCampaignIDs []int64 // campañas de mail que la respaldan
 	EffectPctAvg     float64
 	NTests           int
 	Confidence       float64
@@ -78,7 +91,7 @@ type Learning struct {
 }
 
 // New crea una lección con los mails que la respaldan.
-func New(v Variable, m Metric, statement string, evidence []int64, effectPct, confidence float64, now time.Time) (Learning, error) {
+func New(v Variable, m Metric, statement string, evidence Evidence, effectPct, confidence float64, now time.Time) (Learning, error) {
 	statement = strings.TrimSpace(statement)
 	switch {
 	case !contains(Variables, v):
@@ -93,35 +106,36 @@ func New(v Variable, m Metric, statement string, evidence []int64, effectPct, co
 	if err := validEvidence(evidence, effectPct, confidence); err != nil {
 		return Learning{}, err
 	}
-	ids := fresh(nil, evidence)
+	emails, campaigns := fresh(nil, evidence.EmailIDs), fresh(nil, evidence.CampaignIDs)
 	return Learning{
-		Variable: v, Metric: m, Statement: statement, EvidenceEmailIDs: ids,
-		EffectPctAvg: round2(effectPct), NTests: len(ids), Confidence: round2(confidence),
+		Variable: v, Metric: m, Statement: statement, EvidenceEmailIDs: emails, EvidenceCampaignIDs: campaigns,
+		EffectPctAvg: round2(effectPct), NTests: len(emails) + len(campaigns), Confidence: round2(confidence),
 		Status: Active, LastUpdated: now,
 	}, nil
 }
 
 // AddEvidence suma mails nuevos: recalcula el promedio y cuenta una
 // contradicción si el efecto nuevo va en sentido contrario.
-func (l Learning) AddEvidence(evidence []int64, effectPct, confidence float64, now time.Time) (Learning, error) {
+func (l Learning) AddEvidence(evidence Evidence, effectPct, confidence float64, now time.Time) (Learning, error) {
 	if l.Status == Discarded {
 		return Learning{}, invalid("la lección está descartada")
 	}
 	if err := validEvidence(evidence, effectPct, confidence); err != nil {
 		return Learning{}, err
 	}
-	add := fresh(l.EvidenceEmailIDs, evidence)
-	if len(add) == 0 {
-		return Learning{}, invalid("esos mails ya estaban en la evidencia")
+	add := Evidence{EmailIDs: fresh(l.EvidenceEmailIDs, evidence.EmailIDs), CampaignIDs: fresh(l.EvidenceCampaignIDs, evidence.CampaignIDs)}
+	if add.size() == 0 {
+		return Learning{}, invalid("esos mails y campañas ya estaban en la evidencia")
 	}
-	if len(l.EvidenceEmailIDs)+len(add) > maxEvidence {
-		return Learning{}, invalid("una lección admite hasta %d mails de evidencia", maxEvidence)
+	if len(l.EvidenceEmailIDs)+len(l.EvidenceCampaignIDs)+add.size() > maxEvidence {
+		return Learning{}, invalid("una lección admite hasta %d pruebas de evidencia", maxEvidence)
 	}
 	out := l
-	out.EvidenceEmailIDs = append(append([]int64{}, l.EvidenceEmailIDs...), add...)
-	n, k := float64(l.NTests), float64(len(add))
+	out.EvidenceEmailIDs = append(append([]int64{}, l.EvidenceEmailIDs...), add.EmailIDs...)
+	out.EvidenceCampaignIDs = append(append([]int64{}, l.EvidenceCampaignIDs...), add.CampaignIDs...)
+	n, k := float64(l.NTests), float64(add.size())
 	out.EffectPctAvg = round2((l.EffectPctAvg*n + effectPct*k) / (n + k))
-	out.NTests = l.NTests + len(add)
+	out.NTests = l.NTests + add.size()
 	out.Confidence = round2(confidence)
 	out.LastUpdated = now
 	if (l.EffectPctAvg > 0 && effectPct < 0) || (l.EffectPctAvg < 0 && effectPct > 0) {
@@ -133,19 +147,19 @@ func (l Learning) AddEvidence(evidence []int64, effectPct, confidence float64, n
 	return out, nil
 }
 
-func validEvidence(ids []int64, effectPct, confidence float64) error {
-	if len(ids) == 0 {
-		return invalid("falta la evidencia: los ids de los mails (get_email_results)")
+func validEvidence(ev Evidence, effectPct, confidence float64) error {
+	if ev.size() == 0 {
+		return invalid("falta la evidencia: ids de mails (get_email_results) o de campañas (get_mail_campaigns)")
 	}
-	if len(ids) > maxEvidence {
-		return invalid("una lección admite hasta %d mails de evidencia", maxEvidence)
+	if ev.size() > maxEvidence {
+		return invalid("una lección admite hasta %d pruebas de evidencia", maxEvidence)
 	}
 	if math.IsNaN(effectPct) || math.IsInf(effectPct, 0) || math.Abs(effectPct) > maxEffectPct {
 		return invalid("effect_pct va de -%d a %d", maxEffectPct, maxEffectPct)
 	}
-	for _, id := range ids {
+	for _, id := range append(append([]int64{}, ev.EmailIDs...), ev.CampaignIDs...) {
 		if id < 1 {
-			return invalid("id de mail inválido %d", id)
+			return invalid("id inválido %d", id)
 		}
 	}
 	if !(confidence >= 0 && confidence <= 1) {

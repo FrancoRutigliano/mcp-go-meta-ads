@@ -165,6 +165,14 @@ func argIDs(req mcp.CallToolRequest, key string) ([]int64, error) {
 	return out, nil
 }
 
+// argOptionalIDs es argIDs, pero sin la lista devuelve nil.
+func argOptionalIDs(req mcp.CallToolRequest, key string) ([]int64, error) {
+	if raw, ok := req.GetArguments()[key]; !ok || raw == nil {
+		return nil, nil
+	}
+	return argIDs(req, key)
+}
+
 // argMoney lee un monto opcional en la moneda de la cuenta.
 func argMoney(req mcp.CallToolRequest, key string) (*domain.Money, error) {
 	raw, ok := req.GetArguments()[key]

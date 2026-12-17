@@ -16,13 +16,14 @@ import (
 // Input crea una lección (ID 0) o le suma evidencia (ID > 0). Al sumar
 // evidencia, Variable, Metric y Statement se ignoran.
 type Input struct {
-	ID               int64
-	Variable         maillearning.Variable
-	Metric           maillearning.Metric
-	Statement        string
-	EvidenceEmailIDs []int64
-	EffectPct        float64
-	Confidence       float64
+	ID                  int64
+	Variable            maillearning.Variable
+	Metric              maillearning.Metric
+	Statement           string
+	EvidenceEmailIDs    []int64
+	EvidenceCampaignIDs []int64
+	EffectPct           float64
+	Confidence          float64
 }
 
 // Service son las lecciones de los mails.
@@ -40,11 +41,12 @@ func New(store ports.MailLearningStore, now func() time.Time) *Service {
 // mails de recuperación que salieron.
 func (s *Service) Upsert(ctx context.Context, in Input) (maillearning.Learning, error) {
 	const op = "maillearnings.Upsert"
-	if err := s.requireSent(ctx, op, in.EvidenceEmailIDs); err != nil {
+	if err := s.requireSent(ctx, op, in); err != nil {
 		return maillearning.Learning{}, err
 	}
+	ev := maillearning.Evidence{EmailIDs: in.EvidenceEmailIDs, CampaignIDs: in.EvidenceCampaignIDs}
 	if in.ID == 0 {
-		l, err := maillearning.New(in.Variable, in.Metric, in.Statement, in.EvidenceEmailIDs, in.EffectPct, in.Confidence, s.now())
+		l, err := maillearning.New(in.Variable, in.Metric, in.Statement, ev, in.EffectPct, in.Confidence, s.now())
 		if err != nil {
 			return maillearning.Learning{}, domain.NewError(domain.KindInvalidInput, op, err)
 		}
@@ -54,7 +56,7 @@ func (s *Service) Upsert(ctx context.Context, in Input) (maillearning.Learning, 
 	if err != nil {
 		return maillearning.Learning{}, err
 	}
-	updated, err := cur.AddEvidence(in.EvidenceEmailIDs, in.EffectPct, in.Confidence, s.now())
+	updated, err := cur.AddEvidence(ev, in.EffectPct, in.Confidence, s.now())
 	if err != nil {
 		return maillearning.Learning{}, domain.NewError(domain.KindInvalidInput, op, err)
 	}
@@ -78,18 +80,26 @@ func (s *Service) List(ctx context.Context, v maillearning.Variable, m maillearn
 	return s.store.ListMailLearnings(ctx, v, m, minConfidence)
 }
 
-func (s *Service) requireSent(ctx context.Context, op string, ids []int64) error {
-	if len(ids) == 0 {
-		return nil // el dominio explica qué falta
+func (s *Service) requireSent(ctx context.Context, op string, in Input) error {
+	if len(in.EvidenceEmailIDs) > 0 {
+		unsent, err := s.store.UnsentEmails(ctx, in.EvidenceEmailIDs)
+		if err != nil {
+			return err
+		}
+		if len(unsent) > 0 {
+			return invalid(op, fmt.Sprintf("estos mails no existen o no salieron: %v (los ids salen de get_email_results)", unsent))
+		}
 	}
-	unsent, err := s.store.UnsentEmails(ctx, ids)
-	if err != nil {
-		return err
+	if len(in.EvidenceCampaignIDs) > 0 {
+		unsent, err := s.store.UnsentCampaigns(ctx, in.EvidenceCampaignIDs)
+		if err != nil {
+			return err
+		}
+		if len(unsent) > 0 {
+			return invalid(op, fmt.Sprintf("estas campañas no existen o no mandaron ningún mail: %v (los ids salen de get_mail_campaigns)", unsent))
+		}
 	}
-	if len(unsent) > 0 {
-		return invalid(op, fmt.Sprintf("estos mails no existen o no salieron: %v (los ids salen de get_email_results)", unsent))
-	}
-	return nil
+	return nil // el dominio explica si falta la evidencia
 }
 
 func invalid(op, msg string) error {

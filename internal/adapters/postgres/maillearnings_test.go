@@ -33,13 +33,13 @@ func TestMailLearnings_RoundTripConflictAndEvidenceCheck(t *testing.T) {
 		t.Fatalf("sin salir = %v, %v", missing, err)
 	}
 
-	l, _ := maillearning.New(maillearning.Subject, maillearning.OpenRate, "El nombre en el asunto abre más", []int64{sentEmail.ID}, 12.5, 0.6, at)
+	l, _ := maillearning.New(maillearning.Subject, maillearning.OpenRate, "El nombre en el asunto abre más", maillearning.Emails(sentEmail.ID), 12.5, 0.6, at)
 	created, err := s.CreateMailLearning(ctx, l)
 	if err != nil || created.ID == 0 || created.EffectPctAvg != 12.5 || !slices.Equal(created.EvidenceEmailIDs, []int64{sentEmail.ID}) {
 		t.Fatalf("creada = %+v, %v", created, err)
 	}
 
-	more, _ := created.AddEvidence([]int64{sentEmail.ID + 100}, 7.5, 0.7, at)
+	more, _ := created.AddEvidence(maillearning.Evidence{EmailIDs: []int64{sentEmail.ID + 100}, CampaignIDs: []int64{7}}, 7.5, 0.7, at)
 	if err := s.UpdateMailLearning(ctx, more, created.NTests); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestMailLearnings_RoundTripConflictAndEvidenceCheck(t *testing.T) {
 		t.Fatalf("actualizar desde una versión vieja: %v", err)
 	}
 	got, err := s.GetMailLearning(ctx, created.ID)
-	if err != nil || got.NTests != 2 || got.EffectPctAvg != 10 || got.Confidence != 0.7 {
+	if err != nil || got.NTests != 3 || got.EffectPctAvg != 9.17 || got.Confidence != 0.7 || !slices.Equal(got.EvidenceCampaignIDs, []int64{7}) {
 		t.Fatalf("leída = %+v, %v", got, err)
 	}
 
