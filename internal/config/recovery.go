@@ -15,6 +15,9 @@ const (
 	// defaultPurchaseDailyCap es el tope del mail post compra (DECISIONES.md
 	// #60): sobra para las compras de un día y deja lugar en Resend.
 	defaultPurchaseDailyCap = 30
+	// defaultCampaignDailyCap es el tope del mail de campaña (DECISIONES.md
+	// #62): el plan de Duet manda hasta 90 por día.
+	defaultCampaignDailyCap = 90
 )
 
 var (
@@ -36,6 +39,8 @@ type RecoveryConfig struct {
 	WebhookSecret string
 	// PurchaseDailyCap es el tope diario del mail post compra.
 	PurchaseDailyCap int
+	// CampaignDailyCap es el tope diario de los mails de campaña, entre todas.
+	CampaignDailyCap int
 }
 
 // WebhookEnabled indica si se reciben los resultados de Resend.
@@ -51,12 +56,16 @@ func loadRecovery(getenv func(string) string) (RecoveryConfig, error) {
 		DailyCap:         defaultRecoveryDailyCap,
 		WebhookSecret:    strings.TrimSpace(getenv("RESEND_WEBHOOK_SECRET")),
 		PurchaseDailyCap: defaultPurchaseDailyCap,
+		CampaignDailyCap: defaultCampaignDailyCap,
 	}
 	var err error
 	if r.DailyCap, err = dailyCap(getenv, "RECOVERY_DAILY_CAP", r.DailyCap); err != nil {
 		return RecoveryConfig{}, err
 	}
 	if r.PurchaseDailyCap, err = dailyCap(getenv, "PURCHASE_MAIL_DAILY_CAP", r.PurchaseDailyCap); err != nil {
+		return RecoveryConfig{}, err
+	}
+	if r.CampaignDailyCap, err = dailyCap(getenv, "CAMPAIGN_MAIL_DAILY_CAP", r.CampaignDailyCap); err != nil {
 		return RecoveryConfig{}, err
 	}
 	if r.WebhookSecret != "" && (!strings.HasPrefix(r.WebhookSecret, "whsec_") || r.ResendAPIKey == "") {
@@ -95,5 +104,6 @@ func (r RecoveryConfig) state() string {
 	if r.WebhookEnabled() {
 		results = "con resultados de Resend"
 	}
-	return fmt.Sprintf("%s, tope %d por día (post compra %d), %s", r.FromEmail, r.DailyCap, r.PurchaseDailyCap, results)
+	return fmt.Sprintf("%s, tope %d por día (post compra %d, campañas %d), %s", r.FromEmail, r.DailyCap, r.PurchaseDailyCap,
+		r.CampaignDailyCap, results)
 }

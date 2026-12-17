@@ -14,6 +14,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/adapters/totp"
 	"github.com/mashats/meta-ads-manager/internal/app"
 	"github.com/mashats/meta-ads-manager/internal/app/brake"
+	"github.com/mashats/meta-ads-manager/internal/app/campaignapp"
 	"github.com/mashats/meta-ads-manager/internal/app/creativeapp"
 	"github.com/mashats/meta-ads-manager/internal/app/customerapp"
 	"github.com/mashats/meta-ads-manager/internal/app/guards"
@@ -56,6 +57,9 @@ type registryParts struct {
 	// purchase y purchaseLinks: el mail post compra; van con los mails.
 	purchase      *purchasemailapp.Service
 	purchaseLinks mcpadapter.PurchaseLinks
+	// campaigns y campaignLinks: el mail de campaña A/B; van con los mails.
+	campaigns     *campaignapp.Service
+	campaignLinks mcpadapter.CampaignLinks
 	// creatives y creativeLinks: el bucket de los creativos; nil si faltan
 	// las variables S3_* o la página de aprobación.
 	creatives     *creativeapp.Service
@@ -129,10 +133,12 @@ func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres
 	links := approvalweb.NewLinks(cfg.PublicURL, signer)
 	slog.Info("página de aprobación lista", "url", cfg.PublicURL+approvalweb.PathApprove)
 	var opts []approvalweb.Option
-	if rec, purchase := buildRecovery(cfg, store, verifier, links); rec != nil {
-		opts = append(opts, approvalweb.WithRecovery(rec), approvalweb.WithRecoveryBatches(rec), approvalweb.WithPurchaseMail(purchase))
-		parts.recovery, parts.recoveryLinks = rec, links
-		parts.purchase, parts.purchaseLinks = purchase, links
+	if mails, ok := buildRecovery(cfg, store, verifier, links); ok {
+		opts = append(opts, approvalweb.WithRecovery(mails.recovery), approvalweb.WithRecoveryBatches(mails.recovery),
+			approvalweb.WithPurchaseMail(mails.purchase), approvalweb.WithCampaigns(mails.campaigns))
+		parts.recovery, parts.recoveryLinks = mails.recovery, links
+		parts.purchase, parts.purchaseLinks = mails.purchase, links
+		parts.campaigns, parts.campaignLinks = mails.campaigns, links
 		parts.mailResults, parts.mailWebhook = buildMailResults(cfg, store)
 		parts.mailLearnings = maillearnings.New(store, time.Now)
 	}

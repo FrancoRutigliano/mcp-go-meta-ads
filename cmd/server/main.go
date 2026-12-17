@@ -26,6 +26,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/adapters/resend"
 	"github.com/mashats/meta-ads-manager/internal/app"
 	"github.com/mashats/meta-ads-manager/internal/app/brake"
+	"github.com/mashats/meta-ads-manager/internal/app/campaignapp"
 	"github.com/mashats/meta-ads-manager/internal/app/customerapp"
 	"github.com/mashats/meta-ads-manager/internal/config"
 )
@@ -97,6 +98,12 @@ func main() {
 		defer stopPurchase()
 		go reg.purchase.Every(purchaseCtx, purchaseInterval)
 	}
+	if reg.campaigns != nil {
+		// Mail de campaña A/B (DECISIONES.md #62): sale sólo con una campaña aprobada.
+		campaignCtx, stopCampaigns := context.WithCancel(context.Background())
+		defer stopCampaigns()
+		go reg.campaigns.Every(campaignCtx, campaignapp.CheckInterval)
+	}
 	if reg.customers != nil {
 		// Copia de clientes (DECISIONES.md #61): una vez por día a la madrugada.
 		customersCtx, stopCustomers := context.WithCancel(context.Background())
@@ -143,6 +150,8 @@ func main() {
 		MailLearnings:      reg.mailLearnings,
 		PurchaseMail:       reg.purchase,
 		PurchaseLinks:      reg.purchaseLinks,
+		Campaigns:          reg.campaigns,
+		CampaignLinks:      reg.campaignLinks,
 		Customers:          reg.customers,
 	})
 

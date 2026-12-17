@@ -10,6 +10,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/adapters/postgres"
 	"github.com/mashats/meta-ads-manager/internal/adapters/resend"
 	"github.com/mashats/meta-ads-manager/internal/adapters/tiendanube"
+	"github.com/mashats/meta-ads-manager/internal/app/campaignapp"
 	"github.com/mashats/meta-ads-manager/internal/app/mailresults"
 	"github.com/mashats/meta-ads-manager/internal/app/purchasemailapp"
 	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
@@ -31,20 +32,28 @@ type mailKit struct {
 type mailLinks interface {
 	recoveryapp.UnsubscribeLinks
 	purchasemailapp.Links
+	campaignapp.Links
+}
+
+// mailServices son los tres mails de la tienda.
+type mailServices struct {
+	recovery  *recoveryapp.Service
+	purchase  *purchasemailapp.Service
+	campaigns *campaignapp.Service
 }
 
 // buildRecovery arma los mails de recuperación de carritos (DECISIONES.md
-// #46) y el mail post compra (#60). Necesitan Resend, Tiendanube y la base;
-// sin alguno, sus herramientas no se publican.
+// #46), el mail post compra (#60) y el de campaña (#62). Necesitan Resend,
+// Tiendanube y la base; sin alguno, sus herramientas no se publican.
 func buildRecovery(cfg *config.Config, store *postgres.Store, verifier registryapp.ApprovalVerifier,
-	links mailLinks) (*recoveryapp.Service, *purchasemailapp.Service) {
+	links mailLinks) (mailServices, bool) {
 	switch {
 	case !cfg.Recovery.Enabled():
-		slog.Warn("mails de recuperación y post compra apagados: falta RESEND_API_KEY o RECOVERY_FROM_EMAIL")
-		return nil, nil
+		slog.Warn("mails de recuperación, post compra y campaña apagados: falta RESEND_API_KEY o RECOVERY_FROM_EMAIL")
+		return mailServices{}, false
 	case !cfg.Tiendanube.Enabled():
-		slog.Warn("mails de recuperación y post compra apagados: Tiendanube sin conectar")
-		return nil, nil
+		slog.Warn("mails de recuperación, post compra y campaña apagados: Tiendanube sin conectar")
+		return mailServices{}, false
 	}
 	shop := tiendanube.New(cfg.Tiendanube.AccessToken, cfg.Tiendanube.StoreID, tiendanube.WithUserAgent(cfg.Tiendanube.UserAgent))
 	kit := mailKit{shop: shop, mailer: resend.New(cfg.Recovery.ResendAPIKey, cfg.Recovery.FromEmail), logo: storeLogo(shop)}
@@ -53,7 +62,21 @@ func buildRecovery(cfg *config.Config, store *postgres.Store, verifier registrya
 	}, recoveryapp.Config{DailyCap: cfg.Recovery.DailyCap, LogoURL: kit.logo}, cfg.Timezone, time.Now)
 	slog.Info("mails de recuperación listos", "from", cfg.Recovery.FromEmail, "tope_diario", cfg.Recovery.DailyCap,
 		"con_logo", kit.logo != "")
-	return svc, buildPurchaseMail(cfg, store, verifier, links, kit)
+	return mailServices{recovery: svc, purchase: buildPurchaseMail(cfg, store, verifier, links, kit),
+		campaigns: buildCampaigns(cfg, store, verifier, links, kit)}, true
+}
+
+// buildCampaigns arma el mail de campaña A/B (DECISIONES.md #62). No sale
+// nada hasta que Franco apruebe una campaña.
+func buildCampaigns(cfg *config.Config, store *postgres.Store, verifier registryapp.ApprovalVerifier,
+	links campaignapp.Links, kit mailKit) *campaignapp.Service {
+	svc := campaignapp.New(campaignapp.Deps{
+		Store: store, Products: kit.shop, Coupons: kit.shop, Orders: kit.shop, Unsubs: store, Mailer: kit.mailer,
+		Verifier: verifier, Links: links,
+	}, campaignapp.Config{DailyCap: cfg.Recovery.CampaignDailyCap, LogoURL: kit.logo, Pace: campaignapp.DefaultPace},
+		cfg.Timezone, time.Now)
+	slog.Info("mail de campaña listo (sale sólo con una campaña aprobada)", "tope_diario", cfg.Recovery.CampaignDailyCap)
+	return svc
 }
 
 // buildPurchaseMail arma el mail post compra (DECISIONES.md #60). Queda

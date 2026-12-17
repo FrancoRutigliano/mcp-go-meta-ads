@@ -12,12 +12,12 @@ func recoveryEnv(kv map[string]string) func(string) string {
 
 func TestLoadRecovery(t *testing.T) {
 	off, err := loadRecovery(recoveryEnv(nil))
-	if err != nil || off.Enabled() || off.DailyCap != 100 || off.PurchaseDailyCap != 30 {
+	if err != nil || off.Enabled() || off.DailyCap != 100 || off.PurchaseDailyCap != 30 || off.CampaignDailyCap != 90 {
 		t.Fatalf("apagado = %+v, %v", off, err)
 	}
 	on, err := loadRecovery(recoveryEnv(map[string]string{"RESEND_API_KEY": "re_x", "RECOVERY_FROM_EMAIL": "Más Hats <hola@mashats.com>", "RECOVERY_DAILY_CAP": "40",
-		"PURCHASE_MAIL_DAILY_CAP": "12"}))
-	if err != nil || !on.Enabled() || on.DailyCap != 40 || on.PurchaseDailyCap != 12 {
+		"PURCHASE_MAIL_DAILY_CAP": "12", "CAMPAIGN_MAIL_DAILY_CAP": "70"}))
+	if err != nil || !on.Enabled() || on.DailyCap != 40 || on.PurchaseDailyCap != 12 || on.CampaignDailyCap != 70 {
 		t.Fatalf("prendido = %+v, %v", on, err)
 	}
 	if strings.Contains(on.state(), "re_x") {
@@ -29,6 +29,7 @@ func TestLoadRecovery(t *testing.T) {
 		"tope cero":            {"RECOVERY_DAILY_CAP": "0"},
 		"tope enorme":          {"RECOVERY_DAILY_CAP": "5000"},
 		"tope post compra mal": {"PURCHASE_MAIL_DAILY_CAP": "x"},
+		"tope campañas mal":    {"CAMPAIGN_MAIL_DAILY_CAP": "0"},
 	}
 	for name, env := range bad {
 		if _, err := loadRecovery(recoveryEnv(env)); err == nil {
