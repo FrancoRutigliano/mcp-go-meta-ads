@@ -26,6 +26,9 @@ var storeOnly = map[string]bool{
 	"propose_post_purchase_mail":      true,
 	"get_post_purchase_mail":          true,
 	"get_post_purchase_stop_link":     true,
+	"propose_mail_campaign":           true,
+	"get_mail_campaigns":              true,
+	"get_campaign_stop_link":          true,
 	"tn_get_customers":                true,
 }
 

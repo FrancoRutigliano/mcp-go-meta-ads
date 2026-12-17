@@ -1,0 +1,134 @@
+package mcp
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mashats/meta-ads-manager/internal/app/campaignapp"
+	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
+	"github.com/mashats/meta-ads-manager/internal/domain/store"
+	"github.com/mashats/meta-ads-manager/internal/ports"
+)
+
+// campaignMem guarda campañas en memoria; lo que no implementa no se usa acá.
+type campaignMem struct {
+	ports.MailCampaignStore
+	campaigns []mailcampaign.Campaign
+}
+
+func (m *campaignMem) CreateMailCampaign(_ context.Context, c mailcampaign.Campaign) (mailcampaign.Campaign, error) {
+	c.ID = int64(len(m.campaigns) + 1)
+	m.campaigns = append(m.campaigns, c)
+	return c, nil
+}
+
+func (m *campaignMem) GetMailCampaign(_ context.Context, id int64) (mailcampaign.Campaign, error) {
+	if id < 1 || int(id) > len(m.campaigns) {
+		return mailcampaign.Campaign{}, domain.NewError(domain.KindNotFound, "mem", mailcampaign.ErrInvalid)
+	}
+	return m.campaigns[id-1], nil
+}
+
+func (m *campaignMem) ListMailCampaigns(context.Context, int) ([]mailcampaign.Campaign, error) {
+	return m.campaigns, nil
+}
+
+func (m *campaignMem) CampaignAudience(context.Context, mailcampaign.Segment, time.Time, time.Time) ([]mailcampaign.Recipient, error) {
+	return []mailcampaign.Recipient{{CustomerID: 1, Email: "ana@example.com"}, {CustomerID: 2, Email: "eva@example.com"}}, nil
+}
+
+func (m *campaignMem) CampaignStats(context.Context, int64) ([]mailcampaign.VersionStats, error) {
+	return []mailcampaign.VersionStats{{Label: "A", Recipients: 1, Sent: 1, Clicked: 1}, {Label: "B", Recipients: 1, Sent: 1}}, nil
+}
+
+func (m *campaignMem) CampaignSent(context.Context, int64) ([]mailcampaign.Recipient, error) {
+	return nil, nil
+}
+
+type productStub struct{}
+
+func (productStub) GetProduct(_ context.Context, id int64) (store.Product, error) {
+	stock := 3
+	return store.Product{ID: id, Name: "Piluso", Published: true, Variants: []store.Variant{{Price: domain.Money{Cents: 4_500_000}, Stock: &stock}}}, nil
+}
+
+type campaignLinksStub struct{}
+
+func (campaignLinksStub) CampaignApprove(int64) (string, time.Time) {
+	return "https://srv/aprobar-campana?t=x", time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
+}
+func (campaignLinksStub) CampaignStop(int64) (string, time.Time) {
+	return "https://srv/frenar-campana?t=x", time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
+}
+
+func campaignArgs() map[string]any {
+	version := func(subject string) map[string]any {
+		return map[string]any{"subject": subject, "body": "Llegó lo nuevo.", "send_hour": 10.0, "product_ids": []any{7.0}}
+	}
+	return map[string]any{
+		"name": "Semana 1", "variable": "asunto", "versions": []any{version("Verano"), version("{nombre}, tu sombrero")},
+		"bought_within_days": 365.0, "start_date": "2026-12-21", "skip_dates": []any{"2026-12-25"}, "daily_limit": 70.0,
+	}
+}
+
+func TestMailCampaignTools(t *testing.T) {
+	art := time.FixedZone("ART", -3*3600)
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, art)
+	mem := &campaignMem{}
+	svc := campaignapp.New(campaignapp.Deps{Store: mem, Products: productStub{}}, campaignapp.Config{DailyCap: 90}, art,
+		func() time.Time { return now })
+
+	env, _ := callTool(t, proposeMailCampaignHandler(svc, campaignLinksStub{}), campaignArgs())
+	data := string(env.Data)
+	for _, want := range []string{`"campaign_id":1`, `"audience_today":2`, `"per_version":1`, `"approval_url":"https://srv/aprobar-campana`,
+		`"start_date":"2026-12-21"`, `"skip_dates":["2026-12-25"]`, `"label":"B"`, `"price":"45.000 pesos"`, `"variable":"asunto"`} {
+		if !env.OK || !strings.Contains(data, want) {
+			t.Errorf("proponer sin %q: %s %+v", want, data, env.Error)
+		}
+	}
+	if strings.Contains(data, "ana@example.com") {
+		t.Error("la propuesta no tiene que mostrar direcciones de mail")
+	}
+
+	for name, mutate := range map[string]func(a map[string]any){
+		"fecha mala":       func(a map[string]any) { a["start_date"] = "21/12" },
+		"versión sin hora": func(a map[string]any) { a["versions"] = []any{map[string]any{"subject": "x", "body": "y"}} },
+		"tres versiones":   func(a map[string]any) { a["versions"] = []any{1.0, 2.0, 3.0} },
+		"dos cambios": func(a map[string]any) {
+			a["versions"].([]any)[1].(map[string]any)["send_hour"] = 20.0
+		},
+		"producto malo": func(a map[string]any) { a["versions"].([]any)[0].(map[string]any)["product_ids"] = []any{-1.0} },
+		"skip malo":     func(a map[string]any) { a["skip_dates"] = []any{"mañana"} },
+		"grupo malo":    func(a map[string]any) { a["min_orders"] = "uno" },
+	} {
+		a := campaignArgs()
+		mutate(a)
+		if env, _ := callTool(t, proposeMailCampaignHandler(svc, campaignLinksStub{}), a); env.OK {
+			t.Errorf("%s: tendría que rechazarse", name)
+		}
+	}
+
+	env, _ = callTool(t, getMailCampaignsHandler(svc), map[string]any{})
+	if !env.OK || !strings.Contains(string(env.Data), `"daily_cap":90`) || !strings.Contains(string(env.Data), `"status":"pending"`) {
+		t.Fatalf("lista = %s %+v", env.Data, env.Error)
+	}
+	env, _ = callTool(t, getMailCampaignsHandler(svc), map[string]any{"campaign_id": 1.0})
+	if !env.OK || !strings.Contains(string(env.Data), `"results":[{`) || !strings.Contains(string(env.Data), `"clicked":1`) {
+		t.Fatalf("detalle = %s %+v", env.Data, env.Error)
+	}
+	if env, _ := callTool(t, getMailCampaignsHandler(svc), map[string]any{"campaign_id": 9.0}); env.OK {
+		t.Fatal("una campaña que no existe tiene que dar error")
+	}
+
+	if env, _ := callTool(t, campaignStopLinkHandler(svc, campaignLinksStub{}), map[string]any{"campaign_id": 1.0}); env.OK {
+		t.Fatal("una campaña pendiente no se frena")
+	}
+	mem.campaigns[0].Status = mailcampaign.StatusSending
+	env, _ = callTool(t, campaignStopLinkHandler(svc, campaignLinksStub{}), map[string]any{"campaign_id": 1.0})
+	if !env.OK || !strings.Contains(string(env.Data), `"stop_url":"https://srv/frenar-campana`) {
+		t.Fatalf("link para frenar = %s %+v", env.Data, env.Error)
+	}
+}

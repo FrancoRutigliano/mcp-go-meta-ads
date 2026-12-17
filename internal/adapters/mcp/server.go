@@ -6,6 +6,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 
 	"github.com/mashats/meta-ads-manager/internal/app"
+	"github.com/mashats/meta-ads-manager/internal/app/campaignapp"
 	"github.com/mashats/meta-ads-manager/internal/app/creativeapp"
 	"github.com/mashats/meta-ads-manager/internal/app/customerapp"
 	"github.com/mashats/meta-ads-manager/internal/app/maillearnings"
@@ -89,6 +90,10 @@ type Deps struct {
 	// Customers es la copia de los clientes de Tiendanube (DECISIONES.md
 	// #61). nil = falta Postgres o la clave de la app; no se publica.
 	Customers *customerapp.Service
+	// Campaigns es el mail de campaña A/B (DECISIONES.md #62). nil (o sin
+	// CampaignLinks) = sus herramientas no se publican.
+	Campaigns     *campaignapp.Service
+	CampaignLinks CampaignLinks
 }
 
 // NewServer construye el servidor MCP con las tools registradas: lectura y el
@@ -182,6 +187,9 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	}
 	if d.PurchaseMail != nil && d.PurchaseLinks != nil {
 		s.AddTools(purchaseMailTools(d.PurchaseMail, d.PurchaseLinks)...)
+	}
+	if d.Campaigns != nil && d.CampaignLinks != nil {
+		s.AddTools(mailCampaignTools(d.Campaigns, d.CampaignLinks)...)
 	}
 	if d.MailLearnings != nil {
 		s.AddTools(mailLearningTools(d.MailLearnings)...)
