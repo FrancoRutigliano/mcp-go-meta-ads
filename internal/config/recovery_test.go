@@ -69,3 +69,34 @@ func TestLoadRecovery_WebhookSecret(t *testing.T) {
 		t.Errorf("clave sin Resend: %v", err)
 	}
 }
+
+func TestLoadRecovery_TestRecipients(t *testing.T) {
+	base := func(list string) map[string]string {
+		return map[string]string{"RESEND_API_KEY": "re_x", "RECOVERY_FROM_EMAIL": "hola@mashats.com", "TEST_MAIL_RECIPIENTS": list}
+	}
+	none, err := loadRecovery(recoveryEnv(base("")))
+	if err != nil || len(none.TestRecipients) != 0 {
+		t.Fatalf("sin mails de prueba = %+v, %v", none.TestRecipients, err)
+	}
+	got, err := loadRecovery(recoveryEnv(base(" Franco@Example.com, socia@example.com ,franco@example.com")))
+	if err != nil || strings.Join(got.TestRecipients, ",") != "franco@example.com,socia@example.com" {
+		t.Fatalf("mails de prueba = %v, %v", got.TestRecipients, err)
+	}
+	if strings.Contains(got.state(), "example.com") || !strings.Contains(got.state(), "2 mails de prueba") {
+		t.Fatalf("el estado no muestra las direcciones: %s", got.state())
+	}
+	for name, list := range map[string]string{
+		"no es mail": "franco",
+		"con nombre": "Franco <franco@example.com>",
+		"demasiados": "a@x.com,b@x.com,c@x.com,d@x.com,e@x.com,f@x.com",
+		"sin Resend": "",
+	} {
+		env := base(list)
+		if name == "sin Resend" {
+			env = map[string]string{"TEST_MAIL_RECIPIENTS": "franco@example.com"}
+		}
+		if _, err := loadRecovery(recoveryEnv(env)); !errors.Is(err, ErrTestRecipients) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

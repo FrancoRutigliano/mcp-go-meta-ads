@@ -73,9 +73,13 @@ func buildCampaigns(cfg *config.Config, store *postgres.Store, verifier registry
 	svc := campaignapp.New(campaignapp.Deps{
 		Store: store, Products: kit.shop, Coupons: kit.shop, Orders: kit.shop, Unsubs: store, Mailer: kit.mailer,
 		Verifier: verifier, Links: links,
-	}, campaignapp.Config{DailyCap: cfg.Recovery.CampaignDailyCap, LogoURL: kit.logo, Pace: campaignapp.DefaultPace},
-		cfg.Timezone, time.Now)
-	slog.Info("mail de campaña listo (sale sólo con una campaña aprobada)", "tope_diario", cfg.Recovery.CampaignDailyCap)
+	}, campaignapp.Config{DailyCap: cfg.Recovery.CampaignDailyCap, LogoURL: kit.logo, Pace: campaignapp.DefaultPace,
+		TestRecipients: cfg.Recovery.TestRecipients}, cfg.Timezone, time.Now)
+	slog.Info("mail de campaña listo (sale sólo con una campaña aprobada)", "tope_diario", cfg.Recovery.CampaignDailyCap,
+		"mails_de_prueba", len(cfg.Recovery.TestRecipients))
+	if len(cfg.Recovery.TestRecipients) == 0 {
+		slog.Warn("mail de campaña: falta TEST_MAIL_RECIPIENTS; ninguna campaña se puede aprobar sin la prueba")
+	}
 	return svc
 }
 
