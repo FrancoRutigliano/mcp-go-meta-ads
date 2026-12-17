@@ -29,6 +29,7 @@ var storeOnly = map[string]bool{
 	"propose_mail_campaign":           true,
 	"get_mail_campaigns":              true,
 	"get_campaign_stop_link":          true,
+	"send_test_mail":                  true,
 	"tn_get_customers":                true,
 }
 

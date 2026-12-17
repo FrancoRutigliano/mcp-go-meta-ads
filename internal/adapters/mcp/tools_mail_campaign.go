@@ -28,6 +28,7 @@ func mailCampaignTools(svc *campaignapp.Service, links CampaignLinks) []server.S
 		{Tool: proposeMailCampaignTool(svc.DailyCap()), Handler: proposeMailCampaignHandler(svc, links)},
 		{Tool: getMailCampaignsTool(), Handler: getMailCampaignsHandler(svc)},
 		{Tool: campaignStopLinkTool(), Handler: campaignStopLinkHandler(svc, links)},
+		{Tool: sendTestMailTool(), Handler: sendTestMailHandler(svc, links)},
 	}
 }
 
@@ -101,7 +102,8 @@ func proposeMailCampaignHandler(svc *campaignapp.Service, links CampaignLinks) s
 		out["products"] = products
 		out["approval_url"] = url
 		out["expires_at"] = expires.UTC().Format(time.RFC3339)
-		out["next_step"] = "Mandale el link a Franco. Hasta que la apruebe con su código no sale nada; el grupo final se arma al aprobar."
+		out["next_step"] = "Mandá la prueba con send_test_mail y después pasale el link a Franco: no la puede aprobar hasta que la prueba " +
+			"le llegue y marque que la vio. Hasta que la apruebe con su código no sale nada; el grupo final se arma al aprobar."
 		return jsonOK(out, ""), nil
 	}
 }
@@ -354,6 +356,41 @@ func campaignStopLinkHandler(svc *campaignapp.Service, links CampaignLinks) serv
 		return jsonOK(map[string]any{
 			"campaign_id": id, "stop_url": url, "expires_at": expires.UTC().Format(time.RFC3339),
 			"next_step": "Mandale el link a Franco: con su código frena el resto del envío.",
+		}, ""), nil
+	}
+}
+
+func sendTestMailTool() mcp.Tool {
+	return newTool("send_test_mail",
+		"Manda la prueba obligatoria de un mail de campaña pendiente: cada versión (A y B) sale, armada igual que el mail real "+
+			"(nombre de ejemplo, productos con foto, precio y stock, botón, cupón y link de baja), sólo a los mails de confianza que "+
+			"Franco cargó en el servidor; no recibe direcciones. Sale exactamente como el real, mismo asunto y remitente, primero A y "+
+			"después B (versions dice el orden). No crea cupones, no "+
+			"arma el grupo y no cuenta para la prueba A/B, los resultados ni el aprendizaje, pero sí para el tope diario de mails de "+
+			"campaña. Sin una prueba del contenido actual, que Franco marque como vista en la página de aprobación, la campaña no se "+
+			"aprueba; si el contenido cambia (precio, foto o stock de un producto), hay que mandar otra. Responde JSON {ok, data, error}.",
+		registryWrite(),
+		mcp.WithNumber("campaign_id", mcp.Required(), mcp.Description("La campaña pendiente a probar.")),
+	)
+}
+
+func sendTestMailHandler(svc *campaignapp.Service, links CampaignLinks) server.ToolHandlerFunc {
+	const tool = "send_test_mail"
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		id, err := argID(req, "campaign_id", true)
+		if err != nil {
+			return jsonFail(tool, err), nil
+		}
+		res, err := svc.SendTest(ctx, id)
+		if err != nil {
+			return jsonFail(tool, err), nil
+		}
+		url, expires := links.CampaignApprove(id)
+		return jsonOK(map[string]any{
+			"campaign_id": id, "versions": res.Versions, "mails_sent": res.Test.Mails, "recipients": res.Recipients,
+			"sent_at": res.Test.CreatedAt.UTC().Format(time.RFC3339), "approval_url": url, "expires_at": expires.UTC().Format(time.RFC3339),
+			"next_step": "Avisale a Franco que revise su mail y le pasás el link: en la página tiene que marcar que vio la prueba y " +
+				"está bien, y recién ahí poner su código. Si cambia el contenido de la campaña, hay que mandar otra prueba.",
 		}, ""), nil
 	}
 }

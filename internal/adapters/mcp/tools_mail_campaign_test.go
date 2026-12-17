@@ -132,3 +132,69 @@ func TestMailCampaignTools(t *testing.T) {
 		t.Fatalf("link para frenar = %s %+v", env.Data, env.Error)
 	}
 }
+
+// testMailMem suma a campaignMem las pruebas de una campaña.
+type testMailMem struct {
+	campaignMem
+	tests []mailcampaign.TestMail
+}
+
+func (m *testMailMem) ReserveCampaignTest(_ context.Context, t mailcampaign.TestMail, _ time.Time, _ int) (mailcampaign.TestMail, bool, error) {
+	t.ID = int64(len(m.tests) + 1)
+	m.tests = append(m.tests, t)
+	return t, true, nil
+}
+
+func (m *testMailMem) FinishCampaignTest(_ context.Context, t mailcampaign.TestMail) error {
+	m.tests[t.ID-1] = t
+	return nil
+}
+
+func (m *testMailMem) LatestCampaignTest(_ context.Context, id int64) (mailcampaign.TestMail, bool, error) {
+	for i := len(m.tests) - 1; i >= 0; i-- {
+		if m.tests[i].CampaignID == id && m.tests[i].Status == mailcampaign.TestSent {
+			return m.tests[i], true, nil
+		}
+	}
+	return mailcampaign.TestMail{}, false, nil
+}
+
+type mailerStub struct{ sent []ports.OutgoingMail }
+
+func (m *mailerStub) Send(_ context.Context, out ports.OutgoingMail) (string, error) {
+	m.sent = append(m.sent, out)
+	return "re_1", nil
+}
+
+func TestSendTestMailTool(t *testing.T) {
+	art := time.FixedZone("ART", -3*3600)
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, art)
+	mem, mailer := &testMailMem{}, &mailerStub{}
+	svc := campaignapp.New(campaignapp.Deps{Store: mem, Products: productStub{}, Mailer: mailer},
+		campaignapp.Config{DailyCap: 90, TestRecipients: []string{"franco@example.com"}}, art, func() time.Time { return now })
+
+	if env, _ := callTool(t, proposeMailCampaignHandler(svc, campaignLinksStub{}), campaignArgs()); !env.OK ||
+		!strings.Contains(string(env.Data), "send_test_mail") {
+		t.Fatalf("la propuesta tiene que pedir la prueba: %s", env.Data)
+	}
+	env, _ := callTool(t, sendTestMailHandler(svc, campaignLinksStub{}), map[string]any{"campaign_id": 1.0})
+	data := string(env.Data)
+	for _, want := range []string{`"campaign_id":1`, `"versions":["A","B"]`, `"mails_sent":2`, `"recipients":1`,
+		`"approval_url":"https://srv/aprobar-campana`} {
+		if !env.OK || !strings.Contains(data, want) {
+			t.Errorf("prueba sin %q: %s %+v", want, data, env.Error)
+		}
+	}
+	if strings.Contains(data, "franco@example.com") {
+		t.Error("los mails de prueba no pasan por Duet")
+	}
+	if len(mailer.sent) != 2 || mailer.sent[0].To != "franco@example.com" {
+		t.Fatalf("mails %+v", mailer.sent)
+	}
+	if env, _ := callTool(t, sendTestMailHandler(svc, campaignLinksStub{}), map[string]any{"campaign_id": 9.0}); env.OK {
+		t.Fatal("una campaña que no existe tiene que dar error")
+	}
+	if env, _ := callTool(t, sendTestMailHandler(svc, campaignLinksStub{}), map[string]any{}); env.OK {
+		t.Fatal("sin campaign_id tiene que dar error")
+	}
+}
