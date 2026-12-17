@@ -3,6 +3,7 @@ package approvalweb
 import (
 	"context"
 	"errors"
+	"html/template"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,17 +18,22 @@ const (
 	PathCampaignApprove     = "/aprobar-campana"
 	PathCampaignStop        = "/frenar-campana"
 	PathCampaignUnsubscribe = "/baja-campana"
+	// PathCampaignTestUnsubscribe es la baja del mail de prueba (DECISIONES.md #63).
+	PathCampaignTestUnsubscribe = "/baja-prueba"
 )
 
 // Campaigns son los casos de uso del mail de campaña (lo implementa
 // *campaignapp.Service).
 type Campaigns interface {
 	Get(ctx context.Context, id int64) (mailcampaign.Campaign, error)
-	Approve(ctx context.Context, id int64, proof string) (mailcampaign.Campaign, error)
+	// Approve pide, además del código, la huella de la prueba que Franco
+	// marcó como vista (DECISIONES.md #63).
+	Approve(ctx context.Context, id int64, proof, seen string) (mailcampaign.Campaign, error)
 	Stop(ctx context.Context, id int64, proof string) (mailcampaign.Campaign, error)
 	Unsubscribe(ctx context.Context, recipientID int64) error
 	AudienceSize(ctx context.Context, c mailcampaign.Campaign) (int, error)
 	Preview(ctx context.Context, c mailcampaign.Campaign) ([]campaignapp.VersionPreview, error)
+	TestState(ctx context.Context, c mailcampaign.Campaign) (campaignapp.TestState, error)
 }
 
 // WithCampaigns agrega aprobar y frenar el mail de campaña, y su baja.
@@ -37,6 +43,7 @@ func WithCampaigns(svc Campaigns) Option {
 		mux.HandleFunc(PathCampaignApprove, h.campaignApprove)
 		mux.HandleFunc(PathCampaignStop, h.campaignStop)
 		mux.HandleFunc(PathCampaignUnsubscribe, h.campaignUnsubscribe)
+		mux.HandleFunc(PathCampaignTestUnsubscribe, h.campaignTestUnsubscribe)
 	}
 }
 
@@ -47,18 +54,41 @@ type campaignPage struct {
 	Open                        bool
 	StateText                   string
 	Token, Expires, Error       string
+	// Test es la prueba obligatoria; sólo en la página de aprobar.
+	Test *testView
 }
 
-type campaignAction func(ctx context.Context, id int64, proof string) (mailcampaign.Campaign, error)
+// testView es lo que la página dice de la prueba. Sin Ready no hay check ni
+// lugar para el código.
+type testView struct {
+	Ready       bool
+	Outdated    bool
+	Fingerprint string
+	SentAt      string
+}
+
+// campaignForm es lo que manda el formulario.
+type campaignForm struct {
+	Code string
+	Seen string // huella de la prueba marcada como vista
+}
+
+type campaignAction func(ctx context.Context, id int64, f campaignForm) (mailcampaign.Campaign, error)
 
 func (h *handler) campaignApprove(w http.ResponseWriter, r *http.Request) {
-	h.campaignPageFor(w, r, SubjectCampaignApprove, mailcampaign.StatusPending, h.campaigns.Approve,
+	approve := func(ctx context.Context, id int64, f campaignForm) (mailcampaign.Campaign, error) {
+		return h.campaigns.Approve(ctx, id, f.Code, f.Seen)
+	}
+	h.campaignPageFor(w, r, SubjectCampaignApprove, mailcampaign.StatusPending, approve,
 		"Mail de campaña: aprobar", "Aprobar y programar",
 		"Al aprobar se arma el grupo, se parte en dos mitades al azar y se crean los cupones en Tiendanube. Los mails salen solos los días y horas de arriba.")
 }
 
 func (h *handler) campaignStop(w http.ResponseWriter, r *http.Request) {
-	h.campaignPageFor(w, r, SubjectCampaignStop, mailcampaign.StatusSending, h.campaigns.Stop,
+	stop := func(ctx context.Context, id int64, f campaignForm) (mailcampaign.Campaign, error) {
+		return h.campaigns.Stop(ctx, id, f.Code)
+	}
+	h.campaignPageFor(w, r, SubjectCampaignStop, mailcampaign.StatusSending, stop,
 		"Mail de campaña: frenar", "Frenar",
 		"Si la frenás, no sale ningún mail más de esta campaña. Los cupones que ya salieron siguen valiendo hasta su fecha.")
 }
@@ -80,7 +110,7 @@ func (h *handler) campaignPageFor(w http.ResponseWriter, r *http.Request, want S
 	}
 	view := campaignView(c, token, link, openStatus)
 	view.Action, view.Title, view.Button, view.Note = campaignPathFor(want), title, button, note
-	if err := h.fillCampaignPage(r.Context(), c, &view); err != nil {
+	if err := h.fillCampaignPage(r.Context(), c, want == SubjectCampaignApprove, &view); err != nil {
 		h.failCampaign(w, err)
 		return
 	}
@@ -88,10 +118,18 @@ func (h *handler) campaignPageFor(w http.ResponseWriter, r *http.Request, want S
 		render(w, http.StatusOK, campaignTmpl, view)
 		return
 	}
-	done, err := act(r.Context(), link.ID, strings.TrimSpace(r.PostForm.Get("code")))
+	done, err := act(r.Context(), link.ID, campaignForm{Code: strings.TrimSpace(r.PostForm.Get("code")),
+		Seen: strings.TrimSpace(r.PostForm.Get("prueba"))})
 	if err != nil {
 		h.log.Warn("mail de campaña: pedido rechazado", "campana_id", link.ID, "accion", string(want), "error", err)
 		view.Error = campaignMessage(err)
+		if view.Test != nil && errors.Is(err, mailcampaign.ErrTestOutdated) {
+			// La campaña cambió mientras la página estaba abierta: el check viejo ya no sirve.
+			if ferr := h.fillTest(r.Context(), c, &view); ferr != nil {
+				h.failCampaign(w, ferr)
+				return
+			}
+		}
 		render(w, statusFor(err), campaignTmpl, view)
 		return
 	}
@@ -106,8 +144,8 @@ func (h *handler) campaignPageFor(w http.ResponseWriter, r *http.Request, want S
 }
 
 // fillCampaignPage agrega las vistas previas y, si está pendiente, cuántas
-// personas entrarían hoy.
-func (h *handler) fillCampaignPage(ctx context.Context, c mailcampaign.Campaign, view *campaignPage) error {
+// personas entrarían hoy y, en la página de aprobar, la prueba.
+func (h *handler) fillCampaignPage(ctx context.Context, c mailcampaign.Campaign, approving bool, view *campaignPage) error {
 	previews, err := h.campaigns.Preview(ctx, c)
 	if err != nil {
 		return err
@@ -115,6 +153,11 @@ func (h *handler) fillCampaignPage(ctx context.Context, c mailcampaign.Campaign,
 	view.Previews = previews
 	if c.Status != mailcampaign.StatusPending {
 		return nil
+	}
+	if approving {
+		if err := h.fillTest(ctx, c, view); err != nil {
+			return err
+		}
 	}
 	n, err := h.campaigns.AudienceSize(ctx, c)
 	switch {
@@ -151,6 +194,36 @@ func (h *handler) campaignUnsubscribe(w http.ResponseWriter, r *http.Request) {
 	render(w, http.StatusOK, doneTmpl, doneView{Title: "Listo", Message: "No te vamos a mandar más mails de Más Hats."})
 }
 
+// fillTest pone el estado de la prueba obligatoria: con prueba del
+// contenido de hoy, el check; si no, el aviso y sin lugar para el código.
+func (h *handler) fillTest(ctx context.Context, c mailcampaign.Campaign, view *campaignPage) error {
+	st, err := h.campaigns.TestState(ctx, c)
+	if err != nil {
+		return err
+	}
+	view.Test = &testView{Ready: st.Ready(), Outdated: st.Found && !st.Ready(), Fingerprint: st.Current,
+		SentAt: st.Last.CreatedAt.In(argentina).Format("02/01 15:04")}
+	return nil
+}
+
+// campaignTestUnsubscribe es la baja del mail de prueba: la misma página que
+// ve una clienta, pero confirmar no da de baja a nadie.
+func (h *handler) campaignTestUnsubscribe(w http.ResponseWriter, r *http.Request) {
+	token, ok := h.readToken(w, r)
+	if !ok {
+		return
+	}
+	if _, ok := h.verify(w, token, SubjectCampaignTestUnsubscribe); !ok {
+		return
+	}
+	if r.Method == http.MethodGet {
+		render(w, http.StatusOK, campaignTestUnsubscribeTmpl, token)
+		return
+	}
+	render(w, http.StatusOK, doneTmpl, doneView{Title: "Era una prueba",
+		Message: "No se dio de baja a nadie. En el mail real, este botón da de baja a la persona."})
+}
+
 func (h *handler) failCampaign(w http.ResponseWriter, err error) {
 	if domain.KindOf(err) == domain.KindNotFound {
 		renderError(w, http.StatusNotFound, "No existe.")
@@ -162,7 +235,8 @@ func (h *handler) failCampaign(w http.ResponseWriter, err error) {
 
 func campaignMessage(err error) string {
 	for _, known := range []error{mailcampaign.ErrNotPending, mailcampaign.ErrApprovalExpired, mailcampaign.ErrNotSending,
-		mailcampaign.ErrNoRecipients, mailcampaign.ErrOutOfStock, mailcampaign.ErrInvalid} {
+		mailcampaign.ErrNoRecipients, mailcampaign.ErrOutOfStock, mailcampaign.ErrInvalid,
+		mailcampaign.ErrTestMissing, mailcampaign.ErrTestOutdated, mailcampaign.ErrTestNotChecked} {
 		if errors.Is(err, known) {
 			return err.Error()
 		}
@@ -265,8 +339,13 @@ var (
 <p class="note">Asunto: <strong>{{.Subject}}</strong> (así le llega a una clienta de ejemplo; cada persona ve su nombre)</p>
 <div style="border:1px solid #8886;border-radius:.5rem;overflow:hidden;margin:.5rem 0 1rem">{{.Body}}</div>
 {{end}}
-{{if .Open}}<form method="post" action="{{.Action}}">
+{{if and .Open .Test (not .Test.Ready)}}<h2>Prueba obligatoria</h2>
+{{if .Test.Outdated}}<p class="err">La campaña cambió desde la prueba del {{.Test.SentAt}} (por ejemplo, un producto cambió de precio, de foto o de stock). Pedile a Duet otra prueba con send_test_mail antes de aprobar.</p>
+{{else}}<p class="err">Antes de aprobar, la campaña tiene que llegarte a tu mail: pedile a Duet que mande la prueba con send_test_mail y volvé a abrir este link.</p>{{end}}
+{{else if .Open}}<form method="post" action="{{.Action}}">
 <input type="hidden" name="t" value="{{.Token}}">
+{{with .Test}}<h2>Prueba obligatoria</h2>
+<p><label><input type="checkbox" name="prueba" value="{{.Fingerprint}}" required> Recibí en mi mail la prueba del {{.SentAt}}, la abrí y está bien.</label></p>{{end}}
 <label for="code">Código de Google Authenticator</label>
 <input class="code" id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus>
 <button type="submit">{{.Button}}</button></form>
@@ -274,11 +353,18 @@ var (
 {{else}}<p>Esta campaña {{.StateText}}.</p>{{end}}
 </body></html>`)
 
-	campaignUnsubscribeTmpl = mustTemplate(`{{template "head" "Darse de baja"}}
+	campaignTestUnsubscribeTmpl = campaignUnsubscribeTmplFor(PathCampaignTestUnsubscribe)
+	campaignUnsubscribeTmpl     = campaignUnsubscribeTmplFor(PathCampaignUnsubscribe)
+)
+
+// campaignUnsubscribeTmplFor es la página de baja; la prueba usa la misma
+// con otra acción, así se ve igual que la real.
+func campaignUnsubscribeTmplFor(action string) *template.Template {
+	return mustTemplate(`{{template "head" "Darse de baja"}}
 <h1>Darse de baja</h1>
 <p>Si confirmás, Más Hats no te va a mandar más mails.</p>
-<form method="post" action="` + PathCampaignUnsubscribe + `">
+<form method="post" action="` + action + `">
 <input type="hidden" name="t" value="{{.}}">
 <button type="submit">Confirmar la baja</button></form>
 </body></html>`)
-)
+}

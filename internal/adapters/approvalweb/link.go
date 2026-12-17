@@ -45,6 +45,9 @@ const (
 	SubjectCampaignStop Subject = "frenar-campana"
 	// SubjectCampaignUnsubscribe da de baja a quien recibió un mail de campaña.
 	SubjectCampaignUnsubscribe Subject = "baja-campana"
+	// SubjectCampaignTestUnsubscribe es el link de baja del mail de prueba:
+	// muestra la misma página pero no da de baja a nadie.
+	SubjectCampaignTestUnsubscribe Subject = "baja-prueba"
 )
 
 const (
@@ -160,7 +163,7 @@ func validSubjectID(s Subject, id int64) bool {
 	switch s {
 	case SubjectRecommendation, SubjectRecoveryEmail, SubjectUnsubscribe, SubjectCreativeDeletion, SubjectRecoveryBatch,
 		SubjectPurchaseTemplate, SubjectPurchaseStop, SubjectPurchaseUnsubscribe,
-		SubjectCampaignApprove, SubjectCampaignStop, SubjectCampaignUnsubscribe:
+		SubjectCampaignApprove, SubjectCampaignStop, SubjectCampaignUnsubscribe, SubjectCampaignTestUnsubscribe:
 		return id > 0
 	case SubjectDailyCap, SubjectUpload:
 		return id == 0

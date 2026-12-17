@@ -90,3 +90,10 @@ func (l Links) build(path string, s Subject, id int64) (string, time.Time) {
 	token, expires := l.signer.Sign(s, id)
 	return l.base + path + "?t=" + url.QueryEscape(token), expires
 }
+
+// CampaignTestUnsubscribe es el link de baja del mail de prueba de una
+// campaña: se ve igual pero no da de baja a nadie.
+func (l Links) CampaignTestUnsubscribe(testID int64) string {
+	token, _ := l.signer.SignFor(SubjectCampaignTestUnsubscribe, testID, unsubscribeLinkTTL)
+	return l.base + PathCampaignTestUnsubscribe + "?t=" + url.QueryEscape(token)
+}

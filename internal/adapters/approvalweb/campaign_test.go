@@ -21,6 +21,7 @@ import (
 type fakeCampaigns struct {
 	c        mailcampaign.Campaign
 	audience int
+	test     campaignapp.TestState
 	approved []int64
 	stopped  []int64
 	unsubbed []int64
@@ -33,7 +34,10 @@ func (f *fakeCampaigns) Get(_ context.Context, id int64) (mailcampaign.Campaign,
 	return f.c, nil
 }
 
-func (f *fakeCampaigns) Approve(_ context.Context, id int64, proof string) (mailcampaign.Campaign, error) {
+func (f *fakeCampaigns) Approve(_ context.Context, id int64, proof, seen string) (mailcampaign.Campaign, error) {
+	if err := mailcampaign.CheckTest(f.test.Last, f.test.Found, f.test.Current, seen); err != nil {
+		return mailcampaign.Campaign{}, domain.NewError(domain.KindInvalidInput, "fake", err)
+	}
 	if proof != goodCode {
 		return mailcampaign.Campaign{}, fmt.Errorf("%w: código incorrecto o vencido", registryapp.ErrApprovalUnverified)
 	}
@@ -52,6 +56,10 @@ func (f *fakeCampaigns) Stop(_ context.Context, id int64, proof string) (mailcam
 func (f *fakeCampaigns) Unsubscribe(_ context.Context, id int64) error {
 	f.unsubbed = append(f.unsubbed, id)
 	return nil
+}
+
+func (f *fakeCampaigns) TestState(context.Context, mailcampaign.Campaign) (campaignapp.TestState, error) {
+	return f.test, nil
 }
 
 func (f *fakeCampaigns) AudienceSize(context.Context, mailcampaign.Campaign) (int, error) {
@@ -90,8 +98,14 @@ func pendingCampaign() mailcampaign.Campaign {
 		DailyLimit: 70, CouponValidDays: 3, Status: mailcampaign.StatusPending, CreatedAt: testNow}
 }
 
+// testedCampaign tiene una prueba del contenido de hoy.
+func testedCampaign() campaignapp.TestState {
+	return campaignapp.TestState{Current: "huella-hoy", Found: true,
+		Last: mailcampaign.TestMail{Fingerprint: "huella-hoy", Status: mailcampaign.TestSent, CreatedAt: testNow}}
+}
+
 func TestCampaignApprovePage(t *testing.T) {
-	f := &fakeCampaigns{c: pendingCampaign(), audience: 209}
+	f := &fakeCampaigns{c: pendingCampaign(), audience: 209, test: testedCampaign()}
 	h, links := newCampaignHandler(t, f)
 	link, _ := links.CampaignApprove(9)
 
@@ -106,7 +120,7 @@ func TestCampaignApprovePage(t *testing.T) {
 	if bad := post(h, PathCampaignApprove, url.Values{"t": {tokenOf(t, link)}, "code": {"000000"}}, nil); bad.Code == http.StatusOK || len(f.approved) != 0 {
 		t.Fatalf("código malo: %d %v", bad.Code, f.approved)
 	}
-	ok := post(h, PathCampaignApprove, url.Values{"t": {tokenOf(t, link)}, "code": {goodCode}}, nil)
+	ok := post(h, PathCampaignApprove, url.Values{"t": {tokenOf(t, link)}, "code": {goodCode}, "prueba": {"huella-hoy"}}, nil)
 	if ok.Code != http.StatusOK || len(f.approved) != 1 || !strings.Contains(ok.Body.String(), "Quedaron 209 personas") {
 		t.Fatalf("aprobar: %d %v %s", ok.Code, f.approved, ok.Body.String())
 	}
@@ -157,5 +171,72 @@ func TestCampaignUnsubscribe(t *testing.T) {
 	}
 	if rr := post(h, PathCampaignUnsubscribe, url.Values{"t": {tokenOf(t, links.PurchaseUnsubscribe(31))}}, nil); rr.Code != http.StatusNotFound {
 		t.Fatalf("link de otra baja: %d", rr.Code)
+	}
+}
+
+func TestCampaignApprovePage_NeedsTheTestMail(t *testing.T) {
+	link := func(t *testing.T, f *fakeCampaigns) (http.Handler, string) {
+		h, links := newCampaignHandler(t, f)
+		l, _ := links.CampaignApprove(9)
+		return h, l
+	}
+	t.Run("sin prueba no hay dónde poner el código", func(t *testing.T) {
+		f := &fakeCampaigns{c: pendingCampaign(), audience: 209}
+		h, l := link(t, f)
+		body := get(h, strings.TrimPrefix(l, "https://mcp.example")).Body.String()
+		if strings.Contains(body, `name="code"`) || !strings.Contains(body, "send_test_mail") {
+			t.Fatalf("sin prueba la página no pide el código: %s", body)
+		}
+		rr := post(h, PathCampaignApprove, url.Values{"t": {tokenOf(t, l)}, "code": {goodCode}}, nil)
+		if len(f.approved) != 0 || !strings.Contains(rr.Body.String(), "falta la prueba") {
+			t.Fatalf("aprobó sin prueba: %v %s", f.approved, rr.Body.String())
+		}
+	})
+	t.Run("con prueba pide el check y el código", func(t *testing.T) {
+		f := &fakeCampaigns{c: pendingCampaign(), audience: 209, test: testedCampaign()}
+		h, l := link(t, f)
+		body := get(h, strings.TrimPrefix(l, "https://mcp.example")).Body.String()
+		for _, want := range []string{`type="checkbox"`, `name="prueba"`, `value="huella-hoy"`, "required", `name="code"`, "12/12 19:00"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("falta %q en la página", want)
+			}
+		}
+		rr := post(h, PathCampaignApprove, url.Values{"t": {tokenOf(t, l)}, "code": {goodCode}}, nil)
+		if len(f.approved) != 0 || !strings.Contains(rr.Body.String(), "marcá que recibiste la prueba") {
+			t.Fatalf("aprobó sin el check: %v %s", f.approved, rr.Body.String())
+		}
+	})
+	t.Run("si la campaña cambió, el check se borra", func(t *testing.T) {
+		st := testedCampaign()
+		st.Current = "huella-nueva"
+		f := &fakeCampaigns{c: pendingCampaign(), audience: 209, test: st}
+		h, l := link(t, f)
+		body := get(h, strings.TrimPrefix(l, "https://mcp.example")).Body.String()
+		if strings.Contains(body, `name="prueba"`) || strings.Contains(body, `name="code"`) || !strings.Contains(body, "cambió") {
+			t.Fatalf("con la prueba vieja no hay check: %s", body)
+		}
+		rr := post(h, PathCampaignApprove, url.Values{"t": {tokenOf(t, l)}, "code": {goodCode}, "prueba": {"huella-hoy"}}, nil)
+		if len(f.approved) != 0 || strings.Contains(rr.Body.String(), `name="prueba"`) || strings.Contains(rr.Body.String(), "Programada") {
+			t.Fatalf("aprobó o volvió a mostrar el check viejo: %v %s", f.approved, rr.Body.String())
+		}
+	})
+}
+
+func TestCampaignTestUnsubscribeDoesNotUnsubscribe(t *testing.T) {
+	f := &fakeCampaigns{c: pendingCampaign()}
+	h, links := newCampaignHandler(t, f)
+	link := links.CampaignTestUnsubscribe(4)
+	if !strings.Contains(link, PathCampaignTestUnsubscribe) {
+		t.Fatalf("link %s", link)
+	}
+	if rr := get(h, strings.TrimPrefix(link, "https://mcp.example")); rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "Confirmar la baja") {
+		t.Fatalf("GET: %d %s", rr.Code, rr.Body.String())
+	}
+	rr := post(h, PathCampaignTestUnsubscribe, url.Values{"t": {tokenOf(t, link)}}, nil)
+	if rr.Code != http.StatusOK || len(f.unsubbed) != 0 || !strings.Contains(rr.Body.String(), "prueba") {
+		t.Fatalf("POST: %d %v %s", rr.Code, f.unsubbed, rr.Body.String())
+	}
+	if rr := post(h, PathCampaignUnsubscribe, url.Values{"t": {tokenOf(t, link)}}, nil); rr.Code != http.StatusNotFound || len(f.unsubbed) != 0 {
+		t.Fatalf("el link de la prueba no sirve para la baja real: %d", rr.Code)
 	}
 }

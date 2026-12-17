@@ -30,7 +30,7 @@ const (
 func Paths() []string {
 	return []string{PathApprove, PathDailyCap, PathRecoveryEmail, PathUnsubscribe, PathCreativeDeletion,
 		PathUpload, PathRecoveryBatch, PathPurchaseTemplate, PathPurchaseStop, PathPurchaseUnsubscribe,
-		PathCampaignApprove, PathCampaignStop, PathCampaignUnsubscribe}
+		PathCampaignApprove, PathCampaignStop, PathCampaignUnsubscribe, PathCampaignTestUnsubscribe}
 }
 
 // Registry son los casos de uso que usa la página (lo implementa
