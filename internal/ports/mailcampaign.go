@@ -52,4 +52,14 @@ type MailCampaignStore interface {
 	CampaignStats(ctx context.Context, id int64) ([]mailcampaign.VersionStats, error)
 	// CampaignSent son las personas a las que ya les salió el mail.
 	CampaignSent(ctx context.Context, id int64) ([]mailcampaign.Recipient, error)
+
+	// ReserveCampaignTest guarda la prueba como "sending" si sus mails
+	// entran en el tope del día (mails de campaña y otras pruebas desde
+	// since). false si no entran. Usa el mismo bloqueo que
+	// ClaimCampaignRecipient, así no se pasan aunque corran juntos.
+	ReserveCampaignTest(ctx context.Context, t mailcampaign.TestMail, since time.Time, dailyCap int) (mailcampaign.TestMail, bool, error)
+	// FinishCampaignTest guarda cómo terminó la prueba, sólo si seguía "sending".
+	FinishCampaignTest(ctx context.Context, t mailcampaign.TestMail) error
+	// LatestCampaignTest es la última prueba de la campaña que salió entera.
+	LatestCampaignTest(ctx context.Context, campaignID int64) (mailcampaign.TestMail, bool, error)
 }

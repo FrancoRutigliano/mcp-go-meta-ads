@@ -33,7 +33,9 @@ func (s *Store) ClaimCampaignRecipient(ctx context.Context, c mailcampaign.Claim
    ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
  AND EXISTS (SELECT 1 FROM mail_campaigns WHERE id = $1 AND status = 'sending')
  AND (SELECT count(*) FROM mail_campaign_recipients
-   WHERE claimed_at >= $4 AND status IN ('sending','sent','uncertain','failed')) < $6
+   WHERE claimed_at >= $4 AND status IN ('sending','sent','uncertain','failed'))
+   + (SELECT COALESCE(sum(mails), 0) FROM mail_campaign_tests
+   WHERE created_at >= $4 AND status IN ('sending','sent','failed')) < $6
  AND (SELECT count(*) FROM mail_campaign_recipients
    WHERE campaign_id = $1 AND version = $2 AND claimed_at >= $4 AND status IN ('sending','sent','uncertain','failed')) < $5
  RETURNING `+campaignRecipientColumns, c.CampaignID, c.Label, c.At, c.Since, c.VersionQuota, c.DailyCap)
@@ -96,10 +98,10 @@ func (s *Store) GetCampaignRecipient(ctx context.Context, id int64) (mailcampaig
 }
 
 // CountCampaignAttemptsSince son los mails de campaña tomados desde since,
-// salieran o no se sepa.
+// salieran o no se sepa, más los de prueba (DECISIONES.md #63).
 func (s *Store) CountCampaignAttemptsSince(ctx context.Context, since time.Time) (int, error) {
-	return s.countInt(ctx, "postgres.CountCampaignAttemptsSince", `SELECT count(*) FROM mail_campaign_recipients
- WHERE claimed_at >= $1 AND status IN ('sending','sent','uncertain','failed')`, since)
+	return s.countInt(ctx, "postgres.CountCampaignAttemptsSince", `SELECT (SELECT count(*) FROM mail_campaign_recipients
+ WHERE claimed_at >= $1 AND status IN ('sending','sent','uncertain','failed')) + `+campaignTestMailsSince, since)
 }
 
 // CountVersionAttemptsSince son los de una mitad tomados desde since.
