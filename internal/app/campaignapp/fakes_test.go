@@ -30,6 +30,7 @@ type fakeStore struct {
 	startErrAfter error
 	// stopConflict hace que frenar devuelva conflicto (ya la frenaron).
 	stopConflict bool
+	tests        []mailcampaign.TestMail
 }
 
 func newFakeStore() *fakeStore { return &fakeStore{campaigns: map[int64]mailcampaign.Campaign{}} }
@@ -199,7 +200,56 @@ func (f *fakeStore) attempts(match func(mailcampaign.Recipient) bool, since time
 }
 
 func (f *fakeStore) CountCampaignAttemptsSince(_ context.Context, since time.Time) (int, error) {
-	return f.attempts(func(mailcampaign.Recipient) bool { return true }, since), nil
+	n := f.attempts(func(mailcampaign.Recipient) bool { return true }, since)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return n + f.testMailsSince(since), nil
+}
+
+// testMailsSince son los mails de prueba desde since (con f.mu tomado).
+func (f *fakeStore) testMailsSince(since time.Time) int {
+	n := 0
+	for _, t := range f.tests {
+		if !t.CreatedAt.Before(since) {
+			n += t.Mails
+		}
+	}
+	return n
+}
+
+func (f *fakeStore) ReserveCampaignTest(_ context.Context, t mailcampaign.TestMail, since time.Time, dailyCap int) (mailcampaign.TestMail, bool, error) {
+	used := f.attempts(func(mailcampaign.Recipient) bool { return true }, since)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if used+f.testMailsSince(since)+t.Mails > dailyCap {
+		return mailcampaign.TestMail{}, false, nil
+	}
+	t.ID = int64(len(f.tests) + 1)
+	f.tests = append(f.tests, t)
+	return t, true, nil
+}
+
+func (f *fakeStore) FinishCampaignTest(_ context.Context, t mailcampaign.TestMail) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i, got := range f.tests {
+		if got.ID == t.ID && got.Status == mailcampaign.TestSending {
+			f.tests[i] = t
+			return nil
+		}
+	}
+	return registry.ErrConflict
+}
+
+func (f *fakeStore) LatestCampaignTest(_ context.Context, id int64) (mailcampaign.TestMail, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := len(f.tests) - 1; i >= 0; i-- {
+		if t := f.tests[i]; t.CampaignID == id && t.Status == mailcampaign.TestSent {
+			return t, true, nil
+		}
+	}
+	return mailcampaign.TestMail{}, false, nil
 }
 
 func (f *fakeStore) CountVersionAttemptsSince(_ context.Context, id int64, label string, since time.Time) (int, error) {
@@ -349,4 +399,8 @@ type fakeLinks struct{}
 
 func (fakeLinks) CampaignUnsubscribe(id int64) string {
 	return "https://srv/baja-campana?t=" + strconv.FormatInt(id, 10)
+}
+
+func (fakeLinks) CampaignTestUnsubscribe(id int64) string {
+	return "https://srv/baja-prueba?t=" + strconv.FormatInt(id, 10)
 }

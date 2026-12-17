@@ -56,9 +56,11 @@ type Unsubscribes interface {
 	Unsubscribe(ctx context.Context, address string, at time.Time) error
 }
 
-// Links arma el link de baja de cada mail.
+// Links arma el link de baja de cada mail y el de la prueba, que no da de
+// baja a nadie.
 type Links interface {
 	CampaignUnsubscribe(recipientID int64) string
+	CampaignTestUnsubscribe(testID int64) string
 }
 
 // Deps son las piezas del servicio.
@@ -81,6 +83,9 @@ type Config struct {
 	StoreURL     string
 	AllowedHosts []string // adonde pueden llevar el botón y los productos
 	Pace         time.Duration
+	// TestRecipients son los mails de confianza de Franco para la prueba
+	// obligatoria (TEST_MAIL_RECIPIENTS). Vacío = no se puede aprobar.
+	TestRecipients []string
 }
 
 // Service es el mail de campaña.
@@ -172,8 +177,10 @@ func (s *Service) List(ctx context.Context, limit int) ([]mailcampaign.Campaign,
 }
 
 // Approve verifica el código de Franco y arranca la campaña: congela el
-// grupo, lo parte en mitades al azar y crea los cupones.
-func (s *Service) Approve(ctx context.Context, id int64, proof string) (mailcampaign.Campaign, error) {
+// grupo, lo parte en mitades al azar y crea los cupones. seen es la huella
+// de la prueba que Franco marcó como vista: sin una prueba del contenido de
+// hoy, marcada, no se pide el código (DECISIONES.md #63).
+func (s *Service) Approve(ctx context.Context, id int64, proof, seen string) (mailcampaign.Campaign, error) {
 	const op = "campaignapp.Approve"
 	c, err := s.Get(ctx, id)
 	if err != nil {
@@ -188,12 +195,17 @@ func (s *Service) Approve(ctx context.Context, id int64, proof string) (mailcamp
 		return c, invalid(op, fmt.Errorf("%w: la fecha de inicio (%s) ya pasó; pedile a Duet que la proponga de nuevo",
 			mailcampaign.ErrInvalid, c.StartDate.Format("02/01")))
 	}
-	// Stock y grupo antes del código: si no se puede aprobar, el código no se gasta.
-	if _, err := s.sellableProducts(ctx, c); err != nil {
+	// Stock, grupo y prueba antes del código: si no se puede aprobar, el
+	// código no se gasta.
+	cards, err := s.sellableProducts(ctx, c)
+	if err != nil {
 		return c, err
 	}
 	audience, err := s.audience(ctx, c)
 	if err != nil {
+		return c, err
+	}
+	if err := s.checkTest(ctx, c, cards, seen); err != nil {
 		return c, err
 	}
 	identity, err := s.verify(ctx, ActionApproveMailCampaign, id, proof)

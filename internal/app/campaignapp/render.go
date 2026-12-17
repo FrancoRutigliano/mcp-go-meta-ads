@@ -55,12 +55,18 @@ type couponView struct {
 // render arma el mail de la versión v para r, con los productos que hoy
 // tienen stock y los links marcados con la campaña y la mitad.
 func (s *Service) render(c mailcampaign.Campaign, v mailcampaign.Version, cards []ProductCard, r mailcampaign.Recipient) (Message, error) {
+	return s.renderFor(c, v, cards, r.FirstName, s.unsubscribeURL(r))
+}
+
+// renderFor arma el mail con un nombre y un link de baja dados (la prueba
+// usa el nombre de ejemplo y su propio link de baja).
+func (s *Service) renderFor(c mailcampaign.Campaign, v mailcampaign.Version, cards []ProductCard, firstName, unsubscribeURL string) (Message, error) {
 	until := previewUntil
 	if c.CouponEnd != nil {
 		until = c.CouponEnd.Format("02/01")
 	}
-	view := s.view(c, v, cards, r.FirstName, until)
-	view.UnsubscribeURL = s.unsubscribeURL(r)
+	view := s.view(c, v, cards, firstName, until)
+	view.UnsubscribeURL = unsubscribeURL
 	var content, full bytes.Buffer
 	if err := mailTmpl.ExecuteTemplate(&content, "content", view); err != nil {
 		return Message{}, fmt.Errorf("armar el mail de campaña: %w", err)

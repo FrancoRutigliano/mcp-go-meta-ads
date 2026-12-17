@@ -34,7 +34,7 @@ func newEnv(t *testing.T) *env {
 		coupons: &fakeCoupons{}, orders: &fakeOrders{}, unsubs: &fakeUnsubs{out: map[string]bool{}}, mailer: &fakeMailer{},
 		verifier: &fakeVerifier{identity: "franco"}, now: time.Date(2026, 12, 17, 15, 0, 0, 0, art)}
 	e.svc = New(Deps{Store: e.store, Products: e.products, Coupons: e.coupons, Orders: e.orders, Unsubs: e.unsubs,
-		Mailer: e.mailer, Verifier: e.verifier, Links: fakeLinks{}}, Config{DailyCap: 90}, art, func() time.Time { return e.now })
+		Mailer: e.mailer, Verifier: e.verifier, Links: fakeLinks{}}, Config{DailyCap: 90, TestRecipients: []string{"franco@x.com"}}, art, func() time.Time { return e.now })
 	e.svc.sleep = func(context.Context, time.Duration) error { return nil }
 	e.svc.perm = func(n int) []int {
 		p := make([]int, n)
@@ -84,7 +84,7 @@ func (e *env) propose(t *testing.T, d mailcampaign.Draft) Proposal {
 func (e *env) approve(t *testing.T, d mailcampaign.Draft) mailcampaign.Campaign {
 	t.Helper()
 	p := e.propose(t, d)
-	c, err := e.svc.Approve(context.Background(), p.Campaign.ID, "123456")
+	c, err := e.svc.Approve(context.Background(), p.Campaign.ID, "123456", e.tested(t, p.Campaign.ID))
 	if err != nil {
 		t.Fatalf("Approve: %v", err)
 	}
@@ -153,7 +153,7 @@ func TestApproveSplitsAndCreatesCoupons(t *testing.T) {
 	if a != 3 || b != 3 || e.verifier.got[0].Action != ActionApproveMailCampaign {
 		t.Fatalf("mitades %d/%d, acción %+v", a, b, e.verifier.got)
 	}
-	if _, err := e.svc.Approve(context.Background(), c.ID, "123456"); domain.KindOf(err) != domain.KindInvalidInput {
+	if _, err := e.svc.Approve(context.Background(), c.ID, "123456", ""); domain.KindOf(err) != domain.KindInvalidInput {
 		t.Fatalf("aprobar dos veces: %v", err)
 	}
 }
@@ -163,7 +163,7 @@ func TestApproveFailures(t *testing.T) {
 		e := newEnv(t)
 		p := e.propose(t, offerDraft())
 		e.verifier.err = errors.New("código incorrecto")
-		if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "000000"); err == nil {
+		if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "000000", e.tested(t, p.Campaign.ID)); err == nil {
 			t.Fatal("aprobó con un código malo")
 		}
 		if len(e.coupons.created) != 0 || len(e.store.recipients) != 0 {
@@ -174,7 +174,7 @@ func TestApproveFailures(t *testing.T) {
 		e := newEnv(t)
 		p := e.propose(t, offerDraft())
 		e.now = e.now.Add(mailcampaign.ApprovalTTL)
-		if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1"); !errors.Is(err, mailcampaign.ErrApprovalExpired) {
+		if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1", ""); !errors.Is(err, mailcampaign.ErrApprovalExpired) {
 			t.Fatalf("vencida: %v", err)
 		}
 	})
@@ -182,7 +182,7 @@ func TestApproveFailures(t *testing.T) {
 		e := newEnv(t)
 		p := e.propose(t, offerDraft())
 		e.store.startErr = errors.New("base caída")
-		if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1"); err == nil {
+		if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1", e.tested(t, p.Campaign.ID)); err == nil {
 			t.Fatal("tenía que fallar")
 		}
 		if len(e.coupons.deleted) != 1 || e.coupons.deleted[0] != 101 {
@@ -193,7 +193,7 @@ func TestApproveFailures(t *testing.T) {
 		e := newEnv(t)
 		p := e.propose(t, subjectDraft())
 		e.products.products[1] = product(1, 0)
-		if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1"); !errors.Is(err, mailcampaign.ErrOutOfStock) {
+		if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1", ""); !errors.Is(err, mailcampaign.ErrOutOfStock) {
 			t.Fatalf("sin stock: %v", err)
 		}
 	})
@@ -201,7 +201,7 @@ func TestApproveFailures(t *testing.T) {
 		e := newEnv(t)
 		p := e.propose(t, offerDraft())
 		e.coupons.err = recovery.ErrCouponCodeRejected
-		if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1"); !errors.Is(err, recovery.ErrCouponCodeRejected) {
+		if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1", e.tested(t, p.Campaign.ID)); !errors.Is(err, recovery.ErrCouponCodeRejected) {
 			t.Fatalf("cupón rechazado: %v", err)
 		}
 		if got, _ := e.svc.Get(context.Background(), p.Campaign.ID); got.Status != mailcampaign.StatusPending {
@@ -368,7 +368,7 @@ func TestApproveChecksBeforeSpendingTheCode(t *testing.T) {
 	d.StartDate = time.Date(2026, 12, 17, 0, 0, 0, 0, art)
 	p := e.propose(t, d)
 	e.store.audience = nil
-	if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1"); !errors.Is(err, mailcampaign.ErrNoRecipients) {
+	if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1", ""); !errors.Is(err, mailcampaign.ErrNoRecipients) {
 		t.Fatalf("grupo vacío: %v", err)
 	}
 	if len(e.verifier.got) != 0 {
@@ -376,7 +376,7 @@ func TestApproveChecksBeforeSpendingTheCode(t *testing.T) {
 	}
 	e.store.audience = []mailcampaign.Recipient{{CustomerID: 1, Email: "c1@x.com"}}
 	e.now = time.Date(2026, 12, 18, 9, 0, 0, 0, art) // la campaña arrancaba el 17
-	if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1"); !errors.Is(err, mailcampaign.ErrInvalid) {
+	if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1", ""); !errors.Is(err, mailcampaign.ErrInvalid) {
 		t.Fatalf("inicio pasado: %v", err)
 	}
 }
@@ -385,7 +385,7 @@ func TestApproveKeepsCouponsWhenTheSaveLanded(t *testing.T) {
 	e := newEnv(t)
 	p := e.propose(t, offerDraft())
 	e.store.startErrAfter = errors.New("se cortó la conexión")
-	if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1"); err != nil {
+	if _, err := e.svc.Approve(context.Background(), p.Campaign.ID, "1", e.tested(t, p.Campaign.ID)); err != nil {
 		t.Fatalf("guardó bien: %v", err)
 	}
 	if len(e.coupons.deleted) != 0 {
