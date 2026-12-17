@@ -1,0 +1,161 @@
+package approvalweb
+
+import (
+	"context"
+	"fmt"
+	"html/template"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mashats/meta-ads-manager/internal/app/campaignapp"
+	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
+	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
+)
+
+type fakeCampaigns struct {
+	c        mailcampaign.Campaign
+	audience int
+	approved []int64
+	stopped  []int64
+	unsubbed []int64
+}
+
+func (f *fakeCampaigns) Get(_ context.Context, id int64) (mailcampaign.Campaign, error) {
+	if id != f.c.ID {
+		return mailcampaign.Campaign{}, domain.NewError(domain.KindNotFound, "fake", fmt.Errorf("no existe %d", id))
+	}
+	return f.c, nil
+}
+
+func (f *fakeCampaigns) Approve(_ context.Context, id int64, proof string) (mailcampaign.Campaign, error) {
+	if proof != goodCode {
+		return mailcampaign.Campaign{}, fmt.Errorf("%w: código incorrecto o vencido", registryapp.ErrApprovalUnverified)
+	}
+	f.approved = append(f.approved, id)
+	return f.c.Approved("franco", testNow, f.c.Versions, nil, f.audience), nil
+}
+
+func (f *fakeCampaigns) Stop(_ context.Context, id int64, proof string) (mailcampaign.Campaign, error) {
+	if proof != goodCode {
+		return mailcampaign.Campaign{}, fmt.Errorf("%w: código incorrecto o vencido", registryapp.ErrApprovalUnverified)
+	}
+	f.stopped = append(f.stopped, id)
+	return f.c.Stopped("franco", "la frenó Franco", testNow), nil
+}
+
+func (f *fakeCampaigns) Unsubscribe(_ context.Context, id int64) error {
+	f.unsubbed = append(f.unsubbed, id)
+	return nil
+}
+
+func (f *fakeCampaigns) AudienceSize(context.Context, mailcampaign.Campaign) (int, error) {
+	if f.audience == 0 {
+		return 0, domain.NewError(domain.KindInvalidInput, "fake", mailcampaign.ErrNoRecipients)
+	}
+	return f.audience, nil
+}
+
+func (f *fakeCampaigns) Preview(_ context.Context, c mailcampaign.Campaign) ([]campaignapp.VersionPreview, error) {
+	out := make([]campaignapp.VersionPreview, len(c.Versions))
+	for i, v := range c.Versions {
+		out[i] = campaignapp.VersionPreview{Label: v.Label, Subject: v.Subject,
+			Body: template.HTML(`<div>` + template.HTMLEscapeString(v.Body) + `</div>`)} //nolint:gosec
+	}
+	return out, nil
+}
+
+func newCampaignHandler(t *testing.T, f *fakeCampaigns) (http.Handler, Links) {
+	t.Helper()
+	signer := newTestSigner(t, testNow)
+	h := NewHandler(signer, &fakeRegistry{}, "https://mcp.example", slog.New(slog.NewTextHandler(io.Discard, nil)), WithCampaigns(f))
+	return h, NewLinks("https://mcp.example", signer)
+}
+
+func pendingCampaign() mailcampaign.Campaign {
+	year := 365
+	return mailcampaign.Campaign{ID: 9, Name: "Semana 1", Variable: mailcampaign.VarOffer,
+		Segment: mailcampaign.Segment{BoughtWithinDays: &year},
+		Versions: []mailcampaign.Version{
+			{Label: "A", Subject: "Verano <3", Body: "Hola <b>", SendHour: 10},
+			{Label: "B", Subject: "Verano <3", Body: "Hola <b>", SendHour: 10,
+				Offer: mailcampaign.Offer{Kind: mailcampaign.OfferFreeShipping, Code: "ENVIOB"}},
+		},
+		StartDate: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC), SkipDates: []time.Time{time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)},
+		DailyLimit: 70, CouponValidDays: 3, Status: mailcampaign.StatusPending, CreatedAt: testNow}
+}
+
+func TestCampaignApprovePage(t *testing.T) {
+	f := &fakeCampaigns{c: pendingCampaign(), audience: 209}
+	h, links := newCampaignHandler(t, f)
+	link, _ := links.CampaignApprove(9)
+
+	body := get(h, strings.TrimPrefix(link, "https://mcp.example")).Body.String()
+	for _, want := range []string{"Semana 1", "la oferta", "últimos 365 días", "35 por versión", "21/12/2026", "no sale el 25/12",
+		"envío gratis (el más barato) con el código ENVIOB", "209 (el número final", "Versión A", "Versión B", "Verano &lt;3", "Hola &lt;b&gt;",
+		"Aprobar y programar"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("falta %q en la página", want)
+		}
+	}
+	if bad := post(h, PathCampaignApprove, url.Values{"t": {tokenOf(t, link)}, "code": {"000000"}}, nil); bad.Code == http.StatusOK || len(f.approved) != 0 {
+		t.Fatalf("código malo: %d %v", bad.Code, f.approved)
+	}
+	ok := post(h, PathCampaignApprove, url.Values{"t": {tokenOf(t, link)}, "code": {goodCode}}, nil)
+	if ok.Code != http.StatusOK || len(f.approved) != 1 || !strings.Contains(ok.Body.String(), "Quedaron 209 personas") {
+		t.Fatalf("aprobar: %d %v %s", ok.Code, f.approved, ok.Body.String())
+	}
+}
+
+func TestCampaignApprovePage_EmptyGroupIsShown(t *testing.T) {
+	f := &fakeCampaigns{c: pendingCampaign()}
+	h, links := newCampaignHandler(t, f)
+	link, _ := links.CampaignApprove(9)
+	if rr := get(h, strings.TrimPrefix(link, "https://mcp.example")); rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "nadie") {
+		t.Fatalf("grupo vacío: %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestCampaignStopPage(t *testing.T) {
+	c := pendingCampaign().Approved("franco", testNow, pendingCampaign().Versions, nil, 209)
+	f := &fakeCampaigns{c: c}
+	h, links := newCampaignHandler(t, f)
+
+	approve, _ := links.CampaignApprove(9)
+	if rr := post(h, PathCampaignStop, url.Values{"t": {tokenOf(t, approve)}, "code": {goodCode}}, nil); rr.Code != http.StatusNotFound {
+		t.Fatalf("link cruzado: %d", rr.Code)
+	}
+	if rr := post(h, PathCampaignApprove, url.Values{"t": {tokenOf(t, approve)}, "code": {goodCode}}, nil); len(f.approved) != 0 ||
+		strings.Contains(rr.Body.String(), "<form") {
+		t.Fatal("aprobó una campaña que ya sale")
+	}
+	stop, _ := links.CampaignStop(9)
+	rr := post(h, PathCampaignStop, url.Values{"t": {tokenOf(t, stop)}, "code": {goodCode}}, nil)
+	if rr.Code != http.StatusOK || len(f.stopped) != 1 || !strings.Contains(rr.Body.String(), "Frenada") {
+		t.Fatalf("frenar: %d %v", rr.Code, f.stopped)
+	}
+	missing, _ := links.CampaignStop(99)
+	if rr := get(h, strings.TrimPrefix(missing, "https://mcp.example")); rr.Code != http.StatusNotFound {
+		t.Fatalf("inexistente: %d", rr.Code)
+	}
+}
+
+func TestCampaignUnsubscribe(t *testing.T) {
+	f := &fakeCampaigns{c: pendingCampaign()}
+	h, links := newCampaignHandler(t, f)
+	link := links.CampaignUnsubscribe(31)
+	if rr := get(h, strings.TrimPrefix(link, "https://mcp.example")); rr.Code != http.StatusOK || len(f.unsubbed) != 0 {
+		t.Fatalf("GET: %d", rr.Code)
+	}
+	if rr := post(h, PathCampaignUnsubscribe, url.Values{"t": {tokenOf(t, link)}}, nil); rr.Code != http.StatusOK || f.unsubbed[0] != 31 {
+		t.Fatalf("POST: %d %v", rr.Code, f.unsubbed)
+	}
+	if rr := post(h, PathCampaignUnsubscribe, url.Values{"t": {tokenOf(t, links.PurchaseUnsubscribe(31))}}, nil); rr.Code != http.StatusNotFound {
+		t.Fatalf("link de otra baja: %d", rr.Code)
+	}
+}

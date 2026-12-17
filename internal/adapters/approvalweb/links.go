@@ -70,6 +70,22 @@ func (l Links) PurchaseUnsubscribe(mailID int64) string {
 	return l.base + PathPurchaseUnsubscribe + "?t=" + url.QueryEscape(token)
 }
 
+// CampaignApprove es el link para aprobar un mail de campaña.
+func (l Links) CampaignApprove(id int64) (string, time.Time) {
+	return l.build(PathCampaignApprove, SubjectCampaignApprove, id)
+}
+
+// CampaignStop es el link para frenar un mail de campaña que se está mandando.
+func (l Links) CampaignStop(id int64) (string, time.Time) {
+	return l.build(PathCampaignStop, SubjectCampaignStop, id)
+}
+
+// CampaignUnsubscribe es el link de baja que va en cada mail de campaña.
+func (l Links) CampaignUnsubscribe(recipientID int64) string {
+	token, _ := l.signer.SignFor(SubjectCampaignUnsubscribe, recipientID, unsubscribeLinkTTL)
+	return l.base + PathCampaignUnsubscribe + "?t=" + url.QueryEscape(token)
+}
+
 func (l Links) build(path string, s Subject, id int64) (string, time.Time) {
 	token, expires := l.signer.Sign(s, id)
 	return l.base + path + "?t=" + url.QueryEscape(token), expires

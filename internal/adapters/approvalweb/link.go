@@ -39,6 +39,12 @@ const (
 	SubjectPurchaseStop Subject = "apagar-compra"
 	// SubjectPurchaseUnsubscribe da de baja a quien recibió un mail post compra.
 	SubjectPurchaseUnsubscribe Subject = "baja-compra"
+	// SubjectCampaignApprove aprueba un mail de campaña.
+	SubjectCampaignApprove Subject = "campana"
+	// SubjectCampaignStop frena un mail de campaña que se está mandando.
+	SubjectCampaignStop Subject = "frenar-campana"
+	// SubjectCampaignUnsubscribe da de baja a quien recibió un mail de campaña.
+	SubjectCampaignUnsubscribe Subject = "baja-campana"
 )
 
 const (
@@ -153,7 +159,8 @@ func parsePayload(p string) (Link, error) {
 func validSubjectID(s Subject, id int64) bool {
 	switch s {
 	case SubjectRecommendation, SubjectRecoveryEmail, SubjectUnsubscribe, SubjectCreativeDeletion, SubjectRecoveryBatch,
-		SubjectPurchaseTemplate, SubjectPurchaseStop, SubjectPurchaseUnsubscribe:
+		SubjectPurchaseTemplate, SubjectPurchaseStop, SubjectPurchaseUnsubscribe,
+		SubjectCampaignApprove, SubjectCampaignStop, SubjectCampaignUnsubscribe:
 		return id > 0
 	case SubjectDailyCap, SubjectUpload:
 		return id == 0
