@@ -267,6 +267,7 @@ func (s *Store) RedactCustomer(ctx context.Context, r customer.Redaction, at tim
 			{redactRecovery + ` WHERE $1 <> '' AND lower(recipient) = $1`, []any{email}},
 			{`UPDATE purchase_mails SET recipient = '', contact_name = ''
  WHERE ($1 <> '' AND lower(recipient) = $1) OR order_id = ANY($2::bigint[])`, []any{email, pgArray(r.OrderIDs)}},
+			{redactCampaignRecipients + ` WHERE customer_id = $1 OR ($2 <> '' AND lower(recipient) = $2)`, []any{r.CustomerID, email}},
 		}
 		for _, st := range steps {
 			if _, err := tx.ExecContext(ctx, st.query, st.args...); err != nil {
@@ -276,6 +277,12 @@ func (s *Store) RedactCustomer(ctx context.Context, r customer.Redaction, at tim
 		return nil
 	})
 }
+
+// redactCampaignRecipients borra dirección y nombre de las campañas de mail
+// (DECISIONES.md #62); a quien esperaba su mail ya no le sale.
+const redactCampaignRecipients = `UPDATE mail_campaign_recipients SET recipient = '', first_name = '',
+ status = CASE WHEN status = 'pending' THEN 'skipped' ELSE status END,
+ detail = CASE WHEN status = 'pending' THEN 'no salió: la persona pidió borrar sus datos' ELSE '' END`
 
 // RedactStore borra la copia y las direcciones y nombres de todos los mails.
 // Los resultados (entregas, aperturas, lecciones) quedan: no tienen datos de
@@ -290,6 +297,7 @@ func (s *Store) RedactStore(ctx context.Context) error {
 			`DELETE FROM customers`,
 			redactRecovery,
 			`UPDATE purchase_mails SET recipient = '', contact_name = ''`,
+			redactCampaignRecipients,
 		} {
 			if _, err := tx.ExecContext(ctx, q); err != nil {
 				return dbErr(op, err)

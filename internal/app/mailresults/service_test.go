@@ -40,7 +40,7 @@ func (f *fakeStore) RecipientOf(_ context.Context, emailID string) (string, bool
 	return to, ok, nil
 }
 
-func (f *fakeStore) MailResults(_ context.Context, since time.Time, limit int) ([]mailevent.Result, error) {
+func (f *fakeStore) MailResults(_ context.Context, since time.Time, _ mailevent.MailKind, limit int) ([]mailevent.Result, error) {
 	f.since, f.limit = since, limit
 	return f.results, nil
 }
@@ -121,17 +121,17 @@ func TestRecord_InvalidAndStoreErrors(t *testing.T) {
 }
 
 func TestResults_DaysAndLimit(t *testing.T) {
-	f := &fakeStore{results: []mailevent.Result{{RecoveryEmailID: 1}}}
+	f := &fakeStore{results: []mailevent.Result{{MailID: 1}}}
 	s := newService(f)
 
-	got, err := s.Results(context.Background(), 0)
+	got, err := s.Results(context.Background(), 0, "")
 	if err != nil || len(got) != 1 || !f.since.Equal(now.AddDate(0, 0, -DefaultDays)) || f.limit != MaxResults {
 		t.Fatalf("defecto: %v %v %v %v", got, err, f.since, f.limit)
 	}
-	if _, err := s.Results(context.Background(), MaxDays+1); domain.KindOf(err) != domain.KindInvalidInput {
+	if _, err := s.Results(context.Background(), MaxDays+1, ""); domain.KindOf(err) != domain.KindInvalidInput {
 		t.Errorf("más de %d días: %v", MaxDays, err)
 	}
-	if _, err := s.Results(context.Background(), -1); domain.KindOf(err) != domain.KindInvalidInput {
+	if _, err := s.Results(context.Background(), -1, ""); domain.KindOf(err) != domain.KindInvalidInput {
 		t.Errorf("negativo: %v", err)
 	}
 }

@@ -46,18 +46,18 @@ func TestMailEvents_SavedOnceAndSummedPerMail(t *testing.T) {
 		t.Fatalf("mail ajeno = %v %v", ok, err)
 	}
 
-	got, err := s.MailResults(ctx, at.Add(-time.Hour), 10)
+	got, err := s.MailResults(ctx, at.Add(-time.Hour), mailevent.KindAll, 10)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("resultados = %+v, %v", got, err)
 	}
 	r := got[0]
-	if r.RecoveryEmailID != e.ID || r.CheckoutID != 11 || !r.SentAt.Equal(at) || !r.DeliveredAt.Equal(at.Add(time.Minute)) ||
+	if r.MailID != e.ID || r.CheckoutID != 11 || !r.SentAt.Equal(at) || !r.DeliveredAt.Equal(at.Add(time.Minute)) ||
 		r.Opens != 2 || !r.FirstOpenAt.Equal(at.Add(time.Hour)) || r.Clicks != 1 || !r.FirstClickAt.Equal(at.Add(3*time.Hour)) ||
 		!r.BouncedAt.IsZero() || !r.ComplainedAt.IsZero() {
 		t.Fatalf("resultado = %+v", r)
 	}
 
-	if got, _ := s.MailResults(ctx, at.Add(time.Hour), 10); len(got) != 0 {
+	if got, _ := s.MailResults(ctx, at.Add(time.Hour), mailevent.KindAll, 10); len(got) != 0 {
 		t.Fatalf("since posterior al envío: %+v", got)
 	}
 }

@@ -68,9 +68,9 @@ func (s *Service) Record(ctx context.Context, e mailevent.Event) error {
 	return nil
 }
 
-// Results son los mails de recuperación que salieron en los últimos days
-// días (0 = DefaultDays), con lo que avisó Resend.
-func (s *Service) Results(ctx context.Context, days int) ([]mailevent.Result, error) {
+// Results son los mails que salieron en los últimos days días (0 =
+// DefaultDays), de un tipo o de todos (kind vacío), con lo que avisó Resend.
+func (s *Service) Results(ctx context.Context, days int, kind string) ([]mailevent.Result, error) {
 	const op = "mailresults.Results"
 	if days == 0 {
 		days = DefaultDays
@@ -78,5 +78,9 @@ func (s *Service) Results(ctx context.Context, days int) ([]mailevent.Result, er
 	if days < 1 || days > MaxDays {
 		return nil, domain.NewError(domain.KindInvalidInput, op, fmt.Errorf("days va de 1 a %d", MaxDays))
 	}
-	return s.store.MailResults(ctx, s.now().AddDate(0, 0, -days), MaxResults)
+	k, err := mailevent.ParseMailKind(kind)
+	if err != nil {
+		return nil, domain.NewError(domain.KindInvalidInput, op, err)
+	}
+	return s.store.MailResults(ctx, s.now().AddDate(0, 0, -days), k, MaxResults)
 }
