@@ -33,7 +33,7 @@ const (
 	VarNone Variable = ""
 	// VarSubject: cambia el asunto.
 	VarSubject Variable = "asunto"
-	// VarContent: cambia el texto o los productos.
+	// VarContent: cambia el texto, la imagen o los productos.
 	VarContent Variable = "contenido"
 	// VarOffer: cambia la oferta (sin oferta, descuento o envío gratis).
 	VarOffer Variable = "oferta"
@@ -108,6 +108,10 @@ type Version struct {
 	ProductIDs []int64
 	Offer      Offer
 	SendHour   int // hora de Argentina desde la que sale cada día
+	// ImageKey es la imagen principal, de uploads/ en el bucket; ImageAlt
+	// la describe para quien no ve imágenes. Las dos o ninguna.
+	ImageKey string
+	ImageAlt string
 }
 
 // Segment es el grupo de clientes, sobre la copia de Tiendanube. Sólo

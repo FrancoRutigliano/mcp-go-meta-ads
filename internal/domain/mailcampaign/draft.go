@@ -147,6 +147,7 @@ func cleanVersions(in []Version) ([]Version, error) {
 		v.Body = strings.TrimSpace(strings.ReplaceAll(v.Body, "\r\n", "\n"))
 		v.ProductIDs = append([]int64(nil), v.ProductIDs...)
 		v.Offer.Code = strings.ToUpper(strings.TrimSpace(v.Offer.Code))
+		v.ImageKey, v.ImageAlt = strings.TrimSpace(v.ImageKey), strings.TrimSpace(v.ImageAlt)
 		v.Offer.CouponID = 0
 		if err := checkVersion(v); err != nil {
 			return nil, fmt.Errorf("versión %s: %w", v.Label, err)
@@ -166,8 +167,10 @@ func checkVersion(v Version) error {
 	switch {
 	case v.Subject == "" || utf8.RuneCountInString(v.Subject) > maxSubjectRunes || strings.ContainsAny(v.Subject, "\r\n"):
 		return invalid("el asunto va en una línea, de 1 a %d caracteres", maxSubjectRunes)
-	case v.Body == "" || utf8.RuneCountInString(v.Body) > maxBodyRunes:
-		return invalid("el texto va de 1 a %d caracteres", maxBodyRunes)
+	case v.Body == "" && !v.HasImage():
+		return invalid("va texto, imagen principal (image_key) o las dos cosas")
+	case utf8.RuneCountInString(v.Body) > maxBodyRunes:
+		return invalid("el texto va hasta %d caracteres", maxBodyRunes)
 	case badPlaceholder(v.Subject) || badPlaceholder(v.Body):
 		return invalid("el único reemplazo permitido es %s", NamePlaceholder)
 	case len(v.ProductIDs) > MaxProducts:
@@ -181,6 +184,9 @@ func checkVersion(v Version) error {
 			return invalid("los product_ids van sin repetir y mayores que cero")
 		}
 		seen[id] = true
+	}
+	if err := checkImage(v); err != nil {
+		return err
 	}
 	return checkOffer(v.Offer)
 }
@@ -240,7 +246,7 @@ func Differences(a, b Version) []Variable {
 	if a.Subject != b.Subject {
 		out = append(out, VarSubject)
 	}
-	if a.Body != b.Body || !slices.Equal(a.ProductIDs, b.ProductIDs) {
+	if a.Body != b.Body || !slices.Equal(a.ProductIDs, b.ProductIDs) || a.ImageKey != b.ImageKey || a.ImageAlt != b.ImageAlt {
 		out = append(out, VarContent)
 	}
 	if a.Offer.Kind != b.Offer.Kind || a.Offer.Percent != b.Offer.Percent {
