@@ -36,6 +36,8 @@ type versionJSON struct {
 	ProductIDs []int64   `json:"product_ids"`
 	Offer      offerJSON `json:"offer"`
 	SendHour   int       `json:"send_hour"`
+	ImageKey   string    `json:"image_key,omitempty"`
+	ImageAlt   string    `json:"image_alt,omitempty"`
 }
 
 type segmentJSON struct {
@@ -51,7 +53,7 @@ func encodeVersions(vs []mailcampaign.Version) ([]byte, error) {
 	for i, v := range vs {
 		out[i] = versionJSON{Label: v.Label, Subject: v.Subject, Body: v.Body, ProductIDs: append([]int64{}, v.ProductIDs...),
 			Offer:    offerJSON{Kind: string(v.Offer.Kind), Percent: v.Offer.Percent, Code: v.Offer.Code, CouponID: v.Offer.CouponID},
-			SendHour: v.SendHour}
+			SendHour: v.SendHour, ImageKey: v.ImageKey, ImageAlt: v.ImageAlt}
 	}
 	return json.Marshal(out)
 }
@@ -65,7 +67,7 @@ func decodeVersions(raw []byte) ([]mailcampaign.Version, error) {
 	for i, v := range in {
 		out[i] = mailcampaign.Version{Label: v.Label, Subject: v.Subject, Body: v.Body, ProductIDs: v.ProductIDs,
 			Offer:    mailcampaign.Offer{Kind: mailcampaign.OfferKind(v.Offer.Kind), Percent: v.Offer.Percent, Code: v.Offer.Code, CouponID: v.Offer.CouponID},
-			SendHour: v.SendHour}
+			SendHour: v.SendHour, ImageKey: v.ImageKey, ImageAlt: v.ImageAlt}
 	}
 	return out, nil
 }
