@@ -46,7 +46,7 @@ type mailServices struct {
 // #46), el mail post compra (#60) y el de campaña (#62). Necesitan Resend,
 // Tiendanube y la base; sin alguno, sus herramientas no se publican.
 func buildRecovery(cfg *config.Config, store *postgres.Store, verifier registryapp.ApprovalVerifier,
-	links mailLinks) (mailServices, bool) {
+	links mailLinks, images campaignapp.Images) (mailServices, bool) {
 	switch {
 	case !cfg.Recovery.Enabled():
 		slog.Warn("mails de recuperación, post compra y campaña apagados: falta RESEND_API_KEY o RECOVERY_FROM_EMAIL")
@@ -63,20 +63,21 @@ func buildRecovery(cfg *config.Config, store *postgres.Store, verifier registrya
 	slog.Info("mails de recuperación listos", "from", cfg.Recovery.FromEmail, "tope_diario", cfg.Recovery.DailyCap,
 		"con_logo", kit.logo != "")
 	return mailServices{recovery: svc, purchase: buildPurchaseMail(cfg, store, verifier, links, kit),
-		campaigns: buildCampaigns(cfg, store, verifier, links, kit)}, true
+		campaigns: buildCampaigns(cfg, store, verifier, links, kit, images)}, true
 }
 
 // buildCampaigns arma el mail de campaña A/B (DECISIONES.md #62). No sale
-// nada hasta que Franco apruebe una campaña.
+// nada hasta que Franco apruebe una campaña. Sin bucket (images nil), el mail
+// no puede llevar imagen principal (DECISIONES.md #64).
 func buildCampaigns(cfg *config.Config, store *postgres.Store, verifier registryapp.ApprovalVerifier,
-	links campaignapp.Links, kit mailKit) *campaignapp.Service {
+	links campaignapp.Links, kit mailKit, images campaignapp.Images) *campaignapp.Service {
 	svc := campaignapp.New(campaignapp.Deps{
 		Store: store, Products: kit.shop, Coupons: kit.shop, Orders: kit.shop, Unsubs: store, Mailer: kit.mailer,
-		Verifier: verifier, Links: links,
+		Verifier: verifier, Links: links, Images: images,
 	}, campaignapp.Config{DailyCap: cfg.Recovery.CampaignDailyCap, LogoURL: kit.logo, Pace: campaignapp.DefaultPace,
 		TestRecipients: cfg.Recovery.TestRecipients}, cfg.Timezone, time.Now)
 	slog.Info("mail de campaña listo (sale sólo con una campaña aprobada)", "tope_diario", cfg.Recovery.CampaignDailyCap,
-		"mails_de_prueba", len(cfg.Recovery.TestRecipients))
+		"mails_de_prueba", len(cfg.Recovery.TestRecipients), "con_imagen", images != nil)
 	if len(cfg.Recovery.TestRecipients) == 0 {
 		slog.Warn("mail de campaña: falta TEST_MAIL_RECIPIENTS; ninguna campaña se puede aprobar sin la prueba")
 	}

@@ -133,7 +133,14 @@ func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres
 	links := approvalweb.NewLinks(cfg.PublicURL, signer)
 	slog.Info("página de aprobación lista", "url", cfg.PublicURL+approvalweb.PathApprove)
 	var opts []approvalweb.Option
-	if mails, ok := buildRecovery(cfg, store, verifier, links); ok {
+	// El bucket va primero: el mail de campaña saca de ahí su imagen principal.
+	cr, objects := buildCreatives(cfg, store, verifier, ads)
+	if cr != nil {
+		opts = append(opts, approvalweb.WithCreatives(cr), approvalweb.WithUploads(cr))
+		parts.creatives, parts.creativeLinks, parts.objects = cr, links, objects
+		parts.mixer, parts.frames = buildMedia(objects, store)
+	}
+	if mails, ok := buildRecovery(cfg, store, verifier, links, objects); ok {
 		opts = append(opts, approvalweb.WithRecovery(mails.recovery), approvalweb.WithRecoveryBatches(mails.recovery),
 			approvalweb.WithPurchaseMail(mails.purchase), approvalweb.WithCampaigns(mails.campaigns))
 		parts.recovery, parts.recoveryLinks = mails.recovery, links
@@ -141,11 +148,6 @@ func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres
 		parts.campaigns, parts.campaignLinks = mails.campaigns, links
 		parts.mailResults, parts.mailWebhook = buildMailResults(cfg, store)
 		parts.mailLearnings = maillearnings.New(store, time.Now)
-	}
-	if cr, objects := buildCreatives(cfg, store, verifier, ads); cr != nil {
-		opts = append(opts, approvalweb.WithCreatives(cr), approvalweb.WithUploads(cr))
-		parts.creatives, parts.creativeLinks, parts.objects = cr, links, objects
-		parts.mixer, parts.frames = buildMedia(objects, store)
 	}
 	parts.pages = approvalweb.NewHandler(signer, svc, cfg.PublicURL, slog.Default(), opts...)
 	parts.links = links
