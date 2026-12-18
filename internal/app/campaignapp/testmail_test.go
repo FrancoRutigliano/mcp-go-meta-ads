@@ -8,6 +8,7 @@ import (
 
 	"github.com/mashats/meta-ads-manager/internal/domain"
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 )
 
@@ -93,10 +94,10 @@ func TestSendTestRefusals(t *testing.T) {
 			t.Fatalf("sin stock: %v", err)
 		}
 	})
-	t.Run("no entra en el tope del día", func(t *testing.T) {
+	t.Run("no entra en el cupo de pruebas", func(t *testing.T) {
 		e := newEnv(t)
 		p := e.propose(t, subjectDraft())
-		e.svc.cfg.DailyCap = 1
+		e.store.setTestCap(1)
 		_, err := e.svc.SendTest(context.Background(), p.Campaign.ID)
 		if !errors.Is(err, mailcampaign.ErrTestCapReached) || len(e.mailer.sent) != 0 {
 			t.Fatalf("tope: %v, %d mails", err, len(e.mailer.sent))
@@ -135,12 +136,16 @@ func TestSendTestRefusals(t *testing.T) {
 	}
 }
 
-func TestTestMailsCountForTheDailyCap(t *testing.T) {
+func TestTestMailsCountForTheTestQuota(t *testing.T) {
 	e := newEnv(t)
 	p := e.propose(t, subjectDraft())
 	e.tested(t, p.Campaign.ID)
-	if used, _ := e.store.CountCampaignAttemptsSince(context.Background(), e.svc.startOfDay()); used != 2 {
-		t.Fatalf("la prueba cuenta para el tope: %d", used)
+	q, err := e.svc.d.Quota.Kind(context.Background(), mailquota.KindTest)
+	if err != nil || q.Used != 2 {
+		t.Fatalf("la prueba cuenta para el cupo de pruebas: %+v, %v", q, err)
+	}
+	if c, _ := e.svc.d.Quota.Kind(context.Background(), mailquota.KindCampaign); c.Used != 0 {
+		t.Fatalf("la prueba no gasta el cupo de las campañas: %+v", c)
 	}
 }
 

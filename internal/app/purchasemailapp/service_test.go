@@ -9,6 +9,7 @@ import (
 
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/purchasemail"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 )
@@ -31,8 +32,10 @@ type env struct {
 func newEnv(cap int) *env {
 	e := &env{store: newFakeStore(), orders: &fakeOrders{}, coupons: &fakeCoupons{reject: map[string]bool{}},
 		mailer: &fakeMailer{}, verifier: &fakeVerifier{identity: "franco"}, now: t0}
+	e.store.quota = mailquota.Defaults(mailquota.InitialCaps{Recovery: 100, Purchase: cap, Campaign: 90})
 	e.svc = New(Deps{Orders: e.orders, Coupons: e.coupons, Store: e.store, Unsubs: e.store, Mailer: e.mailer,
-		Verifier: e.verifier, Links: fakeLinks{}}, Config{DailyCap: cap}, art, func() time.Time { return e.now })
+		Verifier: e.verifier, Links: fakeLinks{}, Quota: fakeQuota{store: e.store, now: func() time.Time { return e.now }}},
+		Config{}, art, func() time.Time { return e.now })
 	return e
 }
 
@@ -378,7 +381,8 @@ func TestStatusFlagsStuckMails(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(10)
 	tpl := e.active(t)
-	stuck, _, _ := e.store.ClaimPurchaseMail(ctx, purchasemail.Mail{OrderID: 7, TemplateID: tpl.ID, Status: purchasemail.StatusSending, CreatedAt: t0})
+	stuck, _, _ := e.store.ClaimPurchaseMail(ctx, purchasemail.Mail{OrderID: 7, TemplateID: tpl.ID, Status: purchasemail.StatusSending, CreatedAt: t0},
+		e.svc.d.Quota.Gate(mailquota.KindPurchase, 1))
 	e.now = t0.Add(time.Hour)
 	ov, err := e.svc.Status(ctx, 10)
 	if err != nil || len(ov.Stuck) != 1 || ov.Stuck[0] != stuck.ID {

@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 	"github.com/mashats/meta-ads-manager/internal/ports"
 )
@@ -70,7 +71,7 @@ func (s *Service) SendTest(ctx context.Context, id int64) (TestResult, error) {
 	if err != nil {
 		return TestResult{}, err
 	}
-	// Una prueba igual por día: repetirla sólo gasta el tope de los envíos reales.
+	// Una prueba igual por día: repetirla sólo gasta cupo.
 	last, found, err := s.d.Store.LatestCampaignTest(ctx, c.ID)
 	if err != nil {
 		return TestResult{}, fmt.Errorf("leer la prueba de la campaña %d: %w", c.ID, err)
@@ -78,9 +79,9 @@ func (s *Service) SendTest(ctx context.Context, id int64) (TestResult, error) {
 	if found && last.Fingerprint == fingerprint && !last.CreatedAt.Before(s.startOfDay()) {
 		return TestResult{}, invalid(op, mailcampaign.ErrTestAlreadySent)
 	}
+	mails := len(versions) * len(s.cfg.TestRecipients)
 	t, ok, err := s.d.Store.ReserveCampaignTest(ctx, mailcampaign.TestMail{CampaignID: c.ID, Fingerprint: fingerprint,
-		Mails: len(versions) * len(s.cfg.TestRecipients), Status: mailcampaign.TestSending, CreatedAt: s.now()},
-		s.startOfDay(), s.cfg.DailyCap)
+		Mails: mails, Status: mailcampaign.TestSending, CreatedAt: s.now()}, s.d.Quota.Gate(mailquota.KindTest, mails))
 	if err != nil {
 		return TestResult{}, fmt.Errorf("reservar la prueba de la campaña %d: %w", c.ID, err)
 	}

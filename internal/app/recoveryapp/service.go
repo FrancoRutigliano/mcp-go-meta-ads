@@ -10,6 +10,7 @@ import (
 
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 	"github.com/mashats/meta-ads-manager/internal/ports"
 )
@@ -22,9 +23,16 @@ type UnsubscribeLinks interface {
 	Unsubscribe(emailID int64) string
 }
 
-// Config son los límites configurables.
+// Quota es el cupo diario de mails (lo implementa *mailquotaapp.Service):
+// cuántos mails de carrito pueden salir hoy y el pedido de lugar de cada uno.
+type Quota interface {
+	Kind(ctx context.Context, k mailquota.Kind) (mailquota.KindReport, error)
+	Gate(k mailquota.Kind, mails int) mailquota.Gate
+}
+
+// Config es el aspecto del mail. El tope diario es el cupo de mails de
+// carrito (Quota).
 type Config struct {
-	DailyCap int // mails por día, contados en la zona de la cuenta
 	// LogoURL es el logo de la tienda (https) para el encabezado del mail;
 	// sin logo va el nombre.
 	LogoURL   string
@@ -46,6 +54,7 @@ type Service struct {
 	mailer    ports.Mailer
 	verifier  registryapp.ApprovalVerifier
 	links     UnsubscribeLinks
+	quota     Quota
 	cfg       Config
 	loc       *time.Location
 	now       func() time.Time
@@ -59,12 +68,13 @@ type Deps struct {
 	Verifier  registryapp.ApprovalVerifier
 	Links     UnsubscribeLinks
 	Coupons   ports.CouponGateway
+	Quota     Quota
 }
 
 // New arma el servicio.
 func New(d Deps, cfg Config, loc *time.Location, now func() time.Time) *Service {
 	return &Service{checkouts: d.Checkouts, coupons: d.Coupons, store: d.Store, mailer: d.Mailer, verifier: d.Verifier,
-		links: d.Links, cfg: cfg, loc: loc, now: now}
+		links: d.Links, quota: d.Quota, cfg: cfg, loc: loc, now: now}
 }
 
 // Abandoned son los carritos a los que se les puede escribir.

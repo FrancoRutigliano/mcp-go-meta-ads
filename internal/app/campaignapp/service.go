@@ -14,6 +14,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/domain"
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/store"
 	"github.com/mashats/meta-ads-manager/internal/ports"
 )
@@ -76,11 +77,19 @@ type Deps struct {
 	Verifier registryapp.ApprovalVerifier
 	Links    Links
 	Images   Images // nil = el mail no puede llevar imagen
+	Quota    Quota
 }
 
-// Config son los límites y el aspecto del mail.
+// Quota es el cupo diario de mails (lo implementa *mailquotaapp.Service):
+// las campañas usan el de campaña y las pruebas el de prueba.
+type Quota interface {
+	Kind(ctx context.Context, k mailquota.Kind) (mailquota.KindReport, error)
+	Gate(k mailquota.Kind, mails int) mailquota.Gate
+}
+
+// Config son los límites y el aspecto del mail. El tope diario es el cupo
+// de mails de campaña (Quota).
 type Config struct {
-	DailyCap     int // mails de campaña por día, entre todas
 	LogoURL      string
 	StoreName    string
 	StoreURL     string
@@ -115,8 +124,14 @@ func New(d Deps, cfg Config, loc *time.Location, now func() time.Time) *Service 
 	return &Service{d: d, cfg: cfg, loc: loc, now: now, sleep: sleepCtx, perm: rand.Perm}
 }
 
-// DailyCap es el tope diario de mails de campaña.
-func (s *Service) DailyCap() int { return s.cfg.DailyCap }
+// DailyCap es el tope diario de mails de campaña, entre todas.
+func (s *Service) DailyCap(ctx context.Context) (int, error) {
+	q, err := s.d.Quota.Kind(ctx, mailquota.KindCampaign)
+	if err != nil {
+		return 0, fmt.Errorf("leer el cupo de mails de campaña: %w", err)
+	}
+	return q.Cap, nil
+}
 
 // Proposal es la campaña guardada y lo que se sabe hoy del grupo.
 type Proposal struct {
@@ -132,7 +147,11 @@ type Proposal struct {
 // manda nada ni crea cupones.
 func (s *Service) Propose(ctx context.Context, d mailcampaign.Draft) (Proposal, error) {
 	const op = "campaignapp.Propose"
-	c, err := mailcampaign.New(d, mailcampaign.Rules{DailyCap: s.cfg.DailyCap, AllowedHosts: s.cfg.AllowedHosts, Location: s.loc}, s.now())
+	dailyCap, err := s.DailyCap(ctx)
+	if err != nil {
+		return Proposal{}, err
+	}
+	c, err := mailcampaign.New(d, mailcampaign.Rules{DailyCap: dailyCap, AllowedHosts: s.cfg.AllowedHosts, Location: s.loc}, s.now())
 	if err != nil {
 		return Proposal{}, invalid(op, err)
 	}

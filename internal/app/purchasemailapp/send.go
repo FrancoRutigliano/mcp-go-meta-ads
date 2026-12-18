@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/purchasemail"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 	"github.com/mashats/meta-ads-manager/internal/ports"
@@ -46,18 +47,10 @@ func (s *Service) Run(ctx context.Context) (RunResult, error) {
 		return RunResult{}, err
 	}
 	sort.SliceStable(orders, func(i, j int) bool { return orders[i].PaidAt.Before(orders[j].PaidAt) })
-	attempts, err := s.d.Store.CountPurchaseAttemptsSince(ctx, s.startOfDay())
-	if err != nil {
-		return RunResult{}, err
-	}
 	var res RunResult
 	for _, o := range orders {
 		if !o.Eligible(*t.ApprovedAt) {
 			continue
-		}
-		if attempts >= s.cfg.DailyCap {
-			res.CapReached = true
-			break
 		}
 		// Franco puede apagarla o reemplazarla mientras corre la pasada.
 		if still, err := s.stillActive(ctx, t.ID); err != nil || !still {
@@ -65,6 +58,11 @@ func (s *Service) Run(ctx context.Context) (RunResult, error) {
 			return res, err
 		}
 		status, err := s.handle(ctx, o, t)
+		if errors.Is(err, mailquota.ErrNoRoom) {
+			// Sin lugar hoy: el pedido no se tomó y sale en una pasada de mañana.
+			res.CapReached = true
+			return res, nil
+		}
 		if errors.Is(err, errRetryLater) {
 			res.RetryLater = true
 			return res, nil
@@ -73,9 +71,6 @@ func (s *Service) Run(ctx context.Context) (RunResult, error) {
 			return res, err
 		}
 		res.count(status)
-		if status == purchasemail.StatusSent || status == purchasemail.StatusUncertain {
-			attempts++
-		}
 	}
 	return res, nil
 }
@@ -101,7 +96,7 @@ func (s *Service) handle(ctx context.Context, o purchasemail.Order, t purchasema
 	if reason != "" {
 		m = m.WithStatus(purchasemail.StatusSkipped, reason)
 	}
-	claimed, ok, err := s.d.Store.ClaimPurchaseMail(ctx, m)
+	claimed, ok, err := s.d.Store.ClaimPurchaseMail(ctx, m, s.d.Quota.Gate(mailquota.KindPurchase, 1))
 	if err != nil || !ok {
 		return "", err
 	}
@@ -261,7 +256,7 @@ func (s *Service) runAndLog(ctx context.Context) {
 	case res.RetryLater:
 		slog.Warn("mail post compra: Resend o Tiendanube pidieron esperar; sigue en la próxima pasada", "enviados", res.Sent)
 	case res.CapReached:
-		slog.Warn("mail post compra: se llegó al tope diario; el resto sale mañana", "enviados", res.Sent, "tope", s.cfg.DailyCap)
+		slog.Warn("mail post compra: no queda cupo hoy; el resto sale mañana", "enviados", res.Sent)
 	case res.Sent+res.Uncertain+res.Skipped+res.Failed > 0:
 		slog.Info("mail post compra: pasada", "enviados", res.Sent, "en_duda", res.Uncertain, "omitidos", res.Skipped, "fallidos", res.Failed)
 	}

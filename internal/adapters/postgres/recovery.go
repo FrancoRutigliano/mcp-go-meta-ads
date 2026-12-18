@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 	"github.com/mashats/meta-ads-manager/internal/ports"
@@ -100,8 +101,28 @@ func (s *Store) PendingRecoveryEmails(ctx context.Context, until time.Time, limi
 
 // UpdateRecoveryEmail guarda el estado nuevo sólo si sigue en from.
 func (s *Store) UpdateRecoveryEmail(ctx context.Context, e recovery.Email, from recovery.Status) error {
-	const op = "postgres.UpdateRecoveryEmail"
-	res, err := s.db.ExecContext(ctx, `UPDATE recovery_emails SET status = $1, approved_by = $2, approved_at = $3,
+	return updateRecoveryEmail(ctx, s.db, "postgres.UpdateRecoveryEmail", e, from)
+}
+
+// ClaimRecoveryEmail pasa e de pendiente a "sending" si hay lugar en el
+// cupo de mails de carrito (g). mailquota.ErrNoRoom si no lo hay;
+// registry.ErrConflict si ya no estaba pendiente.
+func (s *Store) ClaimRecoveryEmail(ctx context.Context, e recovery.Email, g mailquota.Gate) error {
+	const op = "postgres.ClaimRecoveryEmail"
+	return s.withTx(ctx, op, func(tx *sql.Tx) error {
+		if err := admitMail(ctx, tx, op, g); err != nil {
+			return err
+		}
+		return updateRecoveryEmail(ctx, tx, op, e, recovery.StatusPending)
+	})
+}
+
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func updateRecoveryEmail(ctx context.Context, db execer, op string, e recovery.Email, from recovery.Status) error {
+	res, err := db.ExecContext(ctx, `UPDATE recovery_emails SET status = $1, approved_by = $2, approved_at = $3,
  attempted_at = $4, sent_at = $5, provider_id = $6, detail = $7, coupon_id = $8, coupon_code = $9
  WHERE id = $10 AND status = $11`,
 		string(e.Status), e.ApprovedBy, e.ApprovedAt, e.AttemptedAt, e.SentAt, e.ProviderID, e.Detail,
@@ -117,18 +138,6 @@ func (s *Store) UpdateRecoveryEmail(ctx context.Context, e recovery.Email, from 
 		return registry.ErrConflict
 	}
 	return nil
-}
-
-// CountRecoveryAttemptsSince cuenta los mails que salieron o pudieron salir.
-func (s *Store) CountRecoveryAttemptsSince(ctx context.Context, since time.Time) (int, error) {
-	const op = "postgres.CountRecoveryAttemptsSince"
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM recovery_emails
- WHERE status IN ('sending','sent','uncertain') AND attempted_at >= $1`, since).Scan(&n)
-	if err != nil {
-		return 0, dbErr(op, err)
-	}
-	return n, nil
 }
 
 // IsUnsubscribed dice si la dirección se dio de baja.

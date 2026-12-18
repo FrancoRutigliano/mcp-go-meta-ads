@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/purchasemail"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
@@ -59,7 +60,7 @@ func TestPurchaseMails_OncePerOrder(t *testing.T) {
 	tpl := mustTemplate(t, s, "Gracias", at)
 	// Con la plantilla pendiente (o apagada) no se toma ningún pedido.
 	if _, ok, err := s.ClaimPurchaseMail(ctx, purchasemail.Mail{OrderID: 499, TemplateID: tpl.ID,
-		Status: purchasemail.StatusSending, CreatedAt: at}); err != nil || ok {
+		Status: purchasemail.StatusSending, CreatedAt: at}, quotaGate(mailquota.KindPurchase, 1, at)); err != nil || ok {
 		t.Fatalf("plantilla pendiente: %v %v", ok, err)
 	}
 	if err := s.ActivatePurchaseTemplate(ctx, tpl.Approved("franco", at)); err != nil {
@@ -69,15 +70,15 @@ func TestPurchaseMails_OncePerOrder(t *testing.T) {
 	m := purchasemail.Mail{OrderID: 500, OrderNumber: 1200, TemplateID: tpl.ID, To: "maria@mail.com", ContactName: "María",
 		Total: 5_000_050, Items: []recovery.Item{{Name: "Boina", Quantity: 1, Price: domain.Money{Cents: 5_000_050}}},
 		Status: purchasemail.StatusSending, CreatedAt: at}
-	claimed, ok, err := s.ClaimPurchaseMail(ctx, m)
+	claimed, ok, err := s.ClaimPurchaseMail(ctx, m, quotaGate(mailquota.KindPurchase, 1, at))
 	if err != nil || !ok || claimed.ID == 0 {
 		t.Fatalf("tomar: %+v %v %v", claimed, ok, err)
 	}
-	if _, ok, err := s.ClaimPurchaseMail(ctx, m); err != nil || ok {
+	if _, ok, err := s.ClaimPurchaseMail(ctx, m, quotaGate(mailquota.KindPurchase, 1, at)); err != nil || ok {
 		t.Fatalf("el mismo pedido dos veces: %v %v", ok, err)
 	}
-	if n, err := s.CountPurchaseAttemptsSince(ctx, at); err != nil || n != 1 {
-		t.Fatalf("intentos = %d %v", n, err)
+	if n := quotaUsed(t, s, mailquota.KindPurchase, at); n != 1 {
+		t.Fatalf("intentos = %d", n)
 	}
 
 	sent := claimed.WithStatus(purchasemail.StatusSent, "")
@@ -99,14 +100,14 @@ func TestPurchaseMails_OncePerOrder(t *testing.T) {
 
 	// Liberar: sólo un mail que sigue en sending vuelve a la fila.
 	again := purchasemail.Mail{OrderID: 502, TemplateID: tpl.ID, To: "x@mail.com", Status: purchasemail.StatusSending, CreatedAt: at}
-	held, ok, err := s.ClaimPurchaseMail(ctx, again)
+	held, ok, err := s.ClaimPurchaseMail(ctx, again, quotaGate(mailquota.KindPurchase, 1, at))
 	if err != nil || !ok {
 		t.Fatal(err)
 	}
 	if err := s.ReleasePurchaseMail(ctx, held.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := s.ClaimPurchaseMail(ctx, again); err != nil || !ok {
+	if _, ok, err := s.ClaimPurchaseMail(ctx, again, quotaGate(mailquota.KindPurchase, 1, at)); err != nil || !ok {
 		t.Fatalf("después de liberar se tenía que poder tomar: %v %v", ok, err)
 	}
 	if err := s.ReleasePurchaseMail(ctx, claimed.ID); !errors.Is(err, registry.ErrConflict) {
@@ -114,11 +115,11 @@ func TestPurchaseMails_OncePerOrder(t *testing.T) {
 	}
 
 	skipped := purchasemail.Mail{OrderID: 501, TemplateID: tpl.ID, Status: purchasemail.StatusSkipped, CreatedAt: at.Add(time.Minute)}
-	if _, ok, err := s.ClaimPurchaseMail(ctx, skipped); err != nil || !ok {
+	if _, ok, err := s.ClaimPurchaseMail(ctx, skipped, quotaGate(mailquota.KindPurchase, 1, at)); err != nil || !ok {
 		t.Fatalf("omitido: %v %v", ok, err)
 	}
 	// Cuentan el enviado y el que está saliendo; el omitido no.
-	if n, _ := s.CountPurchaseAttemptsSince(ctx, at); n != 2 {
+	if n := quotaUsed(t, s, mailquota.KindPurchase, at); n != 2 {
 		t.Fatalf("los omitidos no cuentan para el tope: %d", n)
 	}
 	recent, err := s.RecentPurchaseMails(ctx, 10)

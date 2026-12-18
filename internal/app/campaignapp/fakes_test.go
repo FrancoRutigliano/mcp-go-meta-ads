@@ -14,6 +14,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/domain"
 	"github.com/mashats/meta-ads-manager/internal/domain/creative"
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/purchasemail"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 	"github.com/mashats/meta-ads-manager/internal/domain/store"
@@ -34,9 +35,43 @@ type fakeStore struct {
 	// stopConflict hace que frenar devuelva conflicto (ya la frenaron).
 	stopConflict bool
 	tests        []mailcampaign.TestMail
+	quota        mailquota.Settings
 }
 
-func newFakeStore() *fakeStore { return &fakeStore{campaigns: map[int64]mailcampaign.Campaign{}} }
+func newFakeStore() *fakeStore {
+	return &fakeStore{campaigns: map[int64]mailcampaign.Campaign{},
+		quota: mailquota.Defaults(mailquota.InitialCaps{Recovery: 100, Purchase: 30, Campaign: 90})}
+}
+
+// setCampaignCap cambia el tope de campañas, como si Franco lo bajara en /cupos.
+func (f *fakeStore) setCampaignCap(n int) {
+	f.quota = f.quota.WithLimit(mailquota.KindCampaign, mailquota.Limit{Cap: n})
+}
+
+// setTestCap cambia el tope de los mails de prueba.
+func (f *fakeStore) setTestCap(n int) {
+	f.quota = f.quota.WithLimit(mailquota.KindTest, mailquota.Limit{Cap: n})
+}
+
+// fakeQuota es el cupo de mails leído del doble de la base.
+type fakeQuota struct {
+	store *fakeStore
+	now   func() time.Time
+}
+
+func (q fakeQuota) Kind(_ context.Context, k mailquota.Kind) (mailquota.KindReport, error) {
+	w := mailquota.WindowAt(q.now(), art)
+	for _, r := range q.store.quota.Report(q.store.usage(w.Day)).Kinds {
+		if r.Kind == k {
+			return r, nil
+		}
+	}
+	return mailquota.KindReport{}, nil
+}
+
+func (q fakeQuota) Gate(k mailquota.Kind, mails int) mailquota.Gate {
+	return mailquota.Gate{Kind: k, Mails: mails, Window: mailquota.WindowAt(q.now(), art)}
+}
 
 func (f *fakeStore) CreateMailCampaign(_ context.Context, c mailcampaign.Campaign) (mailcampaign.Campaign, error) {
 	f.mu.Lock()
@@ -133,9 +168,8 @@ func (f *fakeStore) FinishMailCampaign(_ context.Context, id int64) (bool, error
 }
 
 func (f *fakeStore) ClaimCampaignRecipient(_ context.Context, c mailcampaign.Claim) (mailcampaign.Recipient, bool, error) {
-	all := f.attempts(func(mailcampaign.Recipient) bool { return true }, c.Since)
-	mine := f.attempts(func(r mailcampaign.Recipient) bool { return r.CampaignID == c.CampaignID && r.Version == c.Label }, c.Since)
-	if all >= c.DailyCap || mine >= c.VersionQuota {
+	mine := f.attempts(func(r mailcampaign.Recipient) bool { return r.CampaignID == c.CampaignID && r.Version == c.Label }, c.Gate.Window.Day)
+	if !f.admits(c.Gate) || mine >= c.VersionQuota {
 		return mailcampaign.Recipient{}, false, nil
 	}
 	f.mu.Lock()
@@ -202,11 +236,18 @@ func (f *fakeStore) attempts(match func(mailcampaign.Recipient) bool, since time
 	return n
 }
 
-func (f *fakeStore) CountCampaignAttemptsSince(_ context.Context, since time.Time) (int, error) {
+// usage cuenta lo usado desde since como lo haría la base: los mails de
+// campaña y los de prueba.
+func (f *fakeStore) usage(since time.Time) mailquota.Usage {
 	n := f.attempts(func(mailcampaign.Recipient) bool { return true }, since)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return n + f.testMailsSince(since), nil
+	day := map[mailquota.Kind]int{mailquota.KindCampaign: n, mailquota.KindTest: f.testMailsSince(since)}
+	return mailquota.Usage{Day: day, Month: n + day[mailquota.KindTest]}
+}
+
+func (f *fakeStore) admits(g mailquota.Gate) bool {
+	return f.quota.Allows(f.usage(g.Window.Day), g.Kind, g.Mails)
 }
 
 // testMailsSince son los mails de prueba desde since (con f.mu tomado).
@@ -220,13 +261,12 @@ func (f *fakeStore) testMailsSince(since time.Time) int {
 	return n
 }
 
-func (f *fakeStore) ReserveCampaignTest(_ context.Context, t mailcampaign.TestMail, since time.Time, dailyCap int) (mailcampaign.TestMail, bool, error) {
-	used := f.attempts(func(mailcampaign.Recipient) bool { return true }, since)
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if used+f.testMailsSince(since)+t.Mails > dailyCap {
+func (f *fakeStore) ReserveCampaignTest(_ context.Context, t mailcampaign.TestMail, g mailquota.Gate) (mailcampaign.TestMail, bool, error) {
+	if !f.admits(g) {
 		return mailcampaign.TestMail{}, false, nil
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	t.ID = int64(len(f.tests) + 1)
 	f.tests = append(f.tests, t)
 	return t, true, nil

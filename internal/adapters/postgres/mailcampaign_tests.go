@@ -4,46 +4,40 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 )
 
 // campaignTestMailsSince suma los mails de prueba desde el parámetro $1
 // (DECISIONES.md #63): cuentan para el tope diario de mails de campaña.
-const campaignTestMailsSince = `(SELECT COALESCE(sum(mails), 0) FROM mail_campaign_tests
-   WHERE created_at >= $1 AND status IN ('sending','sent','failed'))`
-
 const campaignTestColumns = `id, campaign_id, fingerprint, mails, status, detail, created_at`
 
-// ReserveCampaignTest guarda la prueba si sus mails entran en el tope del día.
-func (s *Store) ReserveCampaignTest(ctx context.Context, t mailcampaign.TestMail, since time.Time, dailyCap int) (mailcampaign.TestMail, bool, error) {
+// ReserveCampaignTest guarda la prueba si sus mails entran en el cupo de
+// mails de prueba (g).
+func (s *Store) ReserveCampaignTest(ctx context.Context, t mailcampaign.TestMail, g mailquota.Gate) (mailcampaign.TestMail, bool, error) {
 	const op = "postgres.ReserveCampaignTest"
-	var (
-		out   mailcampaign.TestMail
-		found bool
-	)
+	var out mailcampaign.TestMail
 	err := s.withTx(ctx, op, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, campaignSendLock); err != nil {
+		if err := admitMail(ctx, tx, op, g); err != nil {
+			return err
+		}
+		got, err := scanCampaignTest(tx.QueryRowContext(ctx, `INSERT INTO mail_campaign_tests (campaign_id, fingerprint, mails, status, detail, created_at)
+ VALUES ($1, $2, $3, $4, $5, $6) RETURNING `+campaignTestColumns,
+			t.CampaignID, t.Fingerprint, t.Mails, string(t.Status), t.Detail, t.CreatedAt))
+		if err != nil {
 			return dbErr(op, err)
 		}
-		row := tx.QueryRowContext(ctx, `INSERT INTO mail_campaign_tests (campaign_id, fingerprint, mails, status, detail, created_at)
- SELECT $2::bigint, $3::text, $4::int, $5::text, $6::text, $7::timestamptz
- WHERE (SELECT count(*) FROM mail_campaign_recipients
-   WHERE claimed_at >= $1 AND status IN ('sending','sent','uncertain','failed')) + `+campaignTestMailsSince+` + $4::int <= $8::int
- RETURNING `+campaignTestColumns,
-			since, t.CampaignID, t.Fingerprint, t.Mails, string(t.Status), t.Detail, t.CreatedAt, dailyCap)
-		got, err := scanCampaignTest(row)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			return nil
-		case err != nil:
-			return dbErr(op, err)
-		}
-		out, found = got, true
+		out = got
 		return nil
 	})
-	return out, found, err
+	switch {
+	case errors.Is(err, mailquota.ErrNoRoom):
+		return mailcampaign.TestMail{}, false, nil
+	case err != nil:
+		return mailcampaign.TestMail{}, false, err
+	}
+	return out, true, nil
 }
 
 // FinishCampaignTest guarda cómo terminó la prueba, sólo si seguía "sending".

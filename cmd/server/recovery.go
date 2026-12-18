@@ -11,21 +11,28 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/adapters/resend"
 	"github.com/mashats/meta-ads-manager/internal/adapters/tiendanube"
 	"github.com/mashats/meta-ads-manager/internal/app/campaignapp"
+	"github.com/mashats/meta-ads-manager/internal/app/mailquotaapp"
 	"github.com/mashats/meta-ads-manager/internal/app/mailresults"
 	"github.com/mashats/meta-ads-manager/internal/app/purchasemailapp"
 	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/config"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 )
 
-// logoTimeout acota la lectura del logo al arrancar.
-const logoTimeout = 10 * time.Second
+const (
+	// logoTimeout acota la lectura del logo al arrancar.
+	logoTimeout = 10 * time.Second
+	// quotaSeedTimeout acota guardar los cupos iniciales al arrancar.
+	quotaSeedTimeout = 15 * time.Second
+)
 
 // mailKit son las piezas que comparten los mails de la tienda.
 type mailKit struct {
 	shop   *tiendanube.Client
 	mailer *resend.Mailer
 	logo   string
+	quota  *mailquotaapp.Service
 }
 
 // mailLinks son los links firmados que usan los mails.
@@ -35,11 +42,12 @@ type mailLinks interface {
 	campaignapp.Links
 }
 
-// mailServices son los tres mails de la tienda.
+// mailServices son los tres mails de la tienda y el cupo que comparten.
 type mailServices struct {
 	recovery  *recoveryapp.Service
 	purchase  *purchasemailapp.Service
 	campaigns *campaignapp.Service
+	quota     *mailquotaapp.Service
 }
 
 // buildRecovery arma los mails de recuperación de carritos (DECISIONES.md
@@ -56,14 +64,36 @@ func buildRecovery(cfg *config.Config, store *postgres.Store, verifier registrya
 		return mailServices{}, false
 	}
 	shop := tiendanube.New(cfg.Tiendanube.AccessToken, cfg.Tiendanube.StoreID, tiendanube.WithUserAgent(cfg.Tiendanube.UserAgent))
-	kit := mailKit{shop: shop, mailer: resend.New(cfg.Recovery.ResendAPIKey, cfg.Recovery.FromEmail), logo: storeLogo(shop)}
+	kit := mailKit{shop: shop, mailer: resend.New(cfg.Recovery.ResendAPIKey, cfg.Recovery.FromEmail), logo: storeLogo(shop),
+		quota: buildMailQuota(cfg, store, verifier)}
 	svc := recoveryapp.New(recoveryapp.Deps{
-		Checkouts: kit.shop, Coupons: kit.shop, Store: store, Mailer: kit.mailer, Verifier: verifier, Links: links,
-	}, recoveryapp.Config{DailyCap: cfg.Recovery.DailyCap, LogoURL: kit.logo}, cfg.Timezone, time.Now)
-	slog.Info("mails de recuperación listos", "from", cfg.Recovery.FromEmail, "tope_diario", cfg.Recovery.DailyCap,
-		"con_logo", kit.logo != "")
+		Checkouts: kit.shop, Coupons: kit.shop, Store: store, Mailer: kit.mailer, Verifier: verifier, Links: links, Quota: kit.quota,
+	}, recoveryapp.Config{LogoURL: kit.logo}, cfg.Timezone, time.Now)
+	slog.Info("mails de recuperación listos", "from", cfg.Recovery.FromEmail, "con_logo", kit.logo != "")
 	return mailServices{recovery: svc, purchase: buildPurchaseMail(cfg, store, verifier, links, kit),
-		campaigns: buildCampaigns(cfg, store, verifier, links, kit, images)}, true
+		campaigns: buildCampaigns(cfg, store, verifier, links, kit, images), quota: kit.quota}, true
+}
+
+// buildMailQuota arma el cupo de mails que comparten todos los tipos
+// (DECISIONES.md #65). La primera vez guarda en la base los topes de las
+// variables de Railway; después vale lo que Franco cambia en /cupos, y esas
+// variables ya no se leen. Sin la configuración no sale ningún mail, así
+// que si no se puede guardar el servidor no arranca.
+func buildMailQuota(cfg *config.Config, store *postgres.Store, verifier registryapp.ApprovalVerifier) *mailquotaapp.Service {
+	svc := mailquotaapp.New(store, verifier, cfg.Timezone, time.Now)
+	ctx, cancel := context.WithTimeout(context.Background(), quotaSeedTimeout)
+	defer cancel()
+	initial := mailquota.Defaults(mailquota.InitialCaps{Recovery: cfg.Recovery.DailyCap,
+		Purchase: cfg.Recovery.PurchaseDailyCap, Campaign: cfg.Recovery.CampaignDailyCap})
+	st, err := svc.Seed(ctx, initial)
+	if err != nil {
+		slog.Error("no se pudieron guardar los cupos de mails; no se puede arrancar", "error", err)
+		os.Exit(1)
+	}
+	slog.Info("cupos de mails listos", "tope_total_dia", st.DailyTotal, "plan_mes", st.PlanMonthly, "plan_dia", st.PlanDaily,
+		"carrito", st.Limits[mailquota.KindRecovery], "post_compra", st.Limits[mailquota.KindPurchase],
+		"campana", st.Limits[mailquota.KindCampaign], "prueba", st.Limits[mailquota.KindTest], "cambiado_por", st.SetBy)
+	return svc
 }
 
 // buildCampaigns arma el mail de campaña A/B (DECISIONES.md #62). No sale
@@ -73,11 +103,10 @@ func buildCampaigns(cfg *config.Config, store *postgres.Store, verifier registry
 	links campaignapp.Links, kit mailKit, images campaignapp.Images) *campaignapp.Service {
 	svc := campaignapp.New(campaignapp.Deps{
 		Store: store, Products: kit.shop, Coupons: kit.shop, Orders: kit.shop, Unsubs: store, Mailer: kit.mailer,
-		Verifier: verifier, Links: links, Images: images,
-	}, campaignapp.Config{DailyCap: cfg.Recovery.CampaignDailyCap, LogoURL: kit.logo, Pace: campaignapp.DefaultPace,
+		Verifier: verifier, Links: links, Images: images, Quota: kit.quota,
+	}, campaignapp.Config{LogoURL: kit.logo, Pace: campaignapp.DefaultPace,
 		TestRecipients: cfg.Recovery.TestRecipients}, cfg.Timezone, time.Now)
-	slog.Info("mail de campaña listo (sale sólo con una campaña aprobada)", "tope_diario", cfg.Recovery.CampaignDailyCap,
-		"mails_de_prueba", len(cfg.Recovery.TestRecipients), "con_imagen", images != nil)
+	slog.Info("mail de campaña listo (sale sólo con una campaña aprobada)", "mails_de_prueba", len(cfg.Recovery.TestRecipients), "con_imagen", images != nil)
 	if len(cfg.Recovery.TestRecipients) == 0 {
 		slog.Warn("mail de campaña: falta TEST_MAIL_RECIPIENTS; ninguna campaña se puede aprobar sin la prueba")
 	}
@@ -90,8 +119,9 @@ func buildPurchaseMail(cfg *config.Config, store *postgres.Store, verifier regis
 	links purchasemailapp.Links, kit mailKit) *purchasemailapp.Service {
 	svc := purchasemailapp.New(purchasemailapp.Deps{
 		Orders: kit.shop, Coupons: kit.shop, Store: store, Unsubs: store, Mailer: kit.mailer, Verifier: verifier, Links: links,
-	}, purchasemailapp.Config{DailyCap: cfg.Recovery.PurchaseDailyCap, LogoURL: kit.logo}, cfg.Timezone, time.Now)
-	slog.Info("mail post compra listo (sale sólo con una plantilla aprobada)", "tope_diario", cfg.Recovery.PurchaseDailyCap)
+		Quota: kit.quota,
+	}, purchasemailapp.Config{LogoURL: kit.logo}, cfg.Timezone, time.Now)
+	slog.Info("mail post compra listo (sale sólo con una plantilla aprobada)")
 	return svc
 }
 

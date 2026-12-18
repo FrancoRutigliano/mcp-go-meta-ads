@@ -35,6 +35,9 @@ var (
 )
 
 // RecoveryConfig son los mails de recuperación de carritos (DECISIONES.md #46).
+// Los tres topes diarios (DailyCap, PurchaseDailyCap y CampaignDailyCap) sólo
+// arman los cupos de mails la primera vez; después valen los de Postgres,
+// que Franco cambia en /cupos (DECISIONES.md #65).
 type RecoveryConfig struct {
 	ResendAPIKey string // secreto — nunca se loguea
 	FromEmail    string
@@ -140,6 +143,6 @@ func (r RecoveryConfig) state() string {
 	if r.WebhookEnabled() {
 		results = "con resultados de Resend"
 	}
-	return fmt.Sprintf("%s, tope %d por día (post compra %d, campañas %d), %s, %d mails de prueba", r.FromEmail, r.DailyCap,
+	return fmt.Sprintf("%s, cupos iniciales %d por día (post compra %d, campañas %d), %s, %d mails de prueba", r.FromEmail, r.DailyCap,
 		r.PurchaseDailyCap, r.CampaignDailyCap, results, len(r.TestRecipients))
 }

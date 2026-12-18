@@ -19,6 +19,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/app/customerapp"
 	"github.com/mashats/meta-ads-manager/internal/app/guards"
 	"github.com/mashats/meta-ads-manager/internal/app/maillearnings"
+	"github.com/mashats/meta-ads-manager/internal/app/mailquotaapp"
 	"github.com/mashats/meta-ads-manager/internal/app/mailresults"
 	"github.com/mashats/meta-ads-manager/internal/app/purchasemailapp"
 	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
@@ -60,6 +61,9 @@ type registryParts struct {
 	// campaigns y campaignLinks: el mail de campaña A/B; van con los mails.
 	campaigns     *campaignapp.Service
 	campaignLinks mcpadapter.CampaignLinks
+	// mailQuota y mailQuotaLinks: los cupos de mails; van con los mails.
+	mailQuota      *mailquotaapp.Service
+	mailQuotaLinks mcpadapter.MailQuotaLinks
 	// creatives y creativeLinks: el bucket de los creativos; nil si faltan
 	// las variables S3_* o la página de aprobación.
 	creatives     *creativeapp.Service
@@ -142,10 +146,12 @@ func approvalPages(cfg *config.Config, svc *registryapp.Service, store *postgres
 	}
 	if mails, ok := buildRecovery(cfg, store, verifier, links, objects); ok {
 		opts = append(opts, approvalweb.WithRecovery(mails.recovery), approvalweb.WithRecoveryBatches(mails.recovery),
-			approvalweb.WithPurchaseMail(mails.purchase), approvalweb.WithCampaigns(mails.campaigns))
+			approvalweb.WithPurchaseMail(mails.purchase), approvalweb.WithCampaigns(mails.campaigns),
+			approvalweb.WithMailQuota(mails.quota))
 		parts.recovery, parts.recoveryLinks = mails.recovery, links
 		parts.purchase, parts.purchaseLinks = mails.purchase, links
 		parts.campaigns, parts.campaignLinks = mails.campaigns, links
+		parts.mailQuota, parts.mailQuotaLinks = mails.quota, links
 		parts.mailResults, parts.mailWebhook = buildMailResults(cfg, store)
 		parts.mailLearnings = maillearnings.New(store, time.Now)
 	}

@@ -15,7 +15,7 @@ import (
 func batchRig(t *testing.T) (rig, []int64) {
 	t.Helper()
 	r := newRig(t)
-	r.svc.cfg.DailyCap = 5
+	r.store.quota = recoveryQuota(5)
 	var ids []int64
 	for _, cart := range []int64{7, 8, 9} {
 		r.carts.carts[cart] = openCart(cart, now.Add(-2*time.Hour))
@@ -87,7 +87,7 @@ func TestApproveBatch_RefusesBeforeSpendingTheCode(t *testing.T) {
 	cases := map[string]func(r rig, ids []int64) []int64{
 		"vacío":           func(rig, []int64) []int64 { return nil },
 		"no es del lote":  func(_ rig, ids []int64) []int64 { return append(ids[:1:1], 999) },
-		"pasa el tope":    func(r rig, ids []int64) []int64 { r.svc.cfg.DailyCap = 2; return ids },
+		"pasa el tope":    func(r rig, ids []int64) []int64 { r.store.quota = recoveryQuota(2); return ids },
 		"ya no pendiente": func(r rig, ids []int64) []int64 { markSent(r, ids[0]); return ids },
 	}
 	for name, pick := range cases {

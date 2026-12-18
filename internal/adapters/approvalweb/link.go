@@ -48,6 +48,8 @@ const (
 	// SubjectCampaignTestUnsubscribe es el link de baja del mail de prueba:
 	// muestra la misma página pero no da de baja a nadie.
 	SubjectCampaignTestUnsubscribe Subject = "baja-prueba"
+	// SubjectMailQuota abre la página para cambiar los cupos de mails.
+	SubjectMailQuota Subject = "cupos"
 )
 
 const (
@@ -165,7 +167,7 @@ func validSubjectID(s Subject, id int64) bool {
 		SubjectPurchaseTemplate, SubjectPurchaseStop, SubjectPurchaseUnsubscribe,
 		SubjectCampaignApprove, SubjectCampaignStop, SubjectCampaignUnsubscribe, SubjectCampaignTestUnsubscribe:
 		return id > 0
-	case SubjectDailyCap, SubjectUpload:
+	case SubjectDailyCap, SubjectUpload, SubjectMailQuota:
 		return id == 0
 	default:
 		return false

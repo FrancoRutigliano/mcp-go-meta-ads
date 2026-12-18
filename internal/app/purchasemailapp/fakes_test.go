@@ -7,6 +7,7 @@ import (
 
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/purchasemail"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
@@ -20,6 +21,7 @@ type fakeStore struct {
 	byOrder   map[int64]int64
 	next      int64
 	unsubs    map[string]bool
+	quota     mailquota.Settings
 }
 
 func newFakeStore() *fakeStore {
@@ -83,9 +85,12 @@ func (f *fakeStore) StopPurchaseTemplate(_ context.Context, t purchasemail.Templ
 	return nil
 }
 
-func (f *fakeStore) ClaimPurchaseMail(_ context.Context, m purchasemail.Mail) (purchasemail.Mail, bool, error) {
+func (f *fakeStore) ClaimPurchaseMail(_ context.Context, m purchasemail.Mail, g mailquota.Gate) (purchasemail.Mail, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if m.Status == purchasemail.StatusSending && !f.quota.Allows(f.usage(g.Window.Day), g.Kind, g.Mails) {
+		return purchasemail.Mail{}, false, mailquota.ErrNoRoom
+	}
 	if _, ok := f.byOrder[m.OrderID]; ok || f.templates[m.TemplateID].Status != purchasemail.TemplateActive {
 		return purchasemail.Mail{}, false, nil
 	}
@@ -127,9 +132,8 @@ func (f *fakeStore) GetPurchaseMail(_ context.Context, id int64) (purchasemail.M
 	return m, nil
 }
 
-func (f *fakeStore) CountPurchaseAttemptsSince(_ context.Context, since time.Time) (int, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+// usage cuenta lo usado desde since como la base (con f.mu tomado).
+func (f *fakeStore) usage(since time.Time) mailquota.Usage {
 	n := 0
 	for _, m := range f.mails {
 		if !m.CreatedAt.Before(since) && (m.Status == purchasemail.StatusSending || m.Status == purchasemail.StatusSent ||
@@ -137,7 +141,29 @@ func (f *fakeStore) CountPurchaseAttemptsSince(_ context.Context, since time.Tim
 			n++
 		}
 	}
-	return n, nil
+	return mailquota.Usage{Day: map[mailquota.Kind]int{mailquota.KindPurchase: n}, Month: n}
+}
+
+// fakeQuota es el cupo leído del doble de la base.
+type fakeQuota struct {
+	store *fakeStore
+	now   func() time.Time
+}
+
+func (q fakeQuota) Kind(_ context.Context, k mailquota.Kind) (mailquota.KindReport, error) {
+	q.store.mu.Lock()
+	defer q.store.mu.Unlock()
+	w := mailquota.WindowAt(q.now(), art)
+	for _, r := range q.store.quota.Report(q.store.usage(w.Day)).Kinds {
+		if r.Kind == k {
+			return r, nil
+		}
+	}
+	return mailquota.KindReport{}, nil
+}
+
+func (q fakeQuota) Gate(k mailquota.Kind, mails int) mailquota.Gate {
+	return mailquota.Gate{Kind: k, Mails: mails, Window: mailquota.WindowAt(q.now(), art)}
 }
 
 func (f *fakeStore) RecentPurchaseMails(_ context.Context, limit int) ([]purchasemail.Mail, error) {

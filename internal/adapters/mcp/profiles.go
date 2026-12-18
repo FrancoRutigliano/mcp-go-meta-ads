@@ -31,6 +31,7 @@ var storeOnly = map[string]bool{
 	"get_campaign_stop_link":          true,
 	"send_test_mail":                  true,
 	"tn_get_customers":                true,
+	"get_mail_quota":                  true,
 }
 
 // shared son las tools de la tienda que anuncios también usa: el stock y las

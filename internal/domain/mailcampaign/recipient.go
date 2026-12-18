@@ -6,6 +6,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
+
 	"github.com/mashats/meta-ads-manager/internal/domain/purchasemail"
 )
 
@@ -122,12 +124,12 @@ type VersionStats struct {
 }
 
 // Claim pide la próxima persona de una mitad, sólo si no se pasa ni el cupo
-// del día de esa mitad ni el tope diario de todas las campañas.
+// del día de esa mitad ni el cupo de mails de campaña (Gate, que también
+// cuida lo reservado para los otros tipos de mail).
 type Claim struct {
 	CampaignID   int64
 	Label        string
 	At           time.Time // ahora: queda como claimed_at
-	Since        time.Time // comienzo del día: desde ahí se cuentan cupo y tope
 	VersionQuota int
-	DailyCap     int
+	Gate         mailquota.Gate // un mail de campaña; su día es desde cuándo se cuenta el cupo de la mitad
 }

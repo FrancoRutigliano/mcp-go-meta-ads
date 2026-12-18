@@ -152,6 +152,8 @@ func main() {
 		PurchaseLinks:      reg.purchaseLinks,
 		Campaigns:          reg.campaigns,
 		CampaignLinks:      reg.campaignLinks,
+		MailQuota:          reg.mailQuota,
+		MailQuotaLinks:     reg.mailQuotaLinks,
 		Customers:          reg.customers,
 	})
 

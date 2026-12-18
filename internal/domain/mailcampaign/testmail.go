@@ -31,7 +31,7 @@ var (
 	ErrTestOutdated      = errors.New("la campaña cambió desde la última prueba: pedile a Duet otra prueba (send_test_mail) antes de aprobar")
 	ErrTestNotChecked    = errors.New("marcá que recibiste la prueba en tu mail y está bien antes de poner el código")
 	ErrNoTestRecipients  = errors.New("no hay mails de prueba: Franco tiene que cargar TEST_MAIL_RECIPIENTS en Railway")
-	ErrTestCapReached    = errors.New("la prueba no entra en el tope diario de mails de campaña: probá mañana o subí CAMPAIGN_MAIL_DAILY_CAP")
+	ErrTestCapReached    = errors.New("la prueba no entra en el cupo diario de mails de prueba: probá mañana o pedile a Franco que lo suba (get_mail_quota da el link)")
 	ErrTestNotForPending = errors.New("sólo se prueba una campaña pendiente de aprobación")
 	ErrTestAlreadySent   = errors.New("la prueba de este mismo contenido ya salió hoy: revisá tu mail (también spam y promociones); se puede repetir mañana o cuando cambie la campaña")
 )

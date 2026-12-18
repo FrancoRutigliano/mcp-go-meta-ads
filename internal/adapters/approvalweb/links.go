@@ -43,6 +43,11 @@ func (l Links) RecoveryBatch(cutoff time.Time) (string, time.Time) {
 	return l.build(PathRecoveryBatch, SubjectRecoveryBatch, cutoff.Unix())
 }
 
+// MailQuota es el link de la página para cambiar los cupos de mails.
+func (l Links) MailQuota() (string, time.Time) {
+	return l.build(PathMailQuota, SubjectMailQuota, 0)
+}
+
 // Upload es el link de la página para subir archivos al bucket.
 func (l Links) Upload() (string, time.Time) {
 	return l.build(PathUpload, SubjectUpload, 0)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/purchasemail"
 )
 
@@ -27,16 +28,15 @@ type PurchaseMailStore interface {
 	StopPurchaseTemplate(ctx context.Context, t purchasemail.Template) error
 	// ClaimPurchaseMail guarda el mail del pedido; false si el pedido ya
 	// tenía uno (nunca se manda dos veces) o si la plantilla m.TemplateID ya
-	// no está activa.
-	ClaimPurchaseMail(ctx context.Context, m purchasemail.Mail) (purchasemail.Mail, bool, error)
+	// no está activa. Si m va a salir necesita lugar en el cupo (g):
+	// mailquota.ErrNoRoom si no hay, y no se guarda nada.
+	ClaimPurchaseMail(ctx context.Context, m purchasemail.Mail, g mailquota.Gate) (purchasemail.Mail, bool, error)
 	// ReleasePurchaseMail borra el mail que sigue en "sending" cuando seguro
 	// no salió (el proveedor pidió esperar), para reintentarlo después.
 	ReleasePurchaseMail(ctx context.Context, id int64) error
 	// UpdatePurchaseMail guarda m sólo si sigue en from; registry.ErrConflict si cambió.
 	UpdatePurchaseMail(ctx context.Context, m purchasemail.Mail, from purchasemail.Status) error
 	GetPurchaseMail(ctx context.Context, id int64) (purchasemail.Mail, error)
-	// CountPurchaseAttemptsSince cuenta los mails que salieron o pudieron salir.
-	CountPurchaseAttemptsSince(ctx context.Context, since time.Time) (int, error)
 	// RecentPurchaseMails son los últimos limit mails, del más nuevo al más viejo.
 	RecentPurchaseMails(ctx context.Context, limit int) ([]purchasemail.Mail, error)
 }

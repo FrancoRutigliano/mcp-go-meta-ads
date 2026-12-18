@@ -10,6 +10,7 @@ import (
 
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 	"github.com/mashats/meta-ads-manager/internal/ports"
@@ -62,10 +63,16 @@ type fakeStore struct {
 	nextID   int64
 	unsub    map[string]bool
 	attempts int
+	quota    mailquota.Settings
 }
 
 func newFakeStore() *fakeStore {
-	return &fakeStore{emails: map[int64]recovery.Email{}, unsub: map[string]bool{}}
+	return &fakeStore{emails: map[int64]recovery.Email{}, unsub: map[string]bool{}, quota: recoveryQuota(2)}
+}
+
+// recoveryQuota son los cupos con cap mails de carrito por día.
+func recoveryQuota(cap int) mailquota.Settings {
+	return mailquota.Defaults(mailquota.InitialCaps{Recovery: cap, Purchase: 30, Campaign: 90})
 }
 
 func (f *fakeStore) CreateRecoveryEmail(_ context.Context, e recovery.Email) (recovery.Email, error) {
@@ -113,16 +120,44 @@ func (f *fakeStore) UpdateRecoveryEmail(_ context.Context, e recovery.Email, fro
 	return nil
 }
 
-func (f *fakeStore) CountRecoveryAttemptsSince(context.Context, time.Time) (int, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+// usage cuenta lo usado hoy como la base (con f.mu tomado).
+func (f *fakeStore) usage() mailquota.Usage {
 	n := f.attempts
 	for _, e := range f.emails {
 		if e.Status == recovery.StatusSending || e.Status == recovery.StatusSent || e.Status == recovery.StatusUncertain {
 			n++
 		}
 	}
-	return n, nil
+	return mailquota.Usage{Day: map[mailquota.Kind]int{mailquota.KindRecovery: n}, Month: n}
+}
+
+func (f *fakeStore) ClaimRecoveryEmail(_ context.Context, e recovery.Email, g mailquota.Gate) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.quota.Allows(f.usage(), g.Kind, g.Mails) {
+		return mailquota.ErrNoRoom
+	}
+	if f.emails[e.ID].Status != recovery.StatusPending {
+		return registry.ErrConflict
+	}
+	f.emails[e.ID] = e
+	return nil
+}
+
+// Kind y Gate hacen del doble también el cupo de mails.
+func (f *fakeStore) Kind(_ context.Context, k mailquota.Kind) (mailquota.KindReport, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.quota.Report(f.usage()).Kinds {
+		if r.Kind == k {
+			return r, nil
+		}
+	}
+	return mailquota.KindReport{}, nil
+}
+
+func (f *fakeStore) Gate(k mailquota.Kind, mails int) mailquota.Gate {
+	return mailquota.Gate{Kind: k, Mails: mails, Window: mailquota.WindowAt(now, baires)}
 }
 
 func (f *fakeStore) PendingRecoveryEmails(_ context.Context, until time.Time, limit int) ([]recovery.Email, error) {
@@ -211,8 +246,8 @@ func newRig(t *testing.T) rig {
 	t.Helper()
 	r := rig{carts: &fakeCheckouts{carts: map[int64]recovery.Checkout{7: openCart(7, now.Add(-2*time.Hour))}},
 		store: newFakeStore(), mailer: &fakeMailer{}, verifier: &fakeVerifier{}, coupons: newFakeCoupons()}
-	r.svc = New(Deps{Checkouts: r.carts, Store: r.store, Mailer: r.mailer, Verifier: r.verifier, Links: fakeLinks{}, Coupons: r.coupons},
-		Config{DailyCap: 2}, baires, func() time.Time { return now })
+	r.svc = New(Deps{Checkouts: r.carts, Store: r.store, Mailer: r.mailer, Verifier: r.verifier, Links: fakeLinks{}, Coupons: r.coupons,
+		Quota: r.store}, Config{}, baires, func() time.Time { return now })
 	return r
 }
 

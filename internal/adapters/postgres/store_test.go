@@ -15,6 +15,17 @@ import (
 
 func migratedStore(t *testing.T) *Store {
 	t.Helper()
+	s := migratedStoreNoQuota(t)
+	// Como el servidor al arrancar: cupos de sobra, que cada test ajusta.
+	if _, err := s.SeedMailQuotaSettings(context.Background(), roomyQuota()); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// migratedStoreNoQuota es la base recién migrada, sin cupos de mails.
+func migratedStoreNoQuota(t *testing.T) *Store {
+	t.Helper()
 	db := testDB(t)
 	if err := Migrate(context.Background(), db); err != nil {
 		t.Fatal(err)

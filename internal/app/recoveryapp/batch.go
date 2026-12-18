@@ -75,7 +75,7 @@ func (s *Service) ApproveBatch(ctx context.Context, cutoff time.Time, ids []int6
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkBatchCap(ctx, op, len(emails)); err != nil {
+	if err := s.checkRoom(ctx, op, len(emails)); err != nil {
 		return nil, err
 	}
 	identity, err := s.verifier.Verify(ctx, registryapp.ApprovalRequest{
@@ -128,17 +128,4 @@ func (s *Service) batchEmails(ctx context.Context, op string, cutoff time.Time, 
 		return nil, invalid(op, ErrNotInBatch)
 	}
 	return out, nil
-}
-
-// checkBatchCap rechaza el lote entero si no entra en el tope de hoy.
-func (s *Service) checkBatchCap(ctx context.Context, op string, n int) error {
-	sent, err := s.store.CountRecoveryAttemptsSince(ctx, s.startOfDay())
-	if err != nil {
-		return err
-	}
-	if left := s.cfg.DailyCap - sent; n > left {
-		return invalid(op, fmt.Errorf("%w (%d por día): hoy quedan %d, destildá %d", recovery.ErrDailyCapReached,
-			s.cfg.DailyCap, max(left, 0), n-max(left, 0)))
-	}
-	return nil
 }

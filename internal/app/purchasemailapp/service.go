@@ -10,6 +10,7 @@ import (
 
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/purchasemail"
 	"github.com/mashats/meta-ads-manager/internal/ports"
 )
@@ -43,9 +44,15 @@ type Unsubscribes interface {
 	Unsubscribe(ctx context.Context, address string, at time.Time) error
 }
 
-// Config son los límites y el aspecto del mail.
+// Quota es el cupo diario de mails (lo implementa *mailquotaapp.Service).
+type Quota interface {
+	Kind(ctx context.Context, k mailquota.Kind) (mailquota.KindReport, error)
+	Gate(k mailquota.Kind, mails int) mailquota.Gate
+}
+
+// Config es el aspecto del mail. El tope diario es el cupo de mails post
+// compra (Quota).
 type Config struct {
-	DailyCap  int    // mails por día, en la zona de la cuenta
 	LogoURL   string // https; sin logo va el nombre
 	StoreName string // "" = Más Hats
 	StoreURL  string // "" = DefaultStoreURL
@@ -60,6 +67,7 @@ type Deps struct {
 	Mailer   ports.Mailer
 	Verifier registryapp.ApprovalVerifier
 	Links    Links
+	Quota    Quota
 }
 
 // Service es el mail post compra.
@@ -152,23 +160,24 @@ type Overview struct {
 	Stuck []int64
 }
 
-// Status devuelve la plantilla activa, los intentos de hoy y los últimos
+// Status devuelve la plantilla activa, los intentos de hoy (del cupo) y los últimos
 // limit mails (1 a MaxRecent).
 func (s *Service) Status(ctx context.Context, limit int) (Overview, error) {
 	const op = "purchasemailapp.Status"
 	if limit < 1 || limit > MaxRecent {
 		return Overview{}, invalid(op, fmt.Errorf("limit va de 1 a %d", MaxRecent))
 	}
-	out := Overview{DailyCap: s.cfg.DailyCap}
+	q, err := s.d.Quota.Kind(ctx, mailquota.KindPurchase)
+	if err != nil {
+		return Overview{}, err
+	}
+	out := Overview{SentToday: q.Used, DailyCap: q.Cap}
 	t, ok, err := s.d.Store.ActivePurchaseTemplate(ctx)
 	if err != nil {
 		return Overview{}, err
 	}
 	if ok {
 		out.Active = &t
-	}
-	if out.SentToday, err = s.d.Store.CountPurchaseAttemptsSince(ctx, s.startOfDay()); err != nil {
-		return Overview{}, err
 	}
 	if out.Recent, err = s.d.Store.RecentPurchaseMails(ctx, limit); err != nil {
 		return Overview{}, err

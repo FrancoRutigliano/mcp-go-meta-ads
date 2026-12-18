@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 )
@@ -48,8 +49,8 @@ func TestRecoveryEmail_RoundTripOnePerCheckoutAndConditionalUpdate(t *testing.T)
 	if err := s.UpdateRecoveryEmail(ctx, sending, recovery.StatusPending); !errors.Is(err, registry.ErrConflict) {
 		t.Fatalf("actualizar desde un estado viejo: err = %v", err)
 	}
-	if n, err := s.CountRecoveryAttemptsSince(ctx, at); err != nil || n != 1 {
-		t.Fatalf("intentos = %d, err = %v", n, err)
+	if n := quotaUsed(t, s, mailquota.KindRecovery, at); n != 1 {
+		t.Fatalf("intentos = %d", n)
 	}
 	if blocking, ok, err := s.BlockingRecoveryEmail(ctx, 7); err != nil || !ok || blocking.ID != e.ID {
 		t.Fatalf("bloqueante = %+v %v %v", blocking, ok, err)

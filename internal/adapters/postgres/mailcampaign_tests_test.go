@@ -4,19 +4,19 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 )
 
 func TestMailCampaignTests_ReserveFinishAndLatest(t *testing.T) {
 	s, ctx := migratedStore(t), context.Background()
 	c := newMailCampaign(t, s)
-	since := custNow.Add(-time.Hour)
-	reserve := func(fp string, mails, dailyCap int) (mailcampaign.TestMail, bool) {
+	reserve := func(fp string, mails, testCap int) (mailcampaign.TestMail, bool) {
+		setQuota(t, s, roomyQuota().WithLimit(mailquota.KindTest, mailquota.Limit{Cap: testCap}))
 		got, ok, err := s.ReserveCampaignTest(ctx, mailcampaign.TestMail{CampaignID: c.ID, Fingerprint: fp, Mails: mails,
-			Status: mailcampaign.TestSending, CreatedAt: custNow}, since, dailyCap)
+			Status: mailcampaign.TestSending, CreatedAt: custNow}, quotaGate(mailquota.KindTest, mails, custNow))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -53,28 +53,33 @@ func TestMailCampaignTests_ReserveFinishAndLatest(t *testing.T) {
 	if err != nil || !found || last.Fingerprint != "vieja" || last.Status != mailcampaign.TestSent || last.Mails != 2 {
 		t.Fatalf("la última que salió entera es la primera: %+v %v %v", last, found, err)
 	}
-	if n, _ := s.CountCampaignAttemptsSince(ctx, since); n != 3 {
-		t.Fatalf("las pruebas cuentan para el tope, también la fallida: %d", n)
+	if n := quotaUsed(t, s, mailquota.KindTest, custNow); n != 3 {
+		t.Fatalf("las pruebas cuentan para el cupo, también la fallida: %d", n)
 	}
 }
 
-func TestMailCampaignTests_CountForTheClaimCap(t *testing.T) {
+func TestMailCampaignTests_ShareTheDailyTotal(t *testing.T) {
 	s, ctx := migratedStore(t), context.Background()
 	c := startedCampaign(t, s, 6)
-	since := custNow.Add(-time.Hour)
+	// Un total de 3 por día, sin nada guardado para nadie.
+	tight := mailquota.Settings{DailyTotal: 3}
+	for _, k := range mailquota.Kinds() {
+		tight = tight.WithLimit(k, mailquota.Limit{Cap: 3})
+	}
+	setQuota(t, s, tight)
 	if _, ok, err := s.ReserveCampaignTest(ctx, mailcampaign.TestMail{CampaignID: c.ID, Fingerprint: "x", Mails: 2,
-		Status: mailcampaign.TestSending, CreatedAt: custNow}, since, 3); err != nil || !ok {
+		Status: mailcampaign.TestSending, CreatedAt: custNow}, quotaGate(mailquota.KindTest, 2, custNow)); err != nil || !ok {
 		t.Fatalf("reservar: %v %v", ok, err)
 	}
 	claim := func() bool {
 		_, ok, err := s.ClaimCampaignRecipient(ctx, mailcampaign.Claim{CampaignID: c.ID, Label: "A", At: custNow,
-			Since: since, VersionQuota: 10, DailyCap: 3})
+			VersionQuota: 10, Gate: quotaGate(mailquota.KindCampaign, 1, custNow)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return ok
 	}
 	if !claim() || claim() {
-		t.Fatal("con 2 mails de prueba, en un tope de 3 queda lugar para uno solo")
+		t.Fatal("con 2 mails de prueba, en un total de 3 queda lugar para uno solo")
 	}
 }

@@ -34,7 +34,8 @@ func newEnv(t *testing.T) *env {
 		coupons: &fakeCoupons{}, orders: &fakeOrders{}, unsubs: &fakeUnsubs{out: map[string]bool{}}, mailer: &fakeMailer{},
 		verifier: &fakeVerifier{identity: "franco"}, now: time.Date(2026, 12, 17, 15, 0, 0, 0, art)}
 	e.svc = New(Deps{Store: e.store, Products: e.products, Coupons: e.coupons, Orders: e.orders, Unsubs: e.unsubs,
-		Mailer: e.mailer, Verifier: e.verifier, Links: fakeLinks{}}, Config{DailyCap: 90, TestRecipients: []string{"franco@x.com"}}, art, func() time.Time { return e.now })
+		Mailer: e.mailer, Verifier: e.verifier, Links: fakeLinks{}, Quota: fakeQuota{store: e.store, now: func() time.Time { return e.now }}},
+		Config{TestRecipients: []string{"franco@x.com"}}, art, func() time.Time { return e.now })
 	e.svc.sleep = func(context.Context, time.Duration) error { return nil }
 	e.svc.perm = func(n int) []int {
 		p := make([]int, n)
@@ -254,7 +255,7 @@ func TestRunRespectsGlobalCapAndSkips(t *testing.T) {
 	d := subjectDraft()
 	d.DailyLimit = 2
 	e.approve(t, d)
-	e.svc.cfg.DailyCap = 1 // otra campaña o un tope bajado después
+	e.store.setCampaignCap(1) // otra campaña o un tope bajado después en /cupos
 	e.unsubs.out["c1@x.com"] = true
 	e.now = time.Date(2026, 12, 21, 11, 0, 0, 0, art)
 	// El dado de baja no gasta lugar; después de uno enviado se llena el tope y B no sale.

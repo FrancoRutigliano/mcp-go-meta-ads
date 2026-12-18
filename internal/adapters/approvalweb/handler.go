@@ -30,7 +30,8 @@ const (
 func Paths() []string {
 	return []string{PathApprove, PathDailyCap, PathRecoveryEmail, PathUnsubscribe, PathCreativeDeletion,
 		PathUpload, PathRecoveryBatch, PathPurchaseTemplate, PathPurchaseStop, PathPurchaseUnsubscribe,
-		PathCampaignApprove, PathCampaignStop, PathCampaignUnsubscribe, PathCampaignTestUnsubscribe, PathCampaignImage}
+		PathCampaignApprove, PathCampaignStop, PathCampaignUnsubscribe, PathCampaignTestUnsubscribe, PathCampaignImage,
+		PathMailQuota}
 }
 
 // Registry son los casos de uso que usa la página (lo implementa
@@ -51,6 +52,7 @@ type handler struct {
 	batches   RecoveryBatches // nil = sin aprobación por lote
 	purchase  PurchaseMails   // nil = sin mail post compra
 	campaigns Campaigns       // nil = sin mail de campaña
+	quota     MailQuota       // nil = sin página de cupos
 	origin    string          // esquema y host de PUBLIC_URL, sin barra final
 	log       *slog.Logger
 }

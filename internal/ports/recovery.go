@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 )
 
@@ -50,9 +51,10 @@ type RecoveryStore interface {
 	// UpdateRecoveryEmail guarda e sólo si sigue en el estado from;
 	// registry.ErrConflict si cambió.
 	UpdateRecoveryEmail(ctx context.Context, e recovery.Email, from recovery.Status) error
-	// CountRecoveryAttemptsSince cuenta los mails que salieron o pudieron
-	// salir desde since (para el tope diario).
-	CountRecoveryAttemptsSince(ctx context.Context, since time.Time) (int, error)
+	// ClaimRecoveryEmail pasa e de pendiente a "sending" si hay lugar en el
+	// cupo de mails de carrito (g): mailquota.ErrNoRoom si no lo hay,
+	// registry.ErrConflict si ya no estaba pendiente.
+	ClaimRecoveryEmail(ctx context.Context, e recovery.Email, g mailquota.Gate) error
 	// PendingRecoveryEmails son los mails pendientes creados antes de until,
 	// del más viejo al más nuevo, como mucho limit (aprobación por lote).
 	PendingRecoveryEmails(ctx context.Context, until time.Time, limit int) ([]recovery.Email, error)

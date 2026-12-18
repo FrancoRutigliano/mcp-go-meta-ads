@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/purchasemail"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 	"github.com/mashats/meta-ads-manager/internal/ports"
@@ -84,26 +84,50 @@ func (s *Store) StopPurchaseTemplate(ctx context.Context, t purchasemail.Templat
 }
 
 // ClaimPurchaseMail guarda el mail del pedido si el pedido no tenía uno.
-func (s *Store) ClaimPurchaseMail(ctx context.Context, m purchasemail.Mail) (purchasemail.Mail, bool, error) {
+// Un mail que va a salir ("sending") necesita lugar en el cupo de post
+// compra (g): si no hay, mailquota.ErrNoRoom y no se guarda nada. Uno
+// omitido no gasta cupo.
+func (s *Store) ClaimPurchaseMail(ctx context.Context, m purchasemail.Mail, g mailquota.Gate) (purchasemail.Mail, bool, error) {
 	const op = "postgres.ClaimPurchaseMail"
 	products, err := encodeItems(m.Items)
 	if err != nil {
 		return purchasemail.Mail{}, false, dbErr(op, err)
 	}
-	// Sólo con la plantilla todavía activa: si Franco la apagó o la reemplazó
-	// durante la pasada, el pedido no se toma.
-	err = s.db.QueryRowContext(ctx, `INSERT INTO purchase_mails
+	var claimed bool
+	err = s.withTx(ctx, op, func(tx *sql.Tx) error {
+		// Un pedido que ya tiene mail no gasta cupo ni corta la pasada.
+		var taken bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM purchase_mails WHERE order_id = $1)`, m.OrderID).Scan(&taken); err != nil {
+			return dbErr(op, err)
+		}
+		if taken {
+			return nil
+		}
+		if m.Status == purchasemail.StatusSending {
+			if err := admitMail(ctx, tx, op, g); err != nil {
+				return err
+			}
+		}
+		// Sólo con la plantilla todavía activa: si Franco la apagó o la
+		// reemplazó durante la pasada, el pedido no se toma.
+		err := tx.QueryRowContext(ctx, `INSERT INTO purchase_mails
  (order_id, order_number, template_id, recipient, contact_name, order_total, products, coupon_id, coupon_code, status, detail, created_at)
  SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
  WHERE EXISTS (SELECT 1 FROM purchase_mail_templates WHERE id = $3 AND status = 'active')
  ON CONFLICT (order_id) DO NOTHING RETURNING id`,
-		m.OrderID, m.OrderNumber, m.TemplateID, m.To, m.ContactName, numeric(domain.Money{Cents: m.Total}), products,
-		m.CouponID, m.CouponCode, string(m.Status), m.Detail, m.CreatedAt).Scan(&m.ID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return purchasemail.Mail{}, false, nil
-	}
-	if err != nil {
-		return purchasemail.Mail{}, false, dbErr(op, err)
+			m.OrderID, m.OrderNumber, m.TemplateID, m.To, m.ContactName, numeric(domain.Money{Cents: m.Total}), products,
+			m.CouponID, m.CouponCode, string(m.Status), m.Detail, m.CreatedAt).Scan(&m.ID)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return nil
+		case err != nil:
+			return dbErr(op, err)
+		}
+		claimed = true
+		return nil
+	})
+	if err != nil || !claimed {
+		return purchasemail.Mail{}, false, err
 	}
 	return m, true, nil
 }
@@ -139,18 +163,6 @@ func (s *Store) GetPurchaseMail(ctx context.Context, id int64) (purchasemail.Mai
 		return purchasemail.Mail{}, notFound(op, err, fmt.Sprintf("el mail post compra %d", id))
 	}
 	return m, nil
-}
-
-// CountPurchaseAttemptsSince cuenta los mails que salieron o pudieron salir.
-func (s *Store) CountPurchaseAttemptsSince(ctx context.Context, since time.Time) (int, error) {
-	const op = "postgres.CountPurchaseAttemptsSince"
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM purchase_mails
- WHERE status IN ('sending','sent','uncertain') AND created_at >= $1`, since).Scan(&n)
-	if err != nil {
-		return 0, dbErr(op, err)
-	}
-	return n, nil
 }
 
 // RecentPurchaseMails son los últimos limit mails.

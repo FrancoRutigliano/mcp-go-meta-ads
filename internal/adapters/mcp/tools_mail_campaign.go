@@ -25,14 +25,14 @@ const campaignDateLayout = "2006-01-02"
 // mailCampaignTools son las del mail de campaña (DECISIONES.md #62).
 func mailCampaignTools(svc *campaignapp.Service, links CampaignLinks) []server.ServerTool {
 	return []server.ServerTool{
-		{Tool: proposeMailCampaignTool(svc.DailyCap()), Handler: proposeMailCampaignHandler(svc, links)},
+		{Tool: proposeMailCampaignTool(), Handler: proposeMailCampaignHandler(svc, links)},
 		{Tool: getMailCampaignsTool(), Handler: getMailCampaignsHandler(svc)},
 		{Tool: campaignStopLinkTool(), Handler: campaignStopLinkHandler(svc, links)},
 		{Tool: sendTestMailTool(), Handler: sendTestMailHandler(svc, links)},
 	}
 }
 
-func proposeMailCampaignTool(dailyCap int) mcp.Tool {
+func proposeMailCampaignTool() mcp.Tool {
 	versionSchema := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -58,12 +58,12 @@ func proposeMailCampaignTool(dailyCap int) mcp.Tool {
 			"NO manda nada ni crea cupones: la guarda pendiente y devuelve el link donde Franco ve las dos versiones y la aprueba con su código. "+
 			"Al aprobar, el servidor congela el grupo (sólo los que aceptan novedades, sin los dados de baja ni los que recibieron otra "+
 			"campaña en los últimos %d días), lo parte en dos mitades al azar, crea un cupón compartido por mitad en Tiendanube y "+
-			"después manda solo, cada día, daily_limit mails repartidos mitad y mitad, desde la hora de cada versión, sin pasar el tope "+
-			"diario del servidor (%d entre todas las campañas). Se frena solo si rebota más del 3 %% o hay más de 1 queja cada 1000, "+
+			"después manda solo, cada día, daily_limit mails repartidos mitad y mitad, desde la hora de cada versión, sin pasar el cupo "+
+			"diario de mails de campaña (ver get_mail_quota; lo que no entra un día sale al siguiente). Se frena solo si rebota más del 3 %% o hay más de 1 queja cada 1000, "+
 			"si los productos se quedan sin stock, si se borra la imagen o si el cupón ya no alcanza. Con dos versiones tienen que diferir sólo en variable: "+
 			"asunto, contenido (texto, imagen y productos), oferta (cupón) u horario (send_hour). Los links llevan utm_campaign=campana-<id> y "+
 			"utm_content=A/B. Los resultados por mitad (entregas, aperturas, clics, ventas de 7 días) salen en get_mail_campaigns. "+
-			"Responde JSON {ok, data, error}.", mailcampaign.RecentlyMailedDays, dailyCap),
+			"Responde JSON {ok, data, error}.", mailcampaign.RecentlyMailedDays),
 		registryWrite(),
 		mcp.WithString("name", mcp.Required(), mcp.Description("Nombre corto, hasta 80 caracteres (ej. \"Semana 1: asunto\").")),
 		mcp.WithString("variable", mcp.Enum("asunto", "contenido", "oferta", "horario"),
@@ -77,7 +77,7 @@ func proposeMailCampaignTool(dailyCap int) mcp.Tool {
 		mcp.WithNumber("most_recent", mcp.Description(fmt.Sprintf("Grupo: sólo los N que compraron más recientemente (hasta %d).", mailcampaign.MaxRecipients))),
 		mcp.WithString("start_date", mcp.Required(), mcp.Description("Primer día de envío, AAAA-MM-DD (Argentina), de hoy a 60 días.")),
 		mcp.WithArray("skip_dates", mcp.WithStringItems(), mcp.Description("Opcional: días sin envío, AAAA-MM-DD (ej. 2027-01-01).")),
-		mcp.WithNumber("daily_limit", mcp.Required(), mcp.Description(fmt.Sprintf("Mails por día entre las dos mitades, hasta %d.", dailyCap))),
+		mcp.WithNumber("daily_limit", mcp.Required(), mcp.Description("Mails por día entre las dos mitades, hasta el tope de campañas de get_mail_quota.")),
 		mcp.WithString("button_text", mcp.Description("Opcional: texto del botón grande, corto y con ganas, hasta 40 caracteres (ej. \"Quiero el mío\"; por defecto \"Ver la tienda\").")),
 		mcp.WithString("button_url", mcp.Description("Opcional: adónde lleva el botón, una página de la tienda (por defecto la portada).")),
 		mcp.WithNumber("coupon_valid_days", mcp.Description(fmt.Sprintf("Con oferta: días que vale el cupón después del último envío, de 1 a %d.", mailcampaign.MaxCouponDays))),
@@ -282,7 +282,11 @@ func getMailCampaignsHandler(svc *campaignapp.Service) server.ToolHandlerFunc {
 			for _, c := range cs {
 				out = append(out, campaignData(c))
 			}
-			return jsonOK(map[string]any{"campaigns": out, "daily_cap": svc.DailyCap()}, ""), nil
+			dailyCap, err := svc.DailyCap(ctx)
+			if err != nil {
+				return jsonFail(tool, err), nil
+			}
+			return jsonOK(map[string]any{"campaigns": out, "daily_cap": dailyCap}, ""), nil
 		}
 		rep, err := svc.Results(ctx, id)
 		if err != nil {

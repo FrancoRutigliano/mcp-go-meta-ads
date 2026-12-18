@@ -9,6 +9,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/domain/customer"
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
 	"github.com/mashats/meta-ads-manager/internal/domain/mailevent"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 )
 
@@ -134,7 +135,7 @@ func TestMailCampaigns_ClaimSendAndFinish(t *testing.T) {
 	if err != nil || len(claimed) != 2 || claimed[0].Version != "A" || claimed[0].Status != mailcampaign.RecipientSending {
 		t.Fatalf("tomados %+v %v", claimed, err)
 	}
-	if n, _ := s.CountCampaignAttemptsSince(ctx, custNow); n != 2 {
+	if n := quotaUsed(t, s, mailquota.KindCampaign, custNow); n != 2 {
 		t.Fatalf("intentos %d", n)
 	}
 	if n, _ := s.CountVersionAttemptsSince(ctx, c.ID, "B", custNow); n != 0 {
@@ -246,7 +247,7 @@ func claimUpTo(s *Store, id int64, label string, n int, at time.Time) ([]mailcam
 	var out []mailcampaign.Recipient
 	for range n {
 		r, ok, err := s.ClaimCampaignRecipient(context.Background(), mailcampaign.Claim{CampaignID: id, Label: label, At: at,
-			Since: at.AddDate(0, 0, -1), VersionQuota: 1000, DailyCap: 1000})
+			VersionQuota: 1000, Gate: quotaGate(mailquota.KindCampaign, 1, at)})
 		if err != nil || !ok {
 			return out, err
 		}
@@ -258,9 +259,10 @@ func claimUpTo(s *Store, id int64, label string, n int, at time.Time) ([]mailcam
 func TestMailCampaigns_ClaimRespectsQuotaAndCap(t *testing.T) {
 	s, ctx := migratedStore(t), context.Background()
 	c := startedCampaign(t, s, 6)
-	claim := func(label string, quota, dailyCap int) bool {
+	setQuota(t, s, roomyQuota().WithLimit(mailquota.KindCampaign, mailquota.Limit{Cap: 3}))
+	claim := func(label string, quota, _ int) bool {
 		_, ok, err := s.ClaimCampaignRecipient(ctx, mailcampaign.Claim{CampaignID: c.ID, Label: label, At: custNow,
-			Since: custNow.Add(-time.Hour), VersionQuota: quota, DailyCap: dailyCap})
+			VersionQuota: quota, Gate: quotaGate(mailquota.KindCampaign, 1, custNow)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -270,14 +272,14 @@ func TestMailCampaigns_ClaimRespectsQuotaAndCap(t *testing.T) {
 		t.Fatal("el cupo de la mitad A es 2")
 	}
 	if !claim("B", 2, 3) || claim("B", 2, 3) {
-		t.Fatal("el tope diario es 3 entre las dos mitades")
+		t.Fatal("el cupo de campañas es 3 entre las dos mitades")
 	}
 	// Un rechazado cuenta en el cupo: si no, un error de Resend vaciaría el grupo en una pasada.
 	got, _ := s.GetCampaignRecipient(ctx, 1)
 	if err := s.UpdateCampaignRecipient(ctx, got.WithStatus(mailcampaign.RecipientFailed, "rechazado")); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := s.CountCampaignAttemptsSince(ctx, custNow.Add(-time.Hour)); n != 3 {
+	if n := quotaUsed(t, s, mailquota.KindCampaign, custNow); n != 3 {
 		t.Fatalf("intentos %d", n)
 	}
 }

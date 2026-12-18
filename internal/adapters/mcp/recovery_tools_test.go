@@ -11,6 +11,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 	"github.com/mashats/meta-ads-manager/internal/ports"
 )
@@ -46,7 +47,9 @@ func (s *recStore) BlockingRecoveryEmail(context.Context, int64) (recovery.Email
 func (s *recStore) UpdateRecoveryEmail(context.Context, recovery.Email, recovery.Status) error {
 	return nil
 }
-func (s *recStore) CountRecoveryAttemptsSince(context.Context, time.Time) (int, error) { return 0, nil }
+func (s *recStore) ClaimRecoveryEmail(context.Context, recovery.Email, mailquota.Gate) error {
+	return nil
+}
 func (s *recStore) PendingRecoveryEmails(context.Context, time.Time, int) ([]recovery.Email, error) {
 	out := make([]recovery.Email, 0, len(s.saved))
 	for _, e := range s.saved {
@@ -80,7 +83,7 @@ func recoveryService() (*recoveryapp.Service, *recStore) {
 		Items: []recovery.Item{{ProductID: 1, Name: "Boina", Quantity: 1, Price: domain.Money{Cents: 123450}}}}
 	st := &recStore{}
 	svc := recoveryapp.New(recoveryapp.Deps{Checkouts: recCarts{cart}, Store: st, Mailer: noMailer{},
-		Verifier: registryapp.DenyAll{}, Links: recLinks{}}, recoveryapp.Config{DailyCap: 100}, time.UTC,
+		Verifier: registryapp.DenyAll{}, Links: recLinks{}, Quota: newQuotaStub()}, recoveryapp.Config{}, time.UTC,
 		func() time.Time { return recNow })
 	return svc, st
 }

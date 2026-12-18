@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 )
 
 const campaignRecipientColumns = `id, campaign_id, customer_id, recipient, first_name, version, status, detail, claimed_at, sent_at, provider_id`
@@ -17,7 +18,8 @@ const campaignRecipientColumns = `id, campaign_id, customer_id, recipient, first
 // cuentan bien y no sale un mail después de frenar.
 const campaignSendLock = 620062
 
-// ClaimCampaignRecipient toma la próxima persona de la mitad si hay lugar.
+// ClaimCampaignRecipient toma la próxima persona de la mitad si hay lugar
+// en el cupo de la mitad y en el de mails de campaña.
 func (s *Store) ClaimCampaignRecipient(ctx context.Context, c mailcampaign.Claim) (mailcampaign.Recipient, bool, error) {
 	const op = "postgres.ClaimCampaignRecipient"
 	var (
@@ -28,17 +30,16 @@ func (s *Store) ClaimCampaignRecipient(ctx context.Context, c mailcampaign.Claim
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, campaignSendLock); err != nil {
 			return dbErr(op, err)
 		}
+		if err := admitMail(ctx, tx, op, c.Gate); err != nil {
+			return err
+		}
 		row := tx.QueryRowContext(ctx, `UPDATE mail_campaign_recipients SET status = 'sending', claimed_at = $3
  WHERE id = (SELECT id FROM mail_campaign_recipients WHERE campaign_id = $1 AND version = $2 AND status = 'pending'
    ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
  AND EXISTS (SELECT 1 FROM mail_campaigns WHERE id = $1 AND status = 'sending')
  AND (SELECT count(*) FROM mail_campaign_recipients
-   WHERE claimed_at >= $4 AND status IN ('sending','sent','uncertain','failed'))
-   + (SELECT COALESCE(sum(mails), 0) FROM mail_campaign_tests
-   WHERE created_at >= $4 AND status IN ('sending','sent','failed')) < $6
- AND (SELECT count(*) FROM mail_campaign_recipients
    WHERE campaign_id = $1 AND version = $2 AND claimed_at >= $4 AND status IN ('sending','sent','uncertain','failed')) < $5
- RETURNING `+campaignRecipientColumns, c.CampaignID, c.Label, c.At, c.Since, c.VersionQuota, c.DailyCap)
+ RETURNING `+campaignRecipientColumns, c.CampaignID, c.Label, c.At, c.Gate.Window.Day, c.VersionQuota)
 		r, err := scanCampaignRecipient(row)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
@@ -49,6 +50,9 @@ func (s *Store) ClaimCampaignRecipient(ctx context.Context, c mailcampaign.Claim
 		out, found = r, true
 		return nil
 	})
+	if errors.Is(err, mailquota.ErrNoRoom) {
+		return mailcampaign.Recipient{}, false, nil
+	}
 	return out, found, err
 }
 
@@ -95,13 +99,6 @@ func (s *Store) GetCampaignRecipient(ctx context.Context, id int64) (mailcampaig
 		return mailcampaign.Recipient{}, notFound(op, err, fmt.Sprintf("la persona %d de una campaña", id))
 	}
 	return r, nil
-}
-
-// CountCampaignAttemptsSince son los mails de campaña tomados desde since,
-// salieran o no se sepa, más los de prueba (DECISIONES.md #63).
-func (s *Store) CountCampaignAttemptsSince(ctx context.Context, since time.Time) (int, error) {
-	return s.countInt(ctx, "postgres.CountCampaignAttemptsSince", `SELECT (SELECT count(*) FROM mail_campaign_recipients
- WHERE claimed_at >= $1 AND status IN ('sending','sent','uncertain','failed')) + `+campaignTestMailsSince, since)
 }
 
 // CountVersionAttemptsSince son los de una mitad tomados desde since.

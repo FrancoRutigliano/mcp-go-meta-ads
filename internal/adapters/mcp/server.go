@@ -10,6 +10,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/app/creativeapp"
 	"github.com/mashats/meta-ads-manager/internal/app/customerapp"
 	"github.com/mashats/meta-ads-manager/internal/app/maillearnings"
+	"github.com/mashats/meta-ads-manager/internal/app/mailquotaapp"
 	"github.com/mashats/meta-ads-manager/internal/app/mailresults"
 	"github.com/mashats/meta-ads-manager/internal/app/purchasemailapp"
 	"github.com/mashats/meta-ads-manager/internal/app/recoveryapp"
@@ -94,6 +95,10 @@ type Deps struct {
 	// CampaignLinks) = sus herramientas no se publican.
 	Campaigns     *campaignapp.Service
 	CampaignLinks CampaignLinks
+	// MailQuota son los cupos de mails que comparten todos los tipos
+	// (DECISIONES.md #65). nil (o sin MailQuotaLinks) = no se publica.
+	MailQuota      *mailquotaapp.Service
+	MailQuotaLinks MailQuotaLinks
 }
 
 // NewServer construye el servidor MCP con las tools registradas: lectura y el
@@ -190,6 +195,9 @@ func NewServer(name, version string, d Deps) *server.MCPServer {
 	}
 	if d.Campaigns != nil && d.CampaignLinks != nil {
 		s.AddTools(mailCampaignTools(d.Campaigns, d.CampaignLinks)...)
+	}
+	if d.MailQuota != nil && d.MailQuotaLinks != nil {
+		s.AddTools(mailQuotaTool(d.MailQuota, d.MailQuotaLinks))
 	}
 	if d.MailLearnings != nil {
 		s.AddTools(mailLearningTools(d.MailLearnings)...)

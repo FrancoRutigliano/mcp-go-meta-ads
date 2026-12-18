@@ -9,6 +9,7 @@ import (
 
 	"github.com/mashats/meta-ads-manager/internal/app/purchasemailapp"
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/purchasemail"
 )
 
@@ -42,7 +43,7 @@ func (m *purchaseMem) StopPurchaseTemplate(_ context.Context, t purchasemail.Tem
 	m.templates[t.ID-1] = t
 	return nil
 }
-func (m *purchaseMem) ClaimPurchaseMail(context.Context, purchasemail.Mail) (purchasemail.Mail, bool, error) {
+func (m *purchaseMem) ClaimPurchaseMail(context.Context, purchasemail.Mail, mailquota.Gate) (purchasemail.Mail, bool, error) {
 	return purchasemail.Mail{}, false, errors.New("no se usa")
 }
 func (m *purchaseMem) ReleasePurchaseMail(context.Context, int64) error {
@@ -53,9 +54,6 @@ func (m *purchaseMem) UpdatePurchaseMail(context.Context, purchasemail.Mail, pur
 }
 func (m *purchaseMem) GetPurchaseMail(context.Context, int64) (purchasemail.Mail, error) {
 	return purchasemail.Mail{}, errors.New("no se usa")
-}
-func (m *purchaseMem) CountPurchaseAttemptsSince(context.Context, time.Time) (int, error) {
-	return len(m.mails), nil
 }
 func (m *purchaseMem) RecentPurchaseMails(context.Context, int) ([]purchasemail.Mail, error) {
 	return m.mails, nil
@@ -79,7 +77,7 @@ func (purchaseLinksStub) PurchaseStop(id int64) (string, time.Time) {
 func TestPurchaseMailTools(t *testing.T) {
 	mem := &purchaseMem{}
 	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
-	svc := purchasemailapp.New(purchasemailapp.Deps{Store: mem, Verifier: okVerifier{}}, purchasemailapp.Config{DailyCap: 30},
+	svc := purchasemailapp.New(purchasemailapp.Deps{Store: mem, Verifier: okVerifier{}, Quota: newQuotaStub()}, purchasemailapp.Config{},
 		time.UTC, func() time.Time { return now })
 
 	env, _ := callTool(t, purchaseStopLinkHandler(svc, purchaseLinksStub{}), map[string]any{})
@@ -102,7 +100,8 @@ func TestPurchaseMailTools(t *testing.T) {
 		Total: 1_000_000, CreatedAt: now, SentAt: &now, To: "ana@example.com"}}
 	env, _ = callTool(t, getPurchaseMailHandler(svc), map[string]any{})
 	data := string(env.Data)
-	for _, want := range []string{`"template_id":1`, `"sent_today":1`, `"daily_cap":30`, `"coupon_code":"ANA10"`, `"order_number":1009`} {
+	// sent_today y daily_cap salen del cupo de post compra (el doble no tiene nada usado).
+	for _, want := range []string{`"template_id":1`, `"sent_today":0`, `"daily_cap":30`, `"coupon_code":"ANA10"`, `"order_number":1009`} {
 		if !env.OK || !strings.Contains(data, want) {
 			t.Errorf("estado sin %q: %s %+v", want, data, env.Error)
 		}

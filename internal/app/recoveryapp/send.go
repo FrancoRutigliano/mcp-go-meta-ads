@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 	"github.com/mashats/meta-ads-manager/internal/ports"
 )
@@ -30,7 +31,7 @@ func (s *Service) Approve(ctx context.Context, id int64, proof string) (recovery
 		_ = s.store.UpdateRecoveryEmail(ctx, e.WithStatus(recovery.StatusExpired, "nadie lo aprobó en 48 horas"), recovery.StatusPending)
 		return e, invalid(op, recovery.ErrApprovalExpired)
 	}
-	if err := s.checkDailyCap(ctx, op); err != nil {
+	if err := s.checkRoom(ctx, op, 1); err != nil {
 		return e, err
 	}
 	identity, err := s.verifier.Verify(ctx, registryapp.ApprovalRequest{
@@ -47,13 +48,19 @@ func (s *Service) Approve(ctx context.Context, id int64, proof string) (recovery
 	return s.send(context.WithoutCancel(ctx), e)
 }
 
-// send reserva el mail, vuelve a leer el carrito y lo manda. Cada salida
-// queda guardada: enviado, omitido, fallido o en duda.
+// send reserva el mail (con lugar en el cupo de carritos), vuelve a leer el
+// carrito y lo manda. Cada salida queda guardada: enviado, omitido, fallido
+// o en duda. Sin lugar el mail sigue pendiente.
 func (s *Service) send(ctx context.Context, e recovery.Email) (recovery.Email, error) {
+	const op = "recoveryapp.send"
 	attempt := s.now()
 	e.AttemptedAt = &attempt
 	sending := e.WithStatus(recovery.StatusSending, "")
-	if err := s.store.UpdateRecoveryEmail(ctx, sending, recovery.StatusPending); err != nil {
+	err := s.store.ClaimRecoveryEmail(ctx, sending, s.quota.Gate(mailquota.KindRecovery, 1))
+	switch {
+	case errors.Is(err, mailquota.ErrNoRoom):
+		return e, invalid(op, fmt.Errorf("%w: %w; sigue pendiente, aprobalo mañana", recovery.ErrDailyCapReached, err))
+	case err != nil:
 		return e, err // otra aprobación lo tomó primero
 	}
 	cart, reason, err := s.skipReason(ctx, sending)
@@ -131,14 +138,19 @@ func (s *Service) finish(ctx context.Context, e recovery.Email) (recovery.Email,
 	return e, nil
 }
 
-// checkDailyCap rechaza si hoy ya salieron DailyCap mails.
-func (s *Service) checkDailyCap(ctx context.Context, op string) error {
-	n, err := s.store.CountRecoveryAttemptsSince(ctx, s.startOfDay())
+// checkRoom rechaza, antes de gastar un código, si hoy no entran n mails
+// de carrito en el cupo. El que decide es el pedido de lugar de cada envío.
+func (s *Service) checkRoom(ctx context.Context, op string, n int) error {
+	q, err := s.quota.Kind(ctx, mailquota.KindRecovery)
 	if err != nil {
-		return err
+		return fmt.Errorf("leer el cupo de mails de carrito: %w", err)
 	}
-	if n >= s.cfg.DailyCap {
-		return invalid(op, fmt.Errorf("%w (%d por día): aprobalo mañana", recovery.ErrDailyCapReached, s.cfg.DailyCap))
+	free := q.Free
+	switch {
+	case n > free && n == 1:
+		return invalid(op, fmt.Errorf("%w: hoy no queda cupo de mails de carrito, aprobalo mañana", recovery.ErrDailyCapReached))
+	case n > free:
+		return invalid(op, fmt.Errorf("%w: hoy quedan %d mails de carrito, destildá %d", recovery.ErrDailyCapReached, free, n-free))
 	}
 	return nil
 }

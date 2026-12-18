@@ -11,6 +11,7 @@ import (
 	"github.com/mashats/meta-ads-manager/internal/domain"
 	"github.com/mashats/meta-ads-manager/internal/domain/creative"
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/store"
 	"github.com/mashats/meta-ads-manager/internal/ports"
 )
@@ -80,7 +81,7 @@ func TestMailCampaignTools(t *testing.T) {
 	art := time.FixedZone("ART", -3*3600)
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, art)
 	mem := &campaignMem{}
-	svc := campaignapp.New(campaignapp.Deps{Store: mem, Products: productStub{}}, campaignapp.Config{DailyCap: 90}, art,
+	svc := campaignapp.New(campaignapp.Deps{Store: mem, Products: productStub{}, Quota: newQuotaStub()}, campaignapp.Config{}, art,
 		func() time.Time { return now })
 
 	env, _ := callTool(t, proposeMailCampaignHandler(svc, campaignLinksStub{}), campaignArgs())
@@ -141,7 +142,7 @@ type testMailMem struct {
 	tests []mailcampaign.TestMail
 }
 
-func (m *testMailMem) ReserveCampaignTest(_ context.Context, t mailcampaign.TestMail, _ time.Time, _ int) (mailcampaign.TestMail, bool, error) {
+func (m *testMailMem) ReserveCampaignTest(_ context.Context, t mailcampaign.TestMail, _ mailquota.Gate) (mailcampaign.TestMail, bool, error) {
 	t.ID = int64(len(m.tests) + 1)
 	m.tests = append(m.tests, t)
 	return t, true, nil
@@ -172,8 +173,8 @@ func TestSendTestMailTool(t *testing.T) {
 	art := time.FixedZone("ART", -3*3600)
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, art)
 	mem, mailer := &testMailMem{}, &mailerStub{}
-	svc := campaignapp.New(campaignapp.Deps{Store: mem, Products: productStub{}, Mailer: mailer},
-		campaignapp.Config{DailyCap: 90, TestRecipients: []string{"franco@example.com"}}, art, func() time.Time { return now })
+	svc := campaignapp.New(campaignapp.Deps{Store: mem, Products: productStub{}, Mailer: mailer, Quota: newQuotaStub()},
+		campaignapp.Config{TestRecipients: []string{"franco@example.com"}}, art, func() time.Time { return now })
 
 	if env, _ := callTool(t, proposeMailCampaignHandler(svc, campaignLinksStub{}), campaignArgs()); !env.OK ||
 		!strings.Contains(string(env.Data), "send_test_mail") {
@@ -218,8 +219,8 @@ func (imageStub) Get(context.Context, string) (io.ReadCloser, creative.Object, e
 func TestProposeMailCampaignWithAClickableImage(t *testing.T) {
 	art := time.FixedZone("ART", -3*3600)
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, art)
-	svc := campaignapp.New(campaignapp.Deps{Store: &campaignMem{}, Products: productStub{}, Images: imageStub{}},
-		campaignapp.Config{DailyCap: 90}, art, func() time.Time { return now })
+	svc := campaignapp.New(campaignapp.Deps{Store: &campaignMem{}, Products: productStub{}, Images: imageStub{}, Quota: newQuotaStub()},
+		campaignapp.Config{}, art, func() time.Time { return now })
 	args := map[string]any{
 		"name": "Semana 1", "start_date": "2026-12-21", "daily_limit": 70.0, "button_text": "Quiero el mío",
 		"versions": []any{map[string]any{"subject": "Verano", "send_hour": 10.0,

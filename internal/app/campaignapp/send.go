@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 	"github.com/mashats/meta-ads-manager/internal/domain/recovery"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
 	"github.com/mashats/meta-ads-manager/internal/ports"
@@ -53,11 +54,11 @@ func (s *Service) Run(ctx context.Context) (RunResult, error) {
 			return res, err
 		}
 	}
-	used, err := s.d.Store.CountCampaignAttemptsSince(ctx, s.startOfDay())
+	q, err := s.d.Quota.Kind(ctx, mailquota.KindCampaign)
 	if err != nil {
-		return res, err
+		return res, fmt.Errorf("leer el cupo de mails de campaña: %w", err)
 	}
-	res.CapReached = used >= s.cfg.DailyCap
+	res.CapReached = q.Free == 0
 	return res, nil
 }
 
@@ -128,11 +129,12 @@ func (s *Service) halt(ctx context.Context, c mailcampaign.Campaign, reason stri
 }
 
 // runVersion manda lo que le falta hoy a la mitad v, de a una persona. La
-// base cuida el cupo de la mitad y el tope diario al tomar a cada una.
+// base cuida el cupo de la mitad y el de mails de campaña al tomar a cada
+// una; lo que no entra hoy queda en la fila y sale el próximo día de envío.
 func (s *Service) runVersion(ctx context.Context, c mailcampaign.Campaign, v mailcampaign.Version, cards []ProductCard, res *RunResult) error {
 	for {
 		r, ok, err := s.d.Store.ClaimCampaignRecipient(ctx, mailcampaign.Claim{CampaignID: c.ID, Label: v.Label, At: s.now(),
-			Since: s.startOfDay(), VersionQuota: c.PerVersionQuota(), DailyCap: s.cfg.DailyCap})
+			VersionQuota: c.PerVersionQuota(), Gate: s.d.Quota.Gate(mailquota.KindCampaign, 1)})
 		if err != nil || !ok {
 			return err
 		}

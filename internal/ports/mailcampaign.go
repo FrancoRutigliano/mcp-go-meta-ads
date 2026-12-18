@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
+	"github.com/mashats/meta-ads-manager/internal/domain/mailquota"
 )
 
 // MailCampaignStore guarda las campañas de mail y su grupo (DECISIONES.md #62).
@@ -29,8 +30,9 @@ type MailCampaignStore interface {
 	FinishMailCampaign(ctx context.Context, id int64) (bool, error)
 
 	// ClaimCampaignRecipient toma la próxima persona que espera en la mitad y
-	// la pasa a "sending", si la campaña sigue saliendo y no se pasa el cupo
-	// de la mitad ni el tope diario. false si no hay a quién o no hay lugar.
+	// la pasa a "sending", si la campaña sigue saliendo y hay lugar en el
+	// cupo de la mitad y en el de mails de campaña (c.Gate). false si no hay
+	// a quién o no hay lugar.
 	// Cuenta y toma de a uno por vez aunque haya dos servidores andando.
 	ClaimCampaignRecipient(ctx context.Context, c mailcampaign.Claim) (mailcampaign.Recipient, bool, error)
 	// UpdateCampaignRecipient guarda el estado nuevo sólo si sigue "sending".
@@ -41,9 +43,6 @@ type MailCampaignStore interface {
 	MarkStuckCampaignRecipients(ctx context.Context, before time.Time) (int, error)
 	GetCampaignRecipient(ctx context.Context, id int64) (mailcampaign.Recipient, error)
 
-	// CountCampaignAttemptsSince son los mails de campaña tomados desde since
-	// (también los rechazados; no los omitidos).
-	CountCampaignAttemptsSince(ctx context.Context, since time.Time) (int, error)
 	// CountVersionAttemptsSince son los de una mitad tomados desde since.
 	CountVersionAttemptsSince(ctx context.Context, campaignID int64, label string, since time.Time) (int, error)
 	// CampaignHealth son los enviados, rebotados y con queja de la campaña.
@@ -54,10 +53,8 @@ type MailCampaignStore interface {
 	CampaignSent(ctx context.Context, id int64) ([]mailcampaign.Recipient, error)
 
 	// ReserveCampaignTest guarda la prueba como "sending" si sus mails
-	// entran en el tope del día (mails de campaña y otras pruebas desde
-	// since). false si no entran. Usa el mismo bloqueo que
-	// ClaimCampaignRecipient, así no se pasan aunque corran juntos.
-	ReserveCampaignTest(ctx context.Context, t mailcampaign.TestMail, since time.Time, dailyCap int) (mailcampaign.TestMail, bool, error)
+	// entran en el cupo de mails de prueba (g). false si no entran.
+	ReserveCampaignTest(ctx context.Context, t mailcampaign.TestMail, g mailquota.Gate) (mailcampaign.TestMail, bool, error)
 	// FinishCampaignTest guarda cómo terminó la prueba, sólo si seguía "sending".
 	FinishCampaignTest(ctx context.Context, t mailcampaign.TestMail) error
 	// LatestCampaignTest es la última prueba de la campaña que salió entera.
