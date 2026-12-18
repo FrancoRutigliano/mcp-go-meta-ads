@@ -25,6 +25,8 @@ type fakeCampaigns struct {
 	approved []int64
 	stopped  []int64
 	unsubbed []int64
+	images   map[string]string // imágenes del bucket por clave
+	imageErr error
 }
 
 func (f *fakeCampaigns) Get(_ context.Context, id int64) (mailcampaign.Campaign, error) {

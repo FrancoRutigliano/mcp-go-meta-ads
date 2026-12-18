@@ -80,6 +80,13 @@ func (s *Service) runCampaign(ctx context.Context, c mailcampaign.Campaign, res 
 		if !ok {
 			return s.halt(ctx, c, "se frenó sola: los productos de la versión "+v.Label+" se quedaron sin stock", res)
 		}
+		reason, err := s.imageGone(ctx, v)
+		if err != nil {
+			return err
+		}
+		if reason != "" {
+			return s.halt(ctx, c, reason, res)
+		}
 		if err := s.runVersion(ctx, c, v, shown, res); err != nil {
 			return err
 		}

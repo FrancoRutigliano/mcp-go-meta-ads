@@ -3,13 +3,16 @@ package campaignapp
 import (
 	"context"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/mashats/meta-ads-manager/internal/app/registryapp"
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/creative"
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
 	"github.com/mashats/meta-ads-manager/internal/domain/purchasemail"
 	"github.com/mashats/meta-ads-manager/internal/domain/registry"
@@ -403,4 +406,47 @@ func (fakeLinks) CampaignUnsubscribe(id int64) string {
 
 func (fakeLinks) CampaignTestUnsubscribe(id int64) string {
 	return "https://srv/baja-prueba?t=" + strconv.FormatInt(id, 10)
+}
+
+func (fakeLinks) CampaignImage(id int64, label, token string) string {
+	return "https://srv/img-campana?c=" + strconv.FormatInt(id, 10) + "&v=" + label + "&k=" + token
+}
+
+type fakeImage struct {
+	contentType string
+	data        string
+	size        int64 // si es 0, el largo de data
+}
+
+// fakeImages es el bucket con las imágenes de los mails.
+type fakeImages struct {
+	files map[string]fakeImage
+	err   error
+}
+
+func (f *fakeImages) object(key string) (creative.Object, error) {
+	if f.err != nil {
+		return creative.Object{}, domain.NewError(domain.KindUpstream, "fake", f.err)
+	}
+	img, ok := f.files[key]
+	if !ok {
+		return creative.Object{}, domain.NewError(domain.KindNotFound, "fake", creative.ErrNotFound)
+	}
+	size := img.size
+	if size == 0 {
+		size = int64(len(img.data))
+	}
+	return creative.Object{Key: key, Size: size, ContentType: img.contentType}, nil
+}
+
+func (f *fakeImages) Stat(_ context.Context, key string) (creative.Object, error) {
+	return f.object(key)
+}
+
+func (f *fakeImages) Get(_ context.Context, key string) (io.ReadCloser, creative.Object, error) {
+	obj, err := f.object(key)
+	if err != nil {
+		return nil, obj, err
+	}
+	return io.NopCloser(strings.NewReader(f.files[key].data)), obj, nil
 }

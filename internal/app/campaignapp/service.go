@@ -61,6 +61,8 @@ type Unsubscribes interface {
 type Links interface {
 	CampaignUnsubscribe(recipientID int64) string
 	CampaignTestUnsubscribe(testID int64) string
+	// CampaignImage es el link público de la imagen principal de una versión.
+	CampaignImage(campaignID int64, label, token string) string
 }
 
 // Deps son las piezas del servicio.
@@ -73,6 +75,7 @@ type Deps struct {
 	Mailer   ports.Mailer
 	Verifier registryapp.ApprovalVerifier
 	Links    Links
+	Images   Images // nil = el mail no puede llevar imagen
 }
 
 // Config son los límites y el aspecto del mail.
@@ -132,6 +135,9 @@ func (s *Service) Propose(ctx context.Context, d mailcampaign.Draft) (Proposal, 
 	c, err := mailcampaign.New(d, mailcampaign.Rules{DailyCap: s.cfg.DailyCap, AllowedHosts: s.cfg.AllowedHosts, Location: s.loc}, s.now())
 	if err != nil {
 		return Proposal{}, invalid(op, err)
+	}
+	if err := s.checkImages(ctx, c); err != nil {
+		return Proposal{}, err
 	}
 	cards, err := s.sellableProducts(ctx, c)
 	if err != nil {
@@ -195,8 +201,11 @@ func (s *Service) Approve(ctx context.Context, id int64, proof, seen string) (ma
 		return c, invalid(op, fmt.Errorf("%w: la fecha de inicio (%s) ya pasó; pedile a Duet que la proponga de nuevo",
 			mailcampaign.ErrInvalid, c.StartDate.Format("02/01")))
 	}
-	// Stock, grupo y prueba antes del código: si no se puede aprobar, el
-	// código no se gasta.
+	// Imagen, stock, grupo y prueba antes del código: si no se puede
+	// aprobar, el código no se gasta.
+	if err := s.checkImages(ctx, c); err != nil {
+		return c, err
+	}
 	cards, err := s.sellableProducts(ctx, c)
 	if err != nil {
 		return c, err

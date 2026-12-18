@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"html/template"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/mashats/meta-ads-manager/internal/app/campaignapp"
 	"github.com/mashats/meta-ads-manager/internal/domain"
+	"github.com/mashats/meta-ads-manager/internal/domain/creative"
 	"github.com/mashats/meta-ads-manager/internal/domain/mailcampaign"
 )
 
@@ -34,9 +36,11 @@ type Campaigns interface {
 	AudienceSize(ctx context.Context, c mailcampaign.Campaign) (int, error)
 	Preview(ctx context.Context, c mailcampaign.Campaign) ([]campaignapp.VersionPreview, error)
 	TestState(ctx context.Context, c mailcampaign.Campaign) (campaignapp.TestState, error)
+	// Image abre la imagen principal de una versión, para el link público.
+	Image(ctx context.Context, campaignID int64, label, token string) (io.ReadCloser, creative.Object, error)
 }
 
-// WithCampaigns agrega aprobar y frenar el mail de campaña, y su baja.
+// WithCampaigns agrega aprobar y frenar el mail de campaña, su baja y su imagen.
 func WithCampaigns(svc Campaigns) Option {
 	return func(h *handler, mux *http.ServeMux) {
 		h.campaigns = svc
@@ -44,6 +48,7 @@ func WithCampaigns(svc Campaigns) Option {
 		mux.HandleFunc(PathCampaignStop, h.campaignStop)
 		mux.HandleFunc(PathCampaignUnsubscribe, h.campaignUnsubscribe)
 		mux.HandleFunc(PathCampaignTestUnsubscribe, h.campaignTestUnsubscribe)
+		mux.HandleFunc(PathCampaignImage, h.campaignImage)
 	}
 }
 

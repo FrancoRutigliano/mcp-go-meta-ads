@@ -42,10 +42,17 @@ type mailView struct {
 	Subject, Preheader, Greeting string
 	StoreName, LogoURL, StoreURL string
 	Paragraphs                   [][]string
+	Image                        *imageView
 	Products                     []ProductCard
 	Coupon                       *couponView
 	ButtonText, ButtonURL        string
 	UnsubscribeURL               string
+}
+
+// imageView es la imagen principal: ocupa el ancho del mail y lleva al
+// mismo link que el botón.
+type imageView struct {
+	URL, Alt, Link string
 }
 
 type couponView struct {
@@ -87,8 +94,16 @@ func (s *Service) view(c mailcampaign.Campaign, v mailcampaign.Version, cards []
 		Paragraphs: splitParagraphs(body), ButtonText: c.ButtonText, ButtonURL: s.tracked(c.ButtonURL, c.ID, v.Label),
 		UnsubscribeURL: "#",
 	}
-	if len(view.Paragraphs) > 0 {
+	if u := s.imageURL(c, v); u != "" {
+		view.Image = &imageView{URL: u, Alt: v.ImageAlt, Link: view.ButtonURL}
+	}
+	switch {
+	case len(view.Paragraphs) > 0:
 		view.Preheader = truncate(strings.Join(view.Paragraphs[0], " "), preheaderRunes)
+	case view.Image != nil:
+		// Sin texto, el mail es imagen y botón: no va el saludo solo.
+		view.Greeting = ""
+		view.Preheader = truncate(view.Image.Alt, preheaderRunes)
 	}
 	for _, card := range cards {
 		card.URL = s.tracked(card.URL, c.ID, v.Label)
@@ -134,7 +149,12 @@ func (s *Service) Preview(ctx context.Context, c mailcampaign.Campaign) ([]Versi
 
 func plainText(v mailView) string {
 	var b strings.Builder
-	b.WriteString(v.Greeting + "\n\n")
+	if v.Greeting != "" {
+		b.WriteString(v.Greeting + "\n\n")
+	}
+	if v.Image != nil {
+		b.WriteString(v.Image.Alt + "\n\n")
+	}
 	for _, p := range v.Paragraphs {
 		b.WriteString(strings.Join(p, "\n") + "\n\n")
 	}

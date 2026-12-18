@@ -58,7 +58,10 @@ func (s *Service) SendTest(ctx context.Context, id int64) (TestResult, error) {
 	case len(s.cfg.TestRecipients) == 0:
 		return TestResult{}, invalid(op, mailcampaign.ErrNoTestRecipients)
 	}
-	// Una campaña que no se puede aprobar por stock no vale la prueba.
+	// Una campaña que no se puede aprobar por stock o imagen no vale la prueba.
+	if err := s.checkImages(ctx, c); err != nil {
+		return TestResult{}, err
+	}
 	cards, err := s.sellableProducts(ctx, c)
 	if err != nil {
 		return TestResult{}, err
