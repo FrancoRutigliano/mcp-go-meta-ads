@@ -37,15 +37,21 @@ func proposeMailCampaignTool(dailyCap int) mcp.Tool {
 		"type": "object",
 		"properties": map[string]any{
 			"subject": map[string]any{"type": "string", "description": "Asunto, una línea, hasta 150 caracteres. Puede llevar {nombre}."},
-			"body": map[string]any{"type": "string", "description": "Texto en texto plano, hasta 3000 caracteres, párrafos separados por una línea en blanco. " +
-				"Sin saludo (el servidor pone \"¡Hola, María!\"), sin links y sin el código del cupón. Puede llevar {nombre}."},
+			"body": map[string]any{"type": "string", "description": "Opcional con imagen: texto en texto plano, hasta 3000 caracteres, párrafos separados por una línea en blanco. " +
+				"Sin saludo (con texto, el servidor pone \"¡Hola, María!\"), sin links y sin el código del cupón. Puede llevar {nombre}. " +
+				"Va texto, imagen o las dos cosas; los mails que mejor funcionaron son imagen grande, poco texto y un solo botón."},
+			"image_key": map[string]any{"type": "string", "description": fmt.Sprintf("Opcional: imagen principal, un archivo de uploads/ del bucket "+
+				"(Franco la sube con /subir; ver list_creatives), .jpg, .png o .gif de hasta %d MB, idealmente 1200 px de ancho. "+
+				"Va arriba, ocupa el ancho del mail y al tocarla lleva al mismo link que el botón.", mailcampaign.MaxImageBytes>>20)},
+			"image_alt": map[string]any{"type": "string", "description": "Con image_key, obligatorio: qué muestra la imagen, en una línea de hasta 120 caracteres " +
+				"(se lee si el mail no muestra imágenes; ej. \"Capelinas de verano con 20 % off\")."},
 			"product_ids":   map[string]any{"type": "array", "items": map[string]any{"type": "number"}, "description": "Opcional: hasta 4 productos de Tiendanube con stock, con foto y precio."},
 			"send_hour":     map[string]any{"type": "number", "description": "Hora de Argentina desde la que sale cada día, de 6 a 22."},
 			"offer_kind":    map[string]any{"type": "string", "enum": []string{"descuento", "envio_gratis"}, "description": "Opcional: cupón de la mitad."},
 			"offer_percent": map[string]any{"type": "number", "description": "Sólo descuento: de 5 a 50."},
 			"coupon_code":   map[string]any{"type": "string", "description": "Con oferta: código de 4 a 20 letras y números, distinto en cada mitad (ej. VERANOB)."},
 		},
-		"required": []string{"subject", "body", "send_hour"},
+		"required": []string{"subject", "send_hour"},
 	}
 	return newTool("propose_mail_campaign",
 		fmt.Sprintf("Propone un mail de campaña a un grupo de clientes, con una versión o con dos (A y B) para probar UNA sola cosa. "+
@@ -54,8 +60,8 @@ func proposeMailCampaignTool(dailyCap int) mcp.Tool {
 			"campaña en los últimos %d días), lo parte en dos mitades al azar, crea un cupón compartido por mitad en Tiendanube y "+
 			"después manda solo, cada día, daily_limit mails repartidos mitad y mitad, desde la hora de cada versión, sin pasar el tope "+
 			"diario del servidor (%d entre todas las campañas). Se frena solo si rebota más del 3 %% o hay más de 1 queja cada 1000, "+
-			"si los productos se quedan sin stock o si el cupón ya no alcanza. Con dos versiones tienen que diferir sólo en variable: "+
-			"asunto, contenido (texto y productos), oferta (cupón) u horario (send_hour). Los links llevan utm_campaign=campana-<id> y "+
+			"si los productos se quedan sin stock, si se borra la imagen o si el cupón ya no alcanza. Con dos versiones tienen que diferir sólo en variable: "+
+			"asunto, contenido (texto, imagen y productos), oferta (cupón) u horario (send_hour). Los links llevan utm_campaign=campana-<id> y "+
 			"utm_content=A/B. Los resultados por mitad (entregas, aperturas, clics, ventas de 7 días) salen en get_mail_campaigns. "+
 			"Responde JSON {ok, data, error}.", mailcampaign.RecentlyMailedDays, dailyCap),
 		registryWrite(),
@@ -72,7 +78,7 @@ func proposeMailCampaignTool(dailyCap int) mcp.Tool {
 		mcp.WithString("start_date", mcp.Required(), mcp.Description("Primer día de envío, AAAA-MM-DD (Argentina), de hoy a 60 días.")),
 		mcp.WithArray("skip_dates", mcp.WithStringItems(), mcp.Description("Opcional: días sin envío, AAAA-MM-DD (ej. 2027-01-01).")),
 		mcp.WithNumber("daily_limit", mcp.Required(), mcp.Description(fmt.Sprintf("Mails por día entre las dos mitades, hasta %d.", dailyCap))),
-		mcp.WithString("button_text", mcp.Description("Opcional: texto del botón, hasta 40 caracteres (por defecto \"Ver la tienda\").")),
+		mcp.WithString("button_text", mcp.Description("Opcional: texto del botón grande, corto y con ganas, hasta 40 caracteres (ej. \"Quiero el mío\"; por defecto \"Ver la tienda\").")),
 		mcp.WithString("button_url", mcp.Description("Opcional: adónde lleva el botón, una página de la tienda (por defecto la portada).")),
 		mcp.WithNumber("coupon_valid_days", mcp.Description(fmt.Sprintf("Con oferta: días que vale el cupón después del último envío, de 1 a %d.", mailcampaign.MaxCouponDays))),
 	)
@@ -211,7 +217,7 @@ func campaignVersion(item any) (mailcampaign.Version, string) {
 		return mailcampaign.Version{}, "tiene que ser un objeto"
 	}
 	str := func(k string) string { s, _ := m[k].(string); return s }
-	v := mailcampaign.Version{Subject: str("subject"), Body: str("body"),
+	v := mailcampaign.Version{Subject: str("subject"), Body: str("body"), ImageKey: str("image_key"), ImageAlt: str("image_alt"),
 		Offer: mailcampaign.Offer{Kind: mailcampaign.OfferKind(str("offer_kind")), Code: strings.ToUpper(strings.TrimSpace(str("coupon_code")))}}
 	hour, ok := intArg(m["send_hour"])
 	if !ok {
@@ -292,6 +298,7 @@ func campaignData(c mailcampaign.Campaign) map[string]any {
 		versions = append(versions, map[string]any{
 			"label": v.Label, "subject": v.Subject, "body": v.Body, "product_ids": v.ProductIDs, "send_hour": v.SendHour,
 			"offer_kind": string(v.Offer.Kind), "offer_percent": v.Offer.Percent, "coupon_code": v.Offer.Code,
+			"image_key": v.ImageKey, "image_alt": v.ImageAlt,
 		})
 	}
 	skip := make([]string, len(c.SkipDates))
