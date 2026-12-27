@@ -60,10 +60,10 @@ Convenciones para todas:
 | Herramienta | Estado | Parámetros | Freno |
 |---|---|---|---|
 | `propose_budget` | existe | `campaign_id`, `adset_id?`, `amount` o `percent_change` | sin efecto; devuelve `proposal_id` |
-| `propose_campaign_status` | existe | `campaign_id`, `action` (pause/activate) | sin efecto; devuelve `proposal_id` |
+| `propose_campaign_status` | existe | `campaign_id`, `action` (pause/activate) | sin efecto; devuelve `proposal_id`; activar reserva el presupuesto diario (el de la campaña o el de sus conjuntos activos), una vez por día |
 | `confirm_action` | existe, **modificar** | `proposal_id`, **`recommendation_id`** | ejecuta solo si la recomendación está aprobada y el cambio no supera el tope diario |
-| `propose_adset_status` | existe | `adset_id`, `action` (pause/activate) | sin efecto; devuelve `proposal_id`; activar reserva el presupuesto diario |
-| `propose_ad_status` | existe | `ad_id`, `action` (pause/activate) | sin efecto; devuelve `proposal_id`; activar reserva el presupuesto diario |
+| `propose_adset_status` | existe | `adset_id`, `action` (pause/activate) | sin efecto; devuelve `proposal_id`; activar reserva el presupuesto diario, una vez por día por conjunto o campaña |
+| `propose_ad_status` | existe | `ad_id`, `action` (pause/activate) | sin efecto; devuelve `proposal_id`; activar reserva el presupuesto diario, una vez por día por conjunto o campaña |
 | `propose_new_campaign` | hecho | `name`, `daily_budget` (pesos, del conjunto), `targeting?` (lista de partes con la forma de `propose_audience_change`, sobre la base AR 18-65) | sin efecto; campaña de ventas y conjunto nacen pausados y sin anuncios, optimizados por compras del píxel; recomendación `target_type=account`, `type=new_campaign`, `variable_changed=budget`, `main_value` = `presupuesto|nombre|segmentación` (DECISIONES.md #43) |
 | `propose_new_ad` | hecho | `adset_id`, `product_id` (Tiendanube), `creative_key` (bucket; vacío = foto del producto), `primary_text`, `headline`, `cta`, `link_url` (vacío = link del producto) | sin efecto; verifica stock del producto; el anuncio nace pausado; devuelve `proposal_id` (DECISIONES.md #49) |
 | `get_adset_targeting` | existe | `adset_id` | segmentación del conjunto con el valor exacto de cada parte |
