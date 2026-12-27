@@ -154,9 +154,12 @@ type Proposal struct {
 	Budget     *BudgetDelta // nil salvo que Kind sea ProposalBudget
 	Active     bool         // la entidad está activa: el cambio genera gasto ya (FR-004)
 
-	// DailyCost es lo que suma al gasto del día una activación: el presupuesto
-	// diario de la campaña. nil si no se puede saber (DECISIONES.md #26).
+	// DailyCost es lo que puede gastar por día una activación: la suma de
+	// Holds. nil si no se puede saber (DECISIONES.md #26).
 	DailyCost *Money
+	// Holds son los presupuestos que pone a gastar una activación, cada uno
+	// con el conjunto o la campaña que lo administra (DECISIONES.md #66).
+	Holds []BudgetHold
 
 	// Audience es el público a crear; nil salvo que Kind sea ProposalNewAudience.
 	Audience *AudienceDraft

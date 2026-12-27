@@ -23,7 +23,7 @@ var (
 	// no se ejecuta nada (DECISIONES.md #26).
 	ErrRegistryOff = errors.New("el registro está apagado (falta DATABASE_URL): no se ejecuta ningún cambio")
 	// ErrUnknownDailyCost: no se sabe cuánto va a gastar por día una activación.
-	ErrUnknownDailyCost = errors.New("no se puede calcular cuánto gasta por día lo que se activa (presupuesto total, o repartido entre conjuntos): no se activa desde acá")
+	ErrUnknownDailyCost = errors.New("no se puede calcular cuánto gasta por día lo que se activa (tiene un presupuesto total, no diario): no se activa desde acá")
 )
 
 const confirmTool = "confirm_action"
@@ -105,8 +105,9 @@ func approvalTarget(p domain.Proposal) registry.TargetType {
 	return registry.TargetCampaign
 }
 
-// statusChange: pausar baja el gasto; activar reserva el presupuesto diario y,
-// si no se puede calcular, no se activa desde acá.
+// statusChange: pausar baja el gasto; activar reserva el presupuesto diario
+// (una vez por día para cada conjunto o campaña que lo administra) y, si no se
+// puede calcular, no se activa desde acá.
 func statusChange(p domain.Proposal) (guards.Change, error) {
 	c := guards.Change{TargetID: p.TargetID(), Type: registry.TypePause, Variables: []registry.Variable{registry.VariableStatus}}
 	if domain.CampaignStatus(p.After) != domain.CampaignActive {
@@ -116,7 +117,7 @@ func statusChange(p domain.Proposal) (guards.Change, error) {
 	if p.DailyCost == nil {
 		return guards.Change{}, domain.NewError(domain.KindInvalidInput, "app.ConfirmProposal", ErrUnknownDailyCost)
 	}
-	c.Type, c.Cost = registry.TypeActivate, *p.DailyCost
+	c.Type, c.Cost, c.Holds = registry.TypeActivate, *p.DailyCost, p.Holds
 	return c, nil
 }
 

@@ -62,9 +62,12 @@ type SpendGuardStore interface {
 type ExecutionClaimer interface {
 	// ClaimExecution devuelve registry.ErrConflict si la recomendación ya no está
 	// aprobada, y los errores del freno de gasto si el costo no entra.
-	ClaimExecution(ctx context.Context, recommendationID int64, date string, cost domain.Money) error
+	// Con holds, cost es su suma y sólo se agrega lo que todavía no se reservó
+	// en date para cada conjunto o campaña.
+	ClaimExecution(ctx context.Context, recommendationID int64, date string, cost domain.Money, holds ...domain.BudgetHold) error
 	// ReleaseExecution deshace una reserva cuando Meta rechazó el cambio: pasa la
-	// recomendación de executed a failed y descuenta el costo.
+	// recomendación de executed a failed y descuenta el costo. Si se reservó con
+	// holds, descuenta sólo lo que ninguna otra ejecución del día sostiene.
 	ReleaseExecution(ctx context.Context, recommendationID int64, date string, cost domain.Money) error
 	// ClaimReduction reserva un cambio que baja el gasto (pausar, bajar
 	// presupuesto): sólo pasa la recomendación de approved a executed, sin

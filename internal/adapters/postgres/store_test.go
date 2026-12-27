@@ -413,3 +413,80 @@ func TestAccountTargetIsStored(t *testing.T) {
 		t.Error("la restricción tiene que seguir rechazando niveles desconocidos")
 	}
 }
+
+// Un presupuesto se reserva una vez por día, y se libera cuando lo suelta la
+// última ejecución que lo sostiene (DECISIONES.md #66).
+func TestClaimExecutionHoldsEachBudgetOnce(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	const day = "2026-12-12" // approvedRec fija un tope de 15.000
+	six, eight := domain.MoneyFromPesos(6000), domain.MoneyFromPesos(8000)
+	adset := domain.BudgetHold{HolderID: "201", Amount: six}
+	wantSpent := func(step string, pesos float64) {
+		t.Helper()
+		if g, _, err := s.GetSpendGuard(ctx, day); err != nil || g.SpentToday != domain.MoneyFromPesos(pesos) {
+			t.Fatalf("%s: gasto %v, want %v (%v)", step, g.SpentToday.Pesos(), pesos, err)
+		}
+	}
+	claim := func(step string, holds ...domain.BudgetHold) int64 {
+		t.Helper()
+		rec := approvedRec(t, s)
+		if err := s.ClaimExecution(ctx, rec.ID, day, domain.TotalHeld(holds), holds...); err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		return rec.ID
+	}
+	release := func(id int64) {
+		t.Helper()
+		// Meta contesta pasada la medianoche: se descuenta del día de la reserva.
+		if err := s.ReleaseExecution(ctx, id, "2026-12-13", six); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	first := claim("conjunto", adset)
+	wantSpent("conjunto", 6000)
+	second := claim("anuncio en el mismo conjunto", adset)
+	wantSpent("anuncio en el mismo conjunto", 6000)
+
+	release(first)
+	wantSpent("el anuncio todavía sostiene la reserva", 6000)
+	release(second)
+	wantSpent("nadie la sostiene", 0)
+
+	claim("de nuevo", adset)
+	raised := claim("con el presupuesto subido a 8.000 y otro conjunto de 6.000", domain.BudgetHold{HolderID: "201", Amount: eight},
+		domain.BudgetHold{HolderID: "202", Amount: six})
+	wantSpent("suma sólo lo nuevo", 14000)
+
+	over := approvedRec(t, s)
+	if err := s.ClaimExecution(ctx, over.ID, day, six, domain.BudgetHold{HolderID: "203", Amount: six}); !errors.Is(err, registry.ErrDailyCapExceeded) {
+		t.Fatalf("otro conjunto no entra en el tope: %v", err)
+	}
+	wantSpent("un rechazo no reserva", 14000)
+	release(raised)
+	wantSpent("vuelve a lo del primero", 6000)
+}
+
+// Dos activaciones a la vez en el mismo conjunto cuentan un solo presupuesto.
+func TestClaimExecutionHoldsConcurrently(t *testing.T) {
+	s, ctx := migratedStore(t), context.Background()
+	hold := domain.BudgetHold{HolderID: "201", Amount: domain.MoneyFromPesos(6000)}
+	ids := make([]int64, 6)
+	for i := range ids {
+		ids[i] = approvedRec(t, s).ID
+	}
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := s.ClaimExecution(ctx, id, "2026-12-12", hold.Amount, hold); err != nil {
+				t.Errorf("recomendación %d: %v", id, err)
+			}
+		}()
+	}
+	wg.Wait()
+	if g, _, _ := s.GetSpendGuard(ctx, "2026-12-12"); g.SpentToday != hold.Amount {
+		t.Fatalf("gasto %v, want 6000", g.SpentToday.Pesos())
+	}
+}

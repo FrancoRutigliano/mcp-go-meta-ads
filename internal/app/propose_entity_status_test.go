@@ -181,6 +181,9 @@ func savedStatusProposal(store *memstore.Store, kind domain.ProposalKind, id, be
 		ID: "p-" + id, Kind: kind, CampaignID: "101", CampaignName: "Ventas", Level: level, EntityID: id,
 		Field: "estado", Before: before, After: after, CreatedAt: now, ExpiresAt: now.Add(time.Minute), DailyCost: cost,
 	}
+	if cost != nil {
+		p.Holds = []domain.BudgetHold{{HolderID: "101", Amount: *cost}} // cboCampaign
+	}
 	store.Save(p)
 	return p
 }

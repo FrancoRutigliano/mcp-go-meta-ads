@@ -292,12 +292,23 @@ func formatProposal(p domain.Proposal) string {
 	after := statusES(domain.CampaignStatus(p.After))
 	return fmt.Sprintf(
 		"Propuesta lista (todavía no cambié nada):\n"+
-			"• Acción: %s la campaña \"%s\" — de %s a %s.\n"+
+			"• Acción: %s la campaña \"%s\" — de %s a %s.\n%s"+
 			"• Para aplicarlo, confirmá con la tool confirm_action usando proposal_id=%s\n"+
 			"• La propuesta vence a las %s.",
-		accionES(p.After), nameOr(p.CampaignName, p.CampaignID), before, after,
+		accionES(p.After), nameOr(p.CampaignName, p.CampaignID), before, after, campaignCostLine(p),
 		p.ID, p.ExpiresAt.Format("15:04"),
 	)
+}
+
+// campaignCostLine dice cuánto puede gastar por día la campaña que se activa.
+func campaignCostLine(p domain.Proposal) string {
+	if domain.CampaignStatus(p.After) != domain.CampaignActive || p.DailyCost == nil {
+		return ""
+	}
+	if p.DailyCost.IsZero() {
+		return "• No empieza a gastar: no tiene conjuntos activos.\n"
+	}
+	return fmt.Sprintf("• Puede gastar hasta %s por día: es lo que se reserva del tope%s.\n", formatMoney(*p.DailyCost), countedOnce)
 }
 
 // formatBudgetProposal presenta el cambio de presupuesto con el monto actual, el

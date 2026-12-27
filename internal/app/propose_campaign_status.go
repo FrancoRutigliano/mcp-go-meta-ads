@@ -56,6 +56,13 @@ func (uc *ProposeCampaignStatus) Execute(ctx context.Context, campaignID string,
 			fmt.Errorf("%w (%s)", domain.ErrCampaignAlreadyInState, target))
 	}
 
+	var act activation
+	if action == domain.ActionActivate {
+		if act, err = campaignActivation(ctx, uc.reader, campaign); err != nil {
+			return domain.Proposal{}, err
+		}
+	}
+
 	now := uc.now()
 	p := domain.Proposal{
 		ID:           newProposalID(),
@@ -67,18 +74,9 @@ func (uc *ProposeCampaignStatus) Execute(ctx context.Context, campaignID string,
 		After:        string(target),
 		CreatedAt:    now,
 		ExpiresAt:    now.Add(uc.ttl),
-		DailyCost:    activationCost(campaign, action),
+		DailyCost:    act.Cost,
+		Holds:        act.Holds,
 	}
 	uc.store.Save(p)
 	return p, nil
-}
-
-// activationCost es el presupuesto diario que empieza a gastar una campaña al
-// activarse. nil si se pausa, o si el presupuesto es total o por conjunto.
-func activationCost(c domain.Campaign, action domain.CampaignAction) *domain.Money {
-	if action != domain.ActionActivate || !c.ManagesOwnBudget() || c.Budget.Type != domain.BudgetDaily {
-		return nil
-	}
-	amount := c.Budget.Amount
-	return &amount
 }

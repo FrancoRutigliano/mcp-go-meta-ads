@@ -314,3 +314,17 @@ func TestSpendReducingChangesPassBrakeAndMissingCap(t *testing.T) {
 		}
 	})
 }
+
+// El costo aprobado y los presupuestos que se reservan no pueden divergir.
+func TestAuthorizeRejectsCostOtherThanItsHolds(t *testing.T) {
+	e := setup(t, fakeStock{})
+	c := change()
+	c.Holds = []domain.BudgetHold{{HolderID: "as1", Amount: domain.MoneyFromPesos(5000)}}
+
+	if _, err := e.g.Authorize(context.Background(), e.recID, c); !errors.Is(err, registry.ErrInvalidCost) {
+		t.Fatalf("error = %v, want ErrInvalidCost", err)
+	}
+	if rec, _ := e.store.GetRecommendation(context.Background(), e.recID); rec.Status != registry.StatusApproved {
+		t.Errorf("no tiene que gastar la aprobación: %s", rec.Status)
+	}
+}

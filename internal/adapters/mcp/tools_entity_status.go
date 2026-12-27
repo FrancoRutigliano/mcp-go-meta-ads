@@ -69,15 +69,19 @@ func formatEntityStatusProposal(p domain.Proposal) string {
 	return b.String()
 }
 
+// countedOnce aclara que el presupuesto no se reserva dos veces el mismo día
+// (DECISIONES.md #66).
+const countedOnce = " (una sola vez por conjunto o campaña: si ya se reservó hoy, no suma)"
+
 func activationLine(p domain.Proposal) string {
 	if p.DailyCost == nil {
 		return "• No se puede calcular cuánto gastaría por día (presupuesto total): confirm_action no lo va a activar.\n"
 	}
 	cost := formatMoney(*p.DailyCost)
 	if !p.Active {
-		return fmt.Sprintf("• Lo que está arriba está pausado: no gasta hasta activarlo, pero se reservan %s por día del tope.\n", cost)
+		return fmt.Sprintf("• Lo que está arriba está pausado: no gasta hasta activarlo, pero se reservan %s por día del tope%s.\n", cost, countedOnce)
 	}
-	return fmt.Sprintf("• Empieza a gastar apenas lo confirmes: se reservan %s por día del tope.\n", cost)
+	return fmt.Sprintf("• Empieza a gastar apenas lo confirmes: se reservan %s por día del tope%s.\n", cost, countedOnce)
 }
 
 // formatEntityStatusConfirmation es el resultado de pausar o activar un

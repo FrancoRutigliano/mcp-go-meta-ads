@@ -5,6 +5,7 @@ package memregistry
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -25,6 +26,7 @@ type Store struct {
 	adStates   map[string]registry.AdStateRecord
 	history    []registry.AdStateChange
 	spend      map[string]registry.SpendGuard
+	holds      map[int64]heldBudgets
 
 	lastApprovalStep int64
 	hasApprovalStep  bool
@@ -40,6 +42,7 @@ func New() *Store {
 		learnings: map[int64]registry.Learning{},
 		adStates:  map[string]registry.AdStateRecord{},
 		spend:     map[string]registry.SpendGuard{},
+		holds:     map[int64]heldBudgets{},
 	}
 }
 
@@ -167,7 +170,7 @@ func (s *Store) AddOutcomeForTest(o registry.Outcome) {
 }
 
 // ClaimExecution reserva la ejecución: approved → executed y suma el costo.
-func (s *Store) ClaimExecution(_ context.Context, recID int64, date string, cost domain.Money) error {
+func (s *Store) ClaimExecution(_ context.Context, recID int64, date string, cost domain.Money, holds ...domain.BudgetHold) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rec, ok := s.recs[recID]
@@ -178,11 +181,17 @@ func (s *Store) ClaimExecution(_ context.Context, recID int64, date string, cost
 	if !ok {
 		return fmt.Errorf("%w: %s", registry.ErrDailyCapMissing, date)
 	}
+	if len(holds) > 0 {
+		cost = s.uncounted(recID, heldBudgets{date: date, holds: holds})
+	}
 	if err := g.Check(cost); err != nil {
 		return err
 	}
 	g.SpentToday = domain.Money{Cents: g.SpentToday.Cents + cost.Cents}
 	s.spend[date] = g
+	if len(holds) > 0 {
+		s.holds[recID] = heldBudgets{date: date, holds: slices.Clone(holds)}
+	}
 	rec.Status = registry.StatusExecuted
 	s.recs[recID] = rec
 	return nil
@@ -211,6 +220,10 @@ func (s *Store) ReleaseExecution(_ context.Context, recID int64, date string, co
 	}
 	rec.Status = registry.StatusFailed
 	s.recs[recID] = rec
+	if held, ok := s.holds[recID]; ok {
+		date, cost = held.date, s.uncounted(recID, held)
+		delete(s.holds, recID)
+	}
 	if g, ok := s.spend[date]; ok {
 		g.SpentToday = domain.Money{Cents: max(0, g.SpentToday.Cents-cost.Cents)}
 		s.spend[date] = g

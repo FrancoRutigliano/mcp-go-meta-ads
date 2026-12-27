@@ -240,8 +240,12 @@ func TestConfirmBudgetDriftReleases(t *testing.T) {
 
 func TestConfirmStatusChanges(t *testing.T) {
 	statusProposal := func(after domain.CampaignStatus, daily *domain.Money) domain.Proposal {
-		return domain.Proposal{ID: "p", Kind: domain.ProposalCampaignStatus, CampaignID: "c1", Before: "x",
+		p := domain.Proposal{ID: "p", Kind: domain.ProposalCampaignStatus, CampaignID: "c1", Before: "x",
 			After: string(after), DailyCost: daily, ExpiresAt: gateNow.Add(time.Hour)}
+		if daily != nil {
+			p.Holds = []domain.BudgetHold{{HolderID: "c1", Amount: *daily}}
+		}
+		return p
 	}
 	daily := domain.MoneyFromPesos(8000)
 	t.Run("pausar no gasta y pasa con el freno activo", func(t *testing.T) {

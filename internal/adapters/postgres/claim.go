@@ -12,7 +12,7 @@ import (
 // ClaimExecution pasa la recomendación de approved a executed y suma el costo
 // al gasto del día, en una sola transacción. La fila del día se bloquea con
 // FOR UPDATE para que dos ejecuciones simultáneas no pasen las dos el tope.
-func (s *Store) ClaimExecution(ctx context.Context, recID int64, date string, cost domain.Money) error {
+func (s *Store) ClaimExecution(ctx context.Context, recID int64, date string, cost domain.Money, holds ...domain.BudgetHold) error {
 	const op = "postgres.ClaimExecution"
 	return s.withTx(ctx, op, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE recommendations SET status = 'executed'
@@ -34,6 +34,11 @@ func (s *Store) ClaimExecution(ctx context.Context, recID int64, date string, co
 		}
 		if !found {
 			return fmt.Errorf("%w: %s", registry.ErrDailyCapMissing, date)
+		}
+		if len(holds) > 0 {
+			if cost, err = holdBudgets(ctx, tx, op, recID, date, holds); err != nil {
+				return err
+			}
 		}
 		if err := g.Check(cost); err != nil {
 			return err
@@ -61,6 +66,13 @@ func (s *Store) ReleaseExecution(ctx context.Context, recID int64, date string, 
 		}
 		if n == 0 {
 			return fmt.Errorf("%w: la recomendación %d no estaba reservada", registry.ErrConflict, recID)
+		}
+		heldDate, freed, found, err := releaseBudgets(ctx, tx, op, recID)
+		if err != nil {
+			return err
+		}
+		if found {
+			date, cost = heldDate, freed
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE spend_guard SET spent_today = GREATEST(0, spent_today - $2::numeric)
  WHERE date = $1::date`, date, numeric(cost)); err != nil {

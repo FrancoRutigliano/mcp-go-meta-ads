@@ -133,6 +133,29 @@ func TestProposeCampaignPause_ApprovesAsPauseWithoutCost(t *testing.T) {
 	}
 }
 
+// Error del 27/12: con el presupuesto en el conjunto, activar la campaña no
+// armaba la recomendación a aprobar.
+func TestProposeCampaignActivate_WithAdSetBudgetCanBeApproved(t *testing.T) {
+	fake := &fakeReader{
+		campaign: domain.Campaign{ID: "c1", Name: "Remarketing", Status: domain.CampaignPaused},
+		listed: []domain.AdSet{{ID: "s1", CampaignID: "c1", Status: domain.CampaignActive,
+			Budget: &domain.Budget{Type: domain.BudgetDaily, Amount: domain.MoneyFromPesos(6000)}}},
+	}
+	h := proposeCampaignStatusHandler(app.NewProposeCampaignStatus(fake, memstore.New()))
+
+	res, _ := h(context.Background(), newRequest(map[string]any{"campaign_id": "c1", "action": "activate"}))
+
+	var got proposalData
+	dataOf(t, res, &got)
+	a := got.Detail.ApproveAs
+	if a.Type != "activate" || a.TargetType != "campaign" || a.TargetID != "c1" || a.CostEstimate == nil || *a.CostEstimate != 6000 {
+		t.Errorf("approve_as = %+v, se esperaba activar c1 con costo 6000", a)
+	}
+	if !strings.Contains(got.Summary, "$6.000 por día") {
+		t.Errorf("el resumen tiene que decir cuánto puede gastar: %q", got.Summary)
+	}
+}
+
 func TestClassify_PartialOrUncertainWriteIsNotRetryable(t *testing.T) {
 	cases := map[error]string{
 		domain.ErrCopyPartial:       "partial_write",

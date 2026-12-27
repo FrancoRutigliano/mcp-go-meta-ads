@@ -23,9 +23,9 @@ type statusTarget struct {
 	// ParentsActive: la campaña (y el conjunto, si es un anuncio) están
 	// activos, así que activar empieza a gastar enseguida.
 	ParentsActive bool
-	// DailyCost es el presupuesto diario de quien administra la plata (el
-	// conjunto o la campaña). nil si es un presupuesto total.
-	DailyCost *domain.Money
+	// Activation es el presupuesto diario de quien administra la plata (el
+	// conjunto o la campaña). Desconocido si es un presupuesto total.
+	Activation activation
 }
 
 // loadStatusTarget lee de Meta el conjunto o el anuncio. Lo que hay arriba
@@ -92,7 +92,7 @@ func loadAdTarget(ctx context.Context, r ports.MetaReader, id string, withParent
 func (t statusTarget) withParents(c domain.Campaign, s domain.AdSet, active bool) statusTarget {
 	t.CampaignName = c.Name
 	t.ParentsActive = active
-	t.DailyCost = spendingDailyCost(c, s)
+	t.Activation = entityActivation(c, s)
 	return t
 }
 
@@ -101,22 +101,6 @@ func (t statusTarget) withParents(c domain.Campaign, s domain.AdSet, active bool
 // datos vacíos.
 func wrongEntity(id string) error {
 	return domain.NewError(domain.KindNotFound, "app.loadStatusTarget", fmt.Errorf("%w: %s", domain.ErrWrongEntity, id))
-}
-
-// spendingDailyCost es lo que se reserva del tope al activar un conjunto o un
-// anuncio: el presupuesto diario entero de quien administra la plata. Se cuenta
-// de más a propósito (DECISIONES.md #37): Meta puede gastar todo ese presupuesto
-// en lo que se activa. nil si el presupuesto es total: no hay un monto diario.
-func spendingDailyCost(c domain.Campaign, s domain.AdSet) *domain.Money {
-	budget := c.Budget
-	if s.ManagesOwnBudget() {
-		budget = s.Budget
-	}
-	if budget == nil || budget.Type != domain.BudgetDaily {
-		return nil
-	}
-	amount := budget.Amount
-	return &amount
 }
 
 // ProposeEntityStatus arma (sin aplicar) la pausa o activación de un conjunto
@@ -168,7 +152,7 @@ func (uc *ProposeEntityStatus) Execute(ctx context.Context, kind domain.Proposal
 		Active: t.ParentsActive,
 	}
 	if action == domain.ActionActivate {
-		p.DailyCost = t.DailyCost
+		p.DailyCost, p.Holds = t.Activation.Cost, t.Activation.Holds
 	}
 	uc.store.Save(p)
 	return p, nil

@@ -45,10 +45,23 @@ type Change struct {
 	MainValue string              // el valor que cambia; tiene que ser el aprobado
 	Variables []registry.Variable // variables que modifica el cambio
 	Cost      domain.Money        // gasto adicional del día; no puede superar lo estimado
-	ProductID string              // producto de Tiendanube; vacío si no aplica
+	// Holds reparte Cost entre los conjuntos o campañas que lo administran: lo
+	// que ya se reservó hoy para cada uno no se vuelve a sumar
+	// (DECISIONES.md #66). Vacío: se suma Cost entero.
+	Holds     []domain.BudgetHold
+	ProductID string // producto de Tiendanube; vacío si no aplica
 	// ReducesSpend: pausar o bajar presupuesto. Pasa aunque el freno esté
 	// activo o no haya tope, y no puede tener costo (DECISIONES.md #27).
 	ReducesSpend bool
+}
+
+// uncountedCost es lo que seguro suma el cambio. Con Holds puede estar ya
+// reservado: el monto lo decide ClaimExecution, bajo bloqueo.
+func (c Change) uncountedCost() domain.Money {
+	if len(c.Holds) > 0 {
+		return domain.Money{}
+	}
+	return c.Cost
 }
 
 // Guards agrupa los frenos con sus dependencias.
@@ -72,6 +85,9 @@ func (g *Guards) Authorize(ctx context.Context, recommendationID int64, c Change
 	if c.Cost.Cents < 0 {
 		return registry.Recommendation{}, registry.ErrInvalidCost
 	}
+	if len(c.Holds) > 0 && domain.TotalHeld(c.Holds) != c.Cost {
+		return registry.Recommendation{}, fmt.Errorf("%w: el costo no es la suma de los presupuestos que se activan", registry.ErrInvalidCost)
+	}
 	if c.ReducesSpend && c.Cost.Cents != 0 {
 		return registry.Recommendation{}, fmt.Errorf("%w: un cambio que baja el gasto no puede sumar costo", registry.ErrInvalidCost)
 	}
@@ -91,7 +107,7 @@ func (g *Guards) Authorize(ctx context.Context, recommendationID int64, c Change
 		}
 		return rec, nil
 	}
-	if err := g.RequireUnderCap(ctx, c.Cost); err != nil {
+	if err := g.RequireUnderCap(ctx, c.uncountedCost()); err != nil {
 		return registry.Recommendation{}, err
 	}
 	if c.ProductID != "" {
@@ -101,7 +117,7 @@ func (g *Guards) Authorize(ctx context.Context, recommendationID int64, c Change
 	}
 	// Recién acá se consume la aprobación; la transacción vuelve a verificar
 	// estado y tope, por si algo cambió desde las lecturas de arriba.
-	if err := g.d.Claimer.ClaimExecution(ctx, rec.ID, g.today(), c.Cost); err != nil {
+	if err := g.d.Claimer.ClaimExecution(ctx, rec.ID, g.today(), c.Cost, c.Holds...); err != nil {
 		return registry.Recommendation{}, err
 	}
 	return rec, nil

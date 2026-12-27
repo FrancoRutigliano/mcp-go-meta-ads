@@ -169,8 +169,9 @@ func detached(ctx context.Context) (context.Context, context.CancelFunc) {
 
 const detachedTimeout = 10 * time.Second
 
-// checkActivationCost relee la campaña antes de activarla: si el presupuesto
-// diario cambió desde la propuesta, gastaría distinto de lo aprobado.
+// checkActivationCost relee la campaña (y sus conjuntos, si tienen la plata)
+// antes de activarla: si lo que gastaría por día cambió desde la propuesta, no
+// es lo aprobado.
 func (uc *ConfirmProposal) checkActivationCost(ctx context.Context, p domain.Proposal) error {
 	if domain.CampaignStatus(p.After) != domain.CampaignActive {
 		return nil
@@ -179,8 +180,11 @@ func (uc *ConfirmProposal) checkActivationCost(ctx context.Context, p domain.Pro
 	if err != nil {
 		return notWritten(err)
 	}
-	now := activationCost(campaign, domain.ActionActivate)
-	if now == nil || p.DailyCost == nil || now.Cents != p.DailyCost.Cents {
+	now, err := campaignActivation(ctx, uc.reader, campaign)
+	if err != nil {
+		return notWritten(err)
+	}
+	if !now.matches(p) {
 		return domain.NewError(domain.KindInvalidInput, "app.ConfirmProposal", domain.ErrBudgetDrifted)
 	}
 	return nil
@@ -345,17 +349,13 @@ func (uc *ConfirmProposal) applyEntityStatus(ctx context.Context, p domain.Propo
 	if string(t.Status) != p.Before {
 		return domain.NewError(domain.KindInvalidInput, op, domain.ErrStatusDrifted)
 	}
-	if next == domain.CampaignActive && !sameMoney(t.DailyCost, p.DailyCost) {
+	if next == domain.CampaignActive && !t.Activation.matches(p) {
 		return domain.NewError(domain.KindInvalidInput, op, domain.ErrBudgetDrifted)
 	}
 	if p.Kind == domain.ProposalAdSetStatus {
 		return uc.writer.UpdateAdSetStatus(ctx, t.ID, next)
 	}
 	return uc.writer.UpdateAdStatus(ctx, t.ID, next)
-}
-
-func sameMoney(a, b *domain.Money) bool {
-	return a != nil && b != nil && a.Cents == b.Cents
 }
 
 // applyBudget relee el presupuesto vigente antes de escribir. Si cambió desde
